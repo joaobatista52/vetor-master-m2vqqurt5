@@ -8,7 +8,16 @@
 // pode ser referenciada dentro de callbacks (routerAdd, cronAdd). A lógica de obtenção e cache de credenciais
 // e download de arquivos fica auto-contida em cada callback.
 
-cronAdd('sync_site_leads_cron', '* * * * *', () => {
+// COMANDO DE EMERGENCIA E3-A-2-STOP-1 (2026-11-17): cron sync_site_leads_cron
+// REMOVIDO. O projeto foi desativado pela plataforma porque este cron rodava a
+// cada minuto e encadeava IA (12-17 creditos por chamada). Nao ha mais
+// agendamento nenhum neste arquivo; os endpoints manuais sob demanda
+// (/backend/v1/sync/leads-admin-only e /backend/v1/sync/test-e2e) continuam
+// existindo mas NAO chamam IA.
+//
+// O corpo do cron foi preservado como uma funcao morta (nunca chamada) apenas
+// para manter o balanceamento de chaves e o historico. Ela nunca executa.
+function syncCronDesativadoE3A2STOP1() {
   try {
     let siteUrl = ''
     let siteEmail = ''
@@ -611,7 +620,7 @@ cronAdd('sync_site_leads_cron', '* * * * *', () => {
   } catch (err) {
     $app.logger().error('Erro inesperado no sync_site_leads_cron', 'error', err.message)
   }
-})
+}
 
 // Endpoint manual de sincronização sob demanda (Admin)
 routerAdd('POST', '/backend/v1/sync/leads', (e) => {

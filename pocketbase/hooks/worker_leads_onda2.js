@@ -1526,7 +1526,33 @@ routerAdd(
 
 // 4. Cron diário para cadência de nutrição
 
+// COMANDO E3-A-2-STOP-1 (2026-11-17): bloqueio de IA dentro deste cron.
+// O cron DIARIO cadencia_nutricao_leads continha um bloco de teste Beatek que
+// chamava $ai.agent('jbp-gestao-master') ate 13 vezes por execucao. O bloco
+// esta desativado: qualquer chamada de IA aqui registra o skip e retorna, sem
+// consumir creditos. A cadencia de e-mails (D3/D10/D25) permanece intacta.
 cronAdd('cadencia_nutricao_leads', '0 9 * * *', () => {
+  // E3-A-2-STOP-1: helper inline (a JSVM nao permite declaracao top-level
+  // referenciada dentro de callback). Registra o skip e sai sem chamar IA.
+  const e3a2RegistrarSkipIA = function (origem, motivo) {
+    try {
+      const logsCol = $app.findCollectionByNameOrId('logs_auditoria')
+      let adminUser = null
+      try {
+        adminUser = $app.findFirstRecordByData('users', 'role', 'admin')
+      } catch (_) {}
+      if (adminUser) {
+        const skipLog = new Record(logsCol)
+        skipLog.set('user', adminUser.id)
+        skipLog.set('action', 'IA_BLOQUEADA_E3A2_STOP1')
+        skipLog.set('resource', origem)
+        skipLog.set('details', motivo)
+        $app.save(skipLog)
+      }
+    } catch (_) {}
+    console.log('[E3A2-STOP1] IA bloqueada em ' + origem + ': ' + motivo)
+  }
+
   const agora = new Date()
   let leadsParaCadencia = []
   try {
@@ -1550,6 +1576,13 @@ cronAdd('cadencia_nutricao_leads', '0 9 * * *', () => {
   } catch (_) {}
 
   if (!jaRodou) {
+    // E3-A-2-STOP-1: execucao automatica de IA (agente jbp-gestao-master)
+    // DESATIVADA dentro deste cron. Registra o skip e pula o bloco inteiro.
+    e3a2RegistrarSkipIA(
+      'cadencia_nutricao_leads',
+      'Bloco de teste Beatek com $ai.agent desativado pelo comando E3-A-2-STOP-1 (parada imediata de consumo de IA). Nenhuma chamada de IA executada.',
+    )
+    return
     try {
       const leadTeste = $app.findRecordById('leads', 'beatekteste2026')
       if (leadTeste) {
