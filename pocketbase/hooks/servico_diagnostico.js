@@ -1660,6 +1660,21 @@ routerAdd('POST', '/backend/v1/servico-diagnostico', (e) => {
     let tokOut = 0
 
     try {
+      // E3-A-2-GUARD-1b: gate geral de IA ANTES de qualquer chamada $ai.*
+      const gateHelper = globalThis.$iaGateE3A2GUARD1B
+      if (gateHelper) {
+        const g = gateHelper.iaGate('servico_diagnostico', 'agente', leadId)
+        if (g.bloqueado) {
+          return e.json(503, {
+            sucesso: false,
+            codigo_erro: 'IA_GATE_BLOQUEADO_E3A2_GUARD1B',
+            motivo:
+              'Consumo de IA desligado pelo interruptor ia_config (E3-A-2-GUARD-1b). Nenhuma chamada executada, zero crédito consumido.',
+            fase: pDef.fase || null,
+            prompt_id: pDef.prompt_id || null,
+          })
+        }
+      }
       if (typeof $ai !== 'undefined' && $ai.agent) {
         const resp = $ai.agent('jbp-gestao-master').chat({
           user_id: callerUserId,

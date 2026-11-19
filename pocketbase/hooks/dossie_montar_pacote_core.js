@@ -18,6 +18,8 @@
  */
 
 function executarMontagemPacoteE3A2(leadId) {
+  // E3-A-2-GUARD-1b: id do lead corrente, lido pelo gate dentro de chatIaE3A2
+  var leadIdAtualE3A2Core = leadId || null
   const T0 = Date.now()
 
   // ---------- Tabela de contagens por nível (Comando E3-A-2 item 4b — Comando 0 V2.2) ----------
@@ -957,6 +959,24 @@ function executarMontagemPacoteE3A2(leadId) {
   function chatIaE3A2(rotulo, pergunta, fase) {
     const tC = Date.now()
     try {
+      // E3-A-2-GUARD-1b: gate geral de IA ANTES de qualquer chamada $ai.*
+      const gateHelperE3A2 = globalThis.$iaGateE3A2GUARD1B
+      if (gateHelperE3A2) {
+        const gCore = gateHelperE3A2.iaGate(
+          'dossie_montar_pacote_core.' + rotulo,
+          'agente',
+          leadIdAtualE3A2Core || null,
+        )
+        if (gCore.bloqueado) {
+          custoIa.detalhe_chamadas.push({
+            rotulo: rotulo,
+            ok: false,
+            motivo: 'IA_GATE_BLOQUEADO_E3A2_GUARD1B: ' + gCore.motivo,
+            duracao_ms: Date.now() - tC,
+          })
+          return null
+        }
+      }
       // Sem user_id REAL a chamada falha no gateway — cai no fallback
       // requer_verificacao, sem inferência (nada de chamar sabendo que falha).
       if (!idUsuarioServicoIa) {

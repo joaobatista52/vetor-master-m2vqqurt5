@@ -234,6 +234,20 @@ const rotaRemovidaE3A2GUARD1aHandler = (e) => {
     let tokOut = 0
 
     try {
+      // E3-A-2-GUARD-1b: gate geral de IA ANTES da chamada $ai.agent
+      // (bloco INERTE da rota removida pela GUARD-1a — camada dupla defensiva:
+      // se um dia o bloco voltar a ser invocado, o gate barra antes do crédito)
+      const gateHelperE3A2 = globalThis.$iaGateE3A2GUARD1B
+      if (gateHelperE3A2) {
+        const gW = gateHelperE3A2.iaGate(
+          'worker_leads_onda2.teste_beatek_inerte',
+          'agente',
+          leadId || null,
+        )
+        if (gW.bloqueado) {
+          throw new Error('IA_GATE_BLOQUEADO_E3A2_GUARD1B')
+        }
+      }
       if (typeof $ai !== 'undefined' && $ai.agent) {
         const resp = $ai.agent('jbp-gestao-master').chat({
           user_id: callerUserId,
@@ -1802,6 +1816,20 @@ cronAdd('cadencia_nutricao_leads', '0 9 * * *', () => {
           let tokOut = 0
 
           try {
+            // E3-A-2-GUARD-1b: gate geral de IA ANTES da chamada $ai.agent
+            // (bloco morto do cron desativado — camada dupla com IA_BLOQUEADA_E3A2_STOP1)
+            const gateHelperE3A2 = globalThis.$iaGateE3A2GUARD1B
+            if (gateHelperE3A2) {
+              const gW = gateHelperE3A2.iaGate(
+                'worker_leads_onda2.execucao_fresca',
+                'agente',
+                leadId || null,
+              )
+              if (gW.bloqueado) {
+                console.log('[E3A2-GUARD1B] worker_leads: chamada de IA abortada (bloco inerte)')
+                throw new Error('IA_GATE_BLOQUEADO_E3A2_GUARD1B')
+              }
+            }
             if (typeof $ai !== 'undefined' && $ai.agent) {
               const resp = $ai.agent('jbp-gestao-master').chat({
                 user_id: callerUserId,

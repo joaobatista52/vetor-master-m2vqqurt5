@@ -44,6 +44,19 @@ routerAdd(
       mensagemComContexto = `[SITUAÇÃO / PORTÃO: ${promptAtivo}]\n${message}`
     }
 
+    // E3-A-2-GUARD-1b: gate geral de IA ANTES de qualquer chamada $ai.*
+    const gateHelperE3A2 = globalThis.$iaGateE3A2GUARD1B
+    if (gateHelperE3A2) {
+      const g = gateHelperE3A2.iaGate('consultor_digital_onda2', 'agente', authUser.id)
+      if (g.bloqueado) {
+        return e.json(503, {
+          success: false,
+          error:
+            'Consumo de IA desligado pelo interruptor ia_config (E3-A-2-GUARD-1b). Nenhuma chamada executada, zero crédito consumido. ' +
+            g.motivo,
+        })
+      }
+    }
     try {
       const result = $ai.agent('jbp-gestao-master').chat({
         user_id: authUser.id,
@@ -100,6 +113,23 @@ routerAdd(
       mensagemComContexto = `[SITUAÇÃO / PORTÃO: ${promptAtivo}]\n${message}`
     }
 
+    // E3-A-2-GUARD-1b: gate geral de IA ANTES de qualquer chamada $ai.* (stream)
+    const gateHelperStream = globalThis.$iaGateE3A2GUARD1B
+    if (gateHelperStream) {
+      const gStream = gateHelperStream.iaGate(
+        'consultor_digital_onda2_stream',
+        'agente',
+        authUser.id,
+      )
+      if (gStream.bloqueado) {
+        return e.json(503, {
+          success: false,
+          error:
+            'Consumo de IA desligado pelo interruptor ia_config (E3-A-2-GUARD-1b). Nenhuma chamada executada, zero crédito consumido. ' +
+            gStream.motivo,
+        })
+      }
+    }
     try {
       const conv = $ai.agent('jbp-gestao-master').getOrCreateConversation({
         user_id: authUser.id,

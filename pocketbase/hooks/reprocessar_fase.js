@@ -97,6 +97,22 @@ routerAdd('POST', '/backend/v1/diagnostico/reprocessar-fase/{leadId}/{fase}', (e
     novaVersao = 1
   }
 
+  // E3-A-2-GUARD-1b: gate geral de IA ANTES da chamada ao motor síncrono
+  // (o motor consome IA; camada dupla com o gate interno do próprio motor)
+  const gateHelperE3A2 = globalThis.$iaGateE3A2GUARD1B
+  if (gateHelperE3A2) {
+    const gRep = gateHelperE3A2.iaGate('reprocessar_fase', 'agente', leadId)
+    if (gRep.bloqueado) {
+      return e.json(503, {
+        sucesso: false,
+        codigo_erro: 'IA_GATE_BLOQUEADO_E3A2_GUARD1B',
+        erro:
+          'Consumo de IA desligado pelo interruptor ia_config (E3-A-2-GUARD-1b). Nenhuma chamada executada, zero crédito consumido. ' +
+          (gRep.motivo || ''),
+      })
+    }
+  }
+
   // 5. Chamada ao motor: POST para /backend/v1/servico-diagnostico
   let servicoUrl = 'http://127.0.0.1:8090'
   try {

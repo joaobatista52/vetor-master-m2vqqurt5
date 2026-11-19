@@ -9,6 +9,12 @@ onRecordAfterCreateSuccess((e) => {
     e.record.getString('resumo')
   ).trim()
   if (!text) return e.next()
+  // E3-A-2-GUARD-1b: gate geral de IA ANTES de qualquer chamada $ai.embed
+  var gateHelperE3A2 = globalThis.$iaGateE3A2GUARD1B
+  if (gateHelperE3A2) {
+    var gEmb = gateHelperE3A2.iaGate('embed_livros_create', 'embed', e.record.id)
+    if (gEmb.bloqueado) return e.next()
+  }
   try {
     var res = $ai.embed({ input: text })
     var record = $app.findRecordById('livros', e.record.id)

@@ -235,6 +235,32 @@ routerAdd('POST', '/backend/v1/diagnostico/executar-passo-async/{leadId}', (e) =
     },
   }
 
+  // E3-A-2-GUARD-1b: gate geral de IA ANTES da chamada ao motor síncrono
+  // (o motor /backend/v1/servico-diagnostico consome IA; camada dupla com
+  // o gate interno do próprio servico_diagnostico.js)
+  const gateHelperE3A2 = globalThis.$iaGateE3A2GUARD1B
+  if (gateHelperE3A2) {
+    const gAsync = gateHelperE3A2.iaGate('servico_diagnostico_async', 'agente', leadId)
+    if (gAsync.bloqueado) {
+      diagRec.set('status', 'erro')
+      diagRec.set('status_execucao', 'erro')
+      diagRec.set(
+        'ultimo_erro',
+        'IA_GATE_BLOQUEADO_E3A2_GUARD1B: ' + (gAsync.motivo || 'IA desligada'),
+      )
+      $app.save(diagRec)
+      return e.json(503, {
+        success: false,
+        finalizado: true,
+        falha: true,
+        codigo_erro: 'IA_GATE_BLOQUEADO_E3A2_GUARD1B',
+        erro:
+          'Consumo de IA desligado pelo interruptor ia_config (E3-A-2-GUARD-1b). Nenhuma chamada executada, zero crédito consumido. ' +
+          (gAsync.motivo || ''),
+      })
+    }
+  }
+
   // Invocação ao motor síncrono
   let servicoUrl = 'http://127.0.0.1:8090'
   try {

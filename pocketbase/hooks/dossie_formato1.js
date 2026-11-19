@@ -529,6 +529,23 @@ routerAdd('POST', '/backend/v1/dossie/montar-pacote', (e) => {
   if (!leadIdPost) {
     return e.json(400, { ok: false, codigo_erro: 'LEAD_ID_AUSENTE', motivo: 'Informe lead_id.' })
   }
+  // E3-A-2-GUARD-1b: gate geral de IA — o montar-pacote chama IA duas vezes
+  // (1 Raciocínio $ai.agent + 1 fast $ai.chat) via dossie_montar_pacote_core.
+  // Bloqueia ANTES da montagem: o core tem o MESMO gate em camada dupla, mas
+  // assim nenhuma chamada é sequer tentada (zero consumo de crédito).
+  const gateHelperE3A2F1 = globalThis.$iaGateE3A2GUARD1B
+  if (gateHelperE3A2F1) {
+    const gF1 = gateHelperE3A2F1.iaGate('dossie_formato1.montar_pacote', 'agente', leadIdPost)
+    if (gF1.bloqueado) {
+      return e.json(503, {
+        ok: false,
+        codigo_erro: 'IA_GATE_BLOQUEADO_E3A2_GUARD1B',
+        motivo:
+          'Consumo de IA desligado pelo interruptor ia_config (E3-A-2-GUARD-1b). Nenhuma chamada executada, zero crédito consumido. ' +
+          gF1.motivo,
+      })
+    }
+  }
   // E3-A-2-CLOSE-5: require do núcleo no MESMO padrão do consumidor do helper
   // antigo (sync_site_leads.js → dossie_versoes_helper.js): template literal
   // com ${__hooks}, DENTRO do callback. Canal requerido como PRIMEIRA via.

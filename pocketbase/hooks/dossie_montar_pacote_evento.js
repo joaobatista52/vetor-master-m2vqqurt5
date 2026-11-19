@@ -188,6 +188,8 @@ function leadQualificaParaMontagem(rec) {
 
 function executarMontagemPacoteE3A2(leadId, leadRecParam) {
   const T0 = Date.now()
+  // E3-A-2-GUARD-1b: id do lead corrente, lido pelo gate dentro de chatIaE3A2
+  var leadIdAtualE3A2 = leadId || null
 
   // ---------- Tabela de contagens por nível (Comando E3-A-2 item 4b — Comando 0 V2.2) ----------
   const CONTAGENS_POR_NIVEL_E3A2 = {
@@ -1123,6 +1125,25 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
   function chatIaE3A2(rotulo, pergunta, fase, viaRaciocinio) {
     const tC = Date.now()
     try {
+      // E3-A-2-GUARD-1b: gate geral de IA ANTES de qualquer chamada $ai.* (agent/chat)
+      const gateHelperE3A2 = globalThis.$iaGateE3A2GUARD1B
+      if (gateHelperE3A2) {
+        const gMont = gateHelperE3A2.iaGate(
+          'dossie_montar_pacote_evento.' + rotulo,
+          viaRaciocinio ? 'agente' : 'chat',
+          leadIdAtualE3A2 || null,
+        )
+        if (gMont.bloqueado) {
+          custoIa.detalhe_chamadas.push({
+            rotulo: rotulo,
+            modelo: viaRaciocinio ? 'reasoning:jbp-gestao-master' : 'fast',
+            ok: false,
+            motivo: 'IA_GATE_BLOQUEADO_E3A2_GUARD1B: ' + gMont.motivo,
+            duracao_ms: Date.now() - tC,
+          })
+          return null
+        }
+      }
       // Sem user_id REAL a chamada falha no gateway — cai no fallback
       // requer_verificacao, sem inferência (nada de chamar sabendo que falha).
       if (!idUsuarioServicoIa) {
@@ -1467,6 +1488,29 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
   }
 }
 
+// ---------------------- REGISTRO globalThis (E3-A-2-GUARD-1b-FIX) ----------------------
+// A JSVM do PocketBase executa callbacks em VM própria: declarações top-level
+// viram ReferenceError dentro do callback. Padrão ia_gate.js (GUARD-1b): os
+// helpers são registrados em globalThis AQUI no boot e o callback lê o canal
+// globalThis. Função de negócio e ordem de execução INTACTAS.
+;(function () {
+  const hostEvt = typeof globalThis !== 'undefined' ? globalThis : this
+  hostEvt.$dossieEventoE3A2GUARD1B = {
+    chavesFormato1Presentes: chavesFormato1Presentes,
+    lerDadosCompletosJson: lerDadosCompletosJson,
+    TAG_PROVA: TAG_PROVA,
+    truncar5000: truncar5000,
+    idUsuarioAuditoria: idUsuarioAuditoria,
+    gravarLogAuditoria: gravarLogAuditoria,
+    verificarBloco: verificarBloco,
+    leadQualificaParaMontagem: leadQualificaParaMontagem,
+    executarMontagemPacoteE3A2: executarMontagemPacoteE3A2,
+  }
+  console.log(
+    '[E3A2_CLOSE7REV02] helpers de montagem por evento registrados em globalThis.$dossieEventoE3A2GUARD1B',
+  )
+})()
+
 // ---------------------- GATILHO POR EVENTO (leads) ----------------------
 // Dispara na transição de status → 'montagem_solicitada' (dossiê submetido e
 // ainda não processado). TRAVA DE IDEMPOTÊNCIA POR LEAD: processado_em gravado
@@ -1485,7 +1529,26 @@ onRecordAfterUpdateSuccess((e) => {
       return e.next()
     }
 
-    const q = leadQualificaParaMontagem(rec)
+    // E3-A-2-GUARD-1b-FIX: helpers top-level viram ReferenceError dentro do
+    // callback da JSVM — leitura via globalThis (padrão ia_gate.js). Se o canal
+    // não existir, a montagem NÃO executa e a trava de idempotência NÃO é
+    // gravada (a lead não fica presa sem montagem).
+    const heEvt = typeof globalThis !== 'undefined' ? globalThis.$dossieEventoE3A2GUARD1B : null
+    if (
+      !heEvt ||
+      !heEvt.leadQualificaParaMontagem ||
+      !heEvt.executarMontagemPacoteE3A2 ||
+      !heEvt.gravarLogAuditoria ||
+      !heEvt.verificarBloco
+    ) {
+      console.log(
+        '[E3A2_CLOSE7REV02] helpers globalThis ausentes — montagem NÃO executada, trava NÃO gravada, lead=' +
+          rec.id,
+      )
+      return e.next()
+    }
+
+    const q = heEvt.leadQualificaParaMontagem(rec)
     if (!q.qualifica) {
       console.log('[E3A2_CLOSE7REV02] evento não qualifica lead=' + rec.id + ' motivo=' + q.motivo)
       return e.next()
@@ -1501,11 +1564,11 @@ onRecordAfterUpdateSuccess((e) => {
 
     let resultado = null
     try {
-      resultado = executarMontagemPacoteE3A2(leadId, rec)
+      resultado = heEvt.executarMontagemPacoteE3A2(leadId, rec)
     } catch (errCore) {
       console.log('[E3A2_CLOSE7REV02] exceção no core: ' + (errCore && errCore.message))
       // FALHA registrada UMA única vez — sem retry (trava já gravada).
-      gravarLogAuditoria('falha_unico', {
+      heEvt.gravarLogAuditoria('falha_unico', {
         resumo: 'FALHA_UNICA_SEM_RETRY',
         lead_id: leadId,
         motivo: (errCore && errCore.message) || String(errCore),
@@ -1532,7 +1595,7 @@ onRecordAfterUpdateSuccess((e) => {
     )
 
     if (!ok) {
-      gravarLogAuditoria('falha_unico', {
+      heEvt.gravarLogAuditoria('falha_unico', {
         resumo: 'FALHA_UNICA_SEM_RETRY',
         lead_id: leadId,
         codigo: payload.codigo_erro || null,
@@ -1544,14 +1607,14 @@ onRecordAfterUpdateSuccess((e) => {
     // -------- Verificação dos 4 blocos (critério por bloco do comando REV02) --------
     const blocos = payload.blocos_ia || {}
     const verifBlocos = [
-      verificarBloco('f1_causa_raiz', blocos.f1_causa_raiz),
-      verificarBloco('bloco_cta', blocos.bloco_cta),
-      verificarBloco('estrategia', blocos.estrategia),
-      verificarBloco('desdobramento', blocos.desdobramento),
+      heEvt.verificarBloco('f1_causa_raiz', blocos.f1_causa_raiz),
+      heEvt.verificarBloco('bloco_cta', blocos.bloco_cta),
+      heEvt.verificarBloco('estrategia', blocos.estrategia),
+      heEvt.verificarBloco('desdobramento', blocos.desdobramento),
     ]
 
     // -------- Registro de evidência (tag E3A2_CLOSE7REV02) --------
-    gravarLogAuditoria('sintese', {
+    heEvt.gravarLogAuditoria('sintese', {
       resumo: 'MONTAGEM_EVENTO_EXECUTADA',
       execucao: 'E3-A-2-CLOSE-7-REV02',
       lead_id: leadId,
@@ -1583,16 +1646,19 @@ onRecordAfterUpdateSuccess((e) => {
       duracao_ms: duracaoMs,
       versao_codigo: 'E3-A-2-CLOSE-7-REV02',
     })
-    gravarLogAuditoria('bloco_f1', {
+    heEvt.gravarLogAuditoria('bloco_f1', {
       bloco: 'f1_causa_raiz',
       conteudo: blocos.f1_causa_raiz || null,
     })
-    gravarLogAuditoria('bloco_cta', { bloco: 'bloco_cta', conteudo: blocos.bloco_cta || null })
-    gravarLogAuditoria('bloco_estrategia', {
+    heEvt.gravarLogAuditoria('bloco_cta', {
+      bloco: 'bloco_cta',
+      conteudo: blocos.bloco_cta || null,
+    })
+    heEvt.gravarLogAuditoria('bloco_estrategia', {
       bloco: 'estrategia',
       conteudo: blocos.estrategia || null,
     })
-    gravarLogAuditoria('bloco_desdobramento', {
+    heEvt.gravarLogAuditoria('bloco_desdobramento', {
       bloco: 'desdobramento',
       conteudo: blocos.desdobramento || null,
     })

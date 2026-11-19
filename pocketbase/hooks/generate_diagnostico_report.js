@@ -16,6 +16,23 @@ onRecordAfterCreateSuccess((e) => {
     'Contexto: JBP Gestao Master V6.5. Analise os dados de diagnostico abaixo (incluindo o setor e as respostas do Questionario Estrutural dos 3 Pilares) e gere o Diagnostico Executivo Estrategico com Heat Map das 8 areas, conforme o formato JSON especificado. Use as micro-epifanias do setor para gerar urgencia. Lembre-se: diagnostico gratuito = apenas dores + heat map + teaser (sem 5W2H/OKRs/financas detalhadas).\n\n' +
     dadosStr
 
+  // E3-A-2-GUARD-1b: gate geral de IA ANTES de qualquer chamada $ai.*
+  var gateHelperE3A2 = globalThis.$iaGateE3A2GUARD1B
+  if (gateHelperE3A2) {
+    var gGen = gateHelperE3A2.iaGate('generate_diagnostico_report', 'agente', e.record.id)
+    if (gGen.bloqueado) {
+      // Bloqueio controlado sem throw bruto: grava fallback de processamento e sai
+      try {
+        var recBloqueado = $app.findRecordById('diagnosticos', e.record.id)
+        recBloqueado.set(
+          'relatorio_gerado',
+          '## Diagnóstico em Processamento\n\nSeu diagnóstico estratégico V7.2.3 está sendo processado pela equipe especializada.',
+        )
+        $app.save(recBloqueado)
+      } catch (_) {}
+      return e.next()
+    }
+  }
   try {
     var result = $ai.agent('jbp-gestao-master').chat({
       user_id: userId,
