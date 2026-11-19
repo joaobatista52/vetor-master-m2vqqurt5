@@ -4,6 +4,83 @@ onRecordAfterUpdateSuccess((e) => {
   if (!dorChanged) return e.next()
   var text = e.record.getString('descricao_dor').trim()
   if (!text) return e.next()
+  // E3-A-2-GUARD-1d: GUARD DE ORÇAMENTO — INLINE antes do gate (cadeia:
+  // iaGuard → iaGate → registrarConsumo → chamada). O guard NUNCA consome
+  // crédito; acima de 300 BLOQUEIA antes da chamada (fail-safe).
+  try {
+    var totalGEmbU = 0
+    try {
+      var regsGEmbU = $app.findRecordsByFilter(
+        'ia_consumo',
+        "dia = '" + new Date().toISOString().slice(0, 10) + "'",
+        '',
+        10000,
+        0,
+      )
+      for (var iGEmbU = 0; iGEmbU < regsGEmbU.length; iGEmbU++) {
+        totalGEmbU += Number(regsGEmbU[iGEmbU].getFloat('peso')) || 0
+      }
+    } catch (errTotGEmbU) {
+      console.log(
+        '[E3A2-GUARD1D] falha ao somar ia_consumo (operacao segue): ' +
+          String((errTotGEmbU && errTotGEmbU.message) || errTotGEmbU || ''),
+      )
+    }
+    if (totalGEmbU >= 300) {
+      try {
+        var lgFGEmbU = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+        try {
+          lgFGEmbU.set('user', $app.findFirstRecordByData('users', 'role', 'admin').id)
+        } catch (uFGEmbU) {
+          try {
+            lgFGEmbU.set(
+              'user',
+              $app.findFirstRecordByFilter('users', "email = 'svc-pipeline@vetormaster.com.br'").id,
+            )
+          } catch (u2FGEmbU) {
+            lgFGEmbU.set('user', '4ttxs3b1k4kmu8l') // usuário de serviço IA (FIX-C)
+          }
+        }
+        lgFGEmbU.set('action', 'FREIO_E3A2_GUARD1D')
+        lgFGEmbU.set('resource', 'embed_dores_update')
+        lgFGEmbU.set('details', 'tipo=embedding lead=' + e.record.id + ' total_dia=' + totalGEmbU)
+        $app.save(lgFGEmbU)
+      } catch (_) {}
+      console.log(
+        '[E3A2-GUARD1D] FREIO_E3A2_GUARD1D — funcao=embed_dores_update total=' + totalGEmbU,
+      )
+      return e.next()
+    }
+    if (totalGEmbU > 100) {
+      try {
+        var lgAGEmbU = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+        try {
+          lgAGEmbU.set('user', $app.findFirstRecordByData('users', 'role', 'admin').id)
+        } catch (uAGEmbU) {
+          try {
+            lgAGEmbU.set(
+              'user',
+              $app.findFirstRecordByFilter('users', "email = 'svc-pipeline@vetormaster.com.br'").id,
+            )
+          } catch (u2AGEmbU) {
+            lgAGEmbU.set('user', '4ttxs3b1k4kmu8l') // usuário de serviço IA (FIX-C)
+          }
+        }
+        lgAGEmbU.set('action', 'ALERTA_E3A2_GUARD1D')
+        lgAGEmbU.set('resource', 'embed_dores_update')
+        lgAGEmbU.set('details', 'tipo=embedding lead=' + e.record.id + ' total_dia=' + totalGEmbU)
+        $app.save(lgAGEmbU)
+      } catch (_) {}
+      console.log(
+        '[E3A2-GUARD1D] ALERTA_E3A2_GUARD1D — funcao=embed_dores_update total=' + totalGEmbU,
+      )
+    }
+  } catch (errGuardGEmbU) {
+    console.log(
+      '[E3A2-GUARD1D] falha inesperada do guard (operacao segue): ' +
+        String((errGuardGEmbU && errGuardGEmbU.message) || errGuardGEmbU || ''),
+    )
+  }
   // E3-A-2-GUARD-1c-R: gate INLINE dentro do callback de evento (VM
   // re-vinculada — globalThis do boot NÃO é visível aqui). Fail-closed.
   var gEmb = { bloqueado: false, motivo: '' }
@@ -19,7 +96,18 @@ onRecordAfterUpdateSuccess((e) => {
   if (gEmb.bloqueado) {
     try {
       var lgGateDorU = new Record($app.findCollectionByNameOrId('logs_auditoria'))
-      lgGateDorU.set('user', null)
+      try {
+        lgGateDorU.set('user', $app.findFirstRecordByData('users', 'role', 'admin').id)
+      } catch (uGDorU) {
+        try {
+          lgGateDorU.set(
+            'user',
+            $app.findFirstRecordByFilter('users', "email = 'svc-pipeline@vetormaster.com.br'").id,
+          )
+        } catch (u2GDorU) {
+          lgGateDorU.set('user', '4ttxs3b1k4kmu8l') // usuário de serviço IA (FIX-C)
+        }
+      }
       lgGateDorU.set('action', 'IA_GATE_E3A2_GUARD1CR')
       lgGateDorU.set('resource', 'embed_dores_update')
       lgGateDorU.set('details', 'IA_GATE_BLOQUEADO_E3A2_GUARD1CR: ' + gEmb.motivo)

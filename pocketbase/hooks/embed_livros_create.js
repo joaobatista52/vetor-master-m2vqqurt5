@@ -9,6 +9,83 @@ onRecordAfterCreateSuccess((e) => {
     e.record.getString('resumo')
   ).trim()
   if (!text) return e.next()
+  // E3-A-2-GUARD-1d: GUARD DE ORÇAMENTO — INLINE antes do gate (cadeia:
+  // iaGuard → iaGate → registrarConsumo → chamada). O guard NUNCA consome
+  // crédito; acima de 300 BLOQUEIA antes da chamada (fail-safe).
+  try {
+    var totalGLvC = 0
+    try {
+      var regsGLvC = $app.findRecordsByFilter(
+        'ia_consumo',
+        "dia = '" + new Date().toISOString().slice(0, 10) + "'",
+        '',
+        10000,
+        0,
+      )
+      for (var iGLvC = 0; iGLvC < regsGLvC.length; iGLvC++) {
+        totalGLvC += Number(regsGLvC[iGLvC].getFloat('peso')) || 0
+      }
+    } catch (errTotGLvC) {
+      console.log(
+        '[E3A2-GUARD1D] falha ao somar ia_consumo (operacao segue): ' +
+          String((errTotGLvC && errTotGLvC.message) || errTotGLvC || ''),
+      )
+    }
+    if (totalGLvC >= 300) {
+      try {
+        var lgFGLvC = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+        try {
+          lgFGLvC.set('user', $app.findFirstRecordByData('users', 'role', 'admin').id)
+        } catch (uFGLvC) {
+          try {
+            lgFGLvC.set(
+              'user',
+              $app.findFirstRecordByFilter('users', "email = 'svc-pipeline@vetormaster.com.br'").id,
+            )
+          } catch (u2FGLvC) {
+            lgFGLvC.set('user', '4ttxs3b1k4kmu8l') // usuário de serviço IA (FIX-C)
+          }
+        }
+        lgFGLvC.set('action', 'FREIO_E3A2_GUARD1D')
+        lgFGLvC.set('resource', 'embed_livros_create')
+        lgFGLvC.set('details', 'tipo=embedding lead=' + e.record.id + ' total_dia=' + totalGLvC)
+        $app.save(lgFGLvC)
+      } catch (_) {}
+      console.log(
+        '[E3A2-GUARD1D] FREIO_E3A2_GUARD1D — funcao=embed_livros_create total=' + totalGLvC,
+      )
+      return e.next()
+    }
+    if (totalGLvC > 100) {
+      try {
+        var lgAGLvC = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+        try {
+          lgAGLvC.set('user', $app.findFirstRecordByData('users', 'role', 'admin').id)
+        } catch (uAGLvC) {
+          try {
+            lgAGLvC.set(
+              'user',
+              $app.findFirstRecordByFilter('users', "email = 'svc-pipeline@vetormaster.com.br'").id,
+            )
+          } catch (u2AGLvC) {
+            lgAGLvC.set('user', '4ttxs3b1k4kmu8l') // usuário de serviço IA (FIX-C)
+          }
+        }
+        lgAGLvC.set('action', 'ALERTA_E3A2_GUARD1D')
+        lgAGLvC.set('resource', 'embed_livros_create')
+        lgAGLvC.set('details', 'tipo=embedding lead=' + e.record.id + ' total_dia=' + totalGLvC)
+        $app.save(lgAGLvC)
+      } catch (_) {}
+      console.log(
+        '[E3A2-GUARD1D] ALERTA_E3A2_GUARD1D — funcao=embed_livros_create total=' + totalGLvC,
+      )
+    }
+  } catch (errGuardGLvC) {
+    console.log(
+      '[E3A2-GUARD1D] falha inesperada do guard (operacao segue): ' +
+        String((errGuardGLvC && errGuardGLvC.message) || errGuardGLvC || ''),
+    )
+  }
   // E3-A-2-GUARD-1c-R: gate INLINE dentro do callback de evento (VM
   // re-vinculada — globalThis do boot NÃO é visível aqui). Fail-closed.
   var gEmb = { bloqueado: false, motivo: '' }
@@ -24,7 +101,18 @@ onRecordAfterCreateSuccess((e) => {
   if (gEmb.bloqueado) {
     try {
       var lgGateLvC = new Record($app.findCollectionByNameOrId('logs_auditoria'))
-      lgGateLvC.set('user', null)
+      try {
+        lgGateLvC.set('user', $app.findFirstRecordByData('users', 'role', 'admin').id)
+      } catch (uGLvC2) {
+        try {
+          lgGateLvC.set(
+            'user',
+            $app.findFirstRecordByFilter('users', "email = 'svc-pipeline@vetormaster.com.br'").id,
+          )
+        } catch (u2GLvC2) {
+          lgGateLvC.set('user', '4ttxs3b1k4kmu8l') // usuário de serviço IA (FIX-C)
+        }
+      }
       lgGateLvC.set('action', 'IA_GATE_E3A2_GUARD1CR')
       lgGateLvC.set('resource', 'embed_livros_create')
       lgGateLvC.set('details', 'IA_GATE_BLOQUEADO_E3A2_GUARD1CR: ' + gEmb.motivo)
