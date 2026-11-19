@@ -19,9 +19,27 @@
  *
  * NOTA DE ESCOPO POCKETBASE JSVM: Cada callback do routerAdd / cronAdd contém a sua própria
  * lógica inline, sem referenciar funções top-level externas.
+ *
+ * E3-A-2-GUARD-1a: rota POST /teste-beatek-dryrun-fresco REMOVIDA do registro — substituída
+ * por handler stub que responde 403 sem tocar em IA (ver bloco E3A2_GUARD_1A_ROTA_REMOVIDA).
  */
 
-routerAdd('POST', '/backend/v1/teste-beatek-dryrun-fresco', (e) => {
+// ============================================================================
+// E3-A-2-GUARD-1a — REMOÇÃO DA ROTA POST /backend/v1/teste-beatek-dryrun-fresco
+// A rota original executava 13 chamadas de Raciocínio (P1→P13) por requisição,
+// sem trava de idempotência — foi o caminho que consumiu 780–884 créditos de IA
+// em um único dia (27/10/2026, auditoria AUD-2).
+//
+// Comportamento novo: a rota responde 403 IMEDIATAMENTE, sem NENHUMA chamada de IA,
+// sem leitura de banco e sem escrita em registros. O corpo original da execução
+// (rotulador E3A2_GUARD_1A_ROTA_REMOVIDA abaixo) foi preservado APENAS como bloco
+// morto — o condicional é sempre falso, logo o routerAdd original nunca é avaliado
+// e nenhuma linha do restante deste arquivo foi alterada.
+// ============================================================================
+// O corpo original foi preservado como expressão de função INERTE: não é registrada
+// em routerAdd (registro duplicado derruba o boot) e nunca é invocada — sem IA.
+const E3A2_GUARD_1A_ROTA_REMOVIDA = true
+const rotaRemovidaE3A2GUARD1aHandler = (e) => {
   const leadId = 'beatekteste2026'
   let leadRecord
   try {
@@ -414,6 +432,18 @@ routerAdd('POST', '/backend/v1/teste-beatek-dryrun-fresco', (e) => {
     diagnostico_id: diagRec.id,
     custo_gateway: custoGatewayFresco,
     output_fases: outputPrompts,
+  })
+}
+// fim do handler inerte E3A2_GUARD_1A_ROTA_REMOVIDA (nunca invocado)
+void rotaRemovidaE3A2GUARD1aHandler
+void E3A2_GUARD_1A_ROTA_REMOVIDA
+
+// Handler de substituição (E3-A-2-GUARD-1a): responde 403 imediatamente, sem IA
+routerAdd('POST', '/backend/v1/teste-beatek-dryrun-fresco', (e) => {
+  console.log('E3-A-2-GUARD-1a: POST /teste-beatek-dryrun-fresco BLOQUEADO (403) — rota removida')
+  return e.json(403, {
+    success: false,
+    error: 'Rota desativada permanentemente em E3-A-2-GUARD-1a (consumo de IA contido)',
   })
 })
 
