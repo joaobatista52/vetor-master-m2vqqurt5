@@ -92,31 +92,46 @@ routerAdd(
     let respostaTexto = ''
     let obrasCitadas = []
 
-    // E3-A-2-GUARD-1b: gate geral de IA ANTES de qualquer chamada $ai.*
-    const gateHelperE3A2 = globalThis.$iaGateE3A2GUARD1B
-    if (gateHelperE3A2) {
-      const gBiblio = gateHelperE3A2.iaGate('bibliocompanion_onda2', 'agente', authUser.id)
-      if (gBiblio.bloqueado) {
-        respostaTexto =
-          'O consumo de IA está temporariamente desligado pelo interruptor ia_config (E3-A-2-GUARD-1b). Nenhuma chamada executada, zero crédito consumido. Tente novamente mais tarde.'
-        // Registra no histórico (mesma via do fluxo normal) e responde com sucesso controlado
-        try {
-          const bColBloq = $app.findCollectionByNameOrId('bibliocompanion_consultas')
-          const bRecBloq = new Record(bColBloq)
-          bRecBloq.set('user', authUser.id)
-          bRecBloq.set('pergunta', pergunta)
-          bRecBloq.set('resposta', respostaTexto)
-          bRecBloq.set('camada', camada)
-          bRecBloq.set('barreira_consultoria_acionada', false)
-          bRecBloq.set('obras_referenciadas', [])
-          $app.save(bRecBloq)
-        } catch (_) {}
-        return e.json(503, {
-          success: false,
-          error: respostaTexto,
-          marca: 'IA_GATE_BLOQUEADO_E3A2_GUARD1B',
-        })
+    // E3-A-2-GUARD-1c-R: gate INLINE dentro do callback de rota (VM
+    // re-vinculada — globalThis do boot NÃO é visível aqui). Fail-closed.
+    let gBiblio = { bloqueado: false, motivo: '' }
+    try {
+      $app.findFirstRecordByFilter('ia_config', 'ia_ativa = false')
+      gBiblio = { bloqueado: true, motivo: 'ia_ativa=false (interruptor ia_config)' }
+    } catch (gErrBib) {
+      const msgGB = String((gErrBib && gErrBib.message) || '')
+      if (msgGB.indexOf('no rows') === -1) {
+        gBiblio = { bloqueado: true, motivo: 'falha ia_config (fail-closed): ' + msgGB }
       }
+    }
+    if (gBiblio.bloqueado) {
+      respostaTexto =
+        'O consumo de IA está temporariamente desligado pelo interruptor ia_config (E3-A-2-GUARD-1b). Nenhuma chamada executada, zero crédito consumido. Tente novamente mais tarde.'
+      // Registra no histórico (mesma via do fluxo normal) e responde com sucesso controlado
+      try {
+        const bColBloq = $app.findCollectionByNameOrId('bibliocompanion_consultas')
+        const bRecBloq = new Record(bColBloq)
+        bRecBloq.set('user', authUser.id)
+        bRecBloq.set('pergunta', pergunta)
+        bRecBloq.set('resposta', respostaTexto)
+        bRecBloq.set('camada', camada)
+        bRecBloq.set('barreira_consultoria_acionada', false)
+        bRecBloq.set('obras_referenciadas', [])
+        $app.save(bRecBloq)
+      } catch (_) {}
+      try {
+        const lgGateBib = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+        lgGateBib.set('user', authUser.id)
+        lgGateBib.set('action', 'IA_GATE_E3A2_GUARD1CR')
+        lgGateBib.set('resource', 'bibliocompanion_onda2')
+        lgGateBib.set('details', 'IA_GATE_BLOQUEADO_E3A2_GUARD1CR: ' + gBiblio.motivo)
+        $app.save(lgGateBib)
+      } catch (_) {}
+      return e.json(503, {
+        success: false,
+        error: respostaTexto,
+        marca: 'IA_GATE_BLOQUEADO_E3A2_GUARD1B',
+      })
     }
     try {
       const chatRes = $ai.agent('jbp-gestao-master').chat({
@@ -125,6 +140,23 @@ routerAdd(
         message: promptBibliocompanion,
       })
       respostaTexto = chatRes.content || ''
+      // E3-A-2-GUARD-1c-R: contador INLINE (peso 15 — agente reasoning);
+      // falha do contador nunca bloqueia.
+      try {
+        const recCntBib = new Record($app.findCollectionByNameOrId('ia_consumo'))
+        const agoraBib = new Date().toISOString()
+        recCntBib.set('dia', agoraBib.substring(0, 10))
+        recCntBib.set('criado_em', agoraBib)
+        recCntBib.set('tipo', 'reasoning')
+        recCntBib.set('peso', 15)
+        recCntBib.set('funcao', 'bibliocompanion_onda2')
+        recCntBib.set('lead_id', '')
+        $app.save(recCntBib)
+      } catch (errCntBib) {
+        console.log(
+          'IA_CONTADOR_FALHA_E3A2_GUARD1CR: ' + ((errCntBib && errCntBib.message) || errCntBib),
+        )
+      }
     } catch (err) {
       console.log('Bibliocompanion fallback local: ' + err.message)
       // Fallback conceitual rico caso o gateway de AI não responda

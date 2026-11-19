@@ -44,18 +44,33 @@ routerAdd(
       mensagemComContexto = `[SITUAÇÃO / PORTÃO: ${promptAtivo}]\n${message}`
     }
 
-    // E3-A-2-GUARD-1b: gate geral de IA ANTES de qualquer chamada $ai.*
-    const gateHelperE3A2 = globalThis.$iaGateE3A2GUARD1B
-    if (gateHelperE3A2) {
-      const g = gateHelperE3A2.iaGate('consultor_digital_onda2', 'agente', authUser.id)
-      if (g.bloqueado) {
-        return e.json(503, {
-          success: false,
-          error:
-            'Consumo de IA desligado pelo interruptor ia_config (E3-A-2-GUARD-1b). Nenhuma chamada executada, zero crédito consumido. ' +
-            g.motivo,
-        })
+    // E3-A-2-GUARD-1c-R: gate INLINE dentro do callback de rota (VM
+    // re-vinculada — globalThis do boot NÃO é visível aqui). Fail-closed.
+    let g = { bloqueado: false, motivo: '' }
+    try {
+      $app.findFirstRecordByFilter('ia_config', 'ia_ativa = false')
+      g = { bloqueado: true, motivo: 'ia_ativa=false (interruptor ia_config)' }
+    } catch (gErrCD) {
+      const msgGCD = String((gErrCD && gErrCD.message) || '')
+      if (msgGCD.indexOf('no rows') === -1) {
+        g = { bloqueado: true, motivo: 'falha ia_config (fail-closed): ' + msgGCD }
       }
+    }
+    if (g.bloqueado) {
+      try {
+        const lgGateCD = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+        lgGateCD.set('user', authUser.id)
+        lgGateCD.set('action', 'IA_GATE_E3A2_GUARD1CR')
+        lgGateCD.set('resource', 'consultor_digital_onda2')
+        lgGateCD.set('details', 'IA_GATE_BLOQUEADO_E3A2_GUARD1CR: ' + g.motivo)
+        $app.save(lgGateCD)
+      } catch (_) {}
+      return e.json(503, {
+        success: false,
+        error:
+          'Consumo de IA desligado pelo interruptor ia_config (E3-A-2-GUARD-1b). Nenhuma chamada executada, zero crédito consumido. ' +
+          g.motivo,
+      })
     }
     try {
       const result = $ai.agent('jbp-gestao-master').chat({
@@ -63,6 +78,23 @@ routerAdd(
         conversation_id: conversationId,
         message: mensagemComContexto,
       })
+      // E3-A-2-GUARD-1c-R: contador INLINE (peso 15 — agente reasoning);
+      // falha do contador nunca bloqueia.
+      try {
+        const recCntCD = new Record($app.findCollectionByNameOrId('ia_consumo'))
+        const agoraCD = new Date().toISOString()
+        recCntCD.set('dia', agoraCD.substring(0, 10))
+        recCntCD.set('criado_em', agoraCD)
+        recCntCD.set('tipo', 'reasoning')
+        recCntCD.set('peso', 15)
+        recCntCD.set('funcao', 'consultor_digital_onda2')
+        recCntCD.set('lead_id', '')
+        $app.save(recCntCD)
+      } catch (errCntCD) {
+        console.log(
+          'IA_CONTADOR_FALHA_E3A2_GUARD1CR: ' + ((errCntCD && errCntCD.message) || errCntCD),
+        )
+      }
 
       return e.json(200, {
         success: true,
@@ -113,22 +145,32 @@ routerAdd(
       mensagemComContexto = `[SITUAÇÃO / PORTÃO: ${promptAtivo}]\n${message}`
     }
 
-    // E3-A-2-GUARD-1b: gate geral de IA ANTES de qualquer chamada $ai.* (stream)
-    const gateHelperStream = globalThis.$iaGateE3A2GUARD1B
-    if (gateHelperStream) {
-      const gStream = gateHelperStream.iaGate(
-        'consultor_digital_onda2_stream',
-        'agente',
-        authUser.id,
-      )
-      if (gStream.bloqueado) {
-        return e.json(503, {
-          success: false,
-          error:
-            'Consumo de IA desligado pelo interruptor ia_config (E3-A-2-GUARD-1b). Nenhuma chamada executada, zero crédito consumido. ' +
-            gStream.motivo,
-        })
+    // E3-A-2-GUARD-1c-R: gate INLINE (stream) — VM re-vinculada, fail-closed.
+    let gStream = { bloqueado: false, motivo: '' }
+    try {
+      $app.findFirstRecordByFilter('ia_config', 'ia_ativa = false')
+      gStream = { bloqueado: true, motivo: 'ia_ativa=false (interruptor ia_config)' }
+    } catch (gErrCDS) {
+      const msgGCDS = String((gErrCDS && gErrCDS.message) || '')
+      if (msgGCDS.indexOf('no rows') === -1) {
+        gStream = { bloqueado: true, motivo: 'falha ia_config (fail-closed): ' + msgGCDS }
       }
+    }
+    if (gStream.bloqueado) {
+      try {
+        const lgGateCDS = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+        lgGateCDS.set('user', authUser.id)
+        lgGateCDS.set('action', 'IA_GATE_E3A2_GUARD1CR')
+        lgGateCDS.set('resource', 'consultor_digital_onda2_stream')
+        lgGateCDS.set('details', 'IA_GATE_BLOQUEADO_E3A2_GUARD1CR: ' + gStream.motivo)
+        $app.save(lgGateCDS)
+      } catch (_) {}
+      return e.json(503, {
+        success: false,
+        error:
+          'Consumo de IA desligado pelo interruptor ia_config (E3-A-2-GUARD-1b). Nenhuma chamada executada, zero crédito consumido. ' +
+          gStream.motivo,
+      })
     }
     try {
       const conv = $ai.agent('jbp-gestao-master').getOrCreateConversation({
@@ -142,6 +184,23 @@ routerAdd(
         message: mensagemComContexto,
         stream: true,
       })
+
+      // E3-A-2-GUARD-1c-R: contador INLINE (peso 15 — agente reasoning).
+      try {
+        const recCntCDS = new Record($app.findCollectionByNameOrId('ia_consumo'))
+        const agoraCDS = new Date().toISOString()
+        recCntCDS.set('dia', agoraCDS.substring(0, 10))
+        recCntCDS.set('criado_em', agoraCDS)
+        recCntCDS.set('tipo', 'reasoning')
+        recCntCDS.set('peso', 15)
+        recCntCDS.set('funcao', 'consultor_digital_onda2_stream')
+        recCntCDS.set('lead_id', '')
+        $app.save(recCntCDS)
+      } catch (errCntCDS) {
+        console.log(
+          'IA_CONTADOR_FALHA_E3A2_GUARD1CR: ' + ((errCntCDS && errCntCDS.message) || errCntCDS),
+        )
+      }
 
       e.response.header().set('Content-Type', 'text/event-stream')
       e.response.header().set('Cache-Control', 'no-cache')

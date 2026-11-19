@@ -1660,20 +1660,39 @@ routerAdd('POST', '/backend/v1/servico-diagnostico', (e) => {
     let tokOut = 0
 
     try {
-      // E3-A-2-GUARD-1b: gate geral de IA ANTES de qualquer chamada $ai.*
-      const gateHelper = globalThis.$iaGateE3A2GUARD1B
-      if (gateHelper) {
-        const g = gateHelper.iaGate('servico_diagnostico', 'agente', leadId)
-        if (g.bloqueado) {
-          return e.json(503, {
-            sucesso: false,
-            codigo_erro: 'IA_GATE_BLOQUEADO_E3A2_GUARD1B',
-            motivo:
-              'Consumo de IA desligado pelo interruptor ia_config (E3-A-2-GUARD-1b). Nenhuma chamada executada, zero crédito consumido.',
-            fase: pDef.fase || null,
-            prompt_id: pDef.prompt_id || null,
-          })
+      // E3-A-2-GUARD-1c-R: gate INLINE dentro do callback de rota (a JSVM
+      // executa o callback em VM re-vinculada — globalThis do boot NÃO é
+      // visível aqui). Fail-closed: falha na consulta = bloqueia.
+      let g = { bloqueado: false, motivo: '' }
+      try {
+        $app.findFirstRecordByFilter('ia_config', 'ia_ativa = false')
+        g = { bloqueado: true, motivo: 'ia_ativa=false (interruptor ia_config)' }
+      } catch (gErrDiag) {
+        const msgGD = String((gErrDiag && gErrDiag.message) || '')
+        if (msgGD.indexOf('no rows') === -1) {
+          g = {
+            bloqueado: true,
+            motivo: 'falha ao consultar ia_config (fail-closed): ' + msgGD,
+          }
         }
+      }
+      if (g.bloqueado) {
+        try {
+          const lgGate = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+          if (callerUserId) lgGate.set('user', callerUserId)
+          lgGate.set('action', 'IA_GATE_E3A2_GUARD1CR')
+          lgGate.set('resource', 'servico_diagnostico')
+          lgGate.set('details', 'IA_GATE_BLOQUEADO_E3A2_GUARD1CR: ' + g.motivo)
+          $app.save(lgGate)
+        } catch (_) {}
+        return e.json(503, {
+          sucesso: false,
+          codigo_erro: 'IA_GATE_BLOQUEADO_E3A2_GUARD1CR',
+          motivo:
+            'Consumo de IA desligado pelo interruptor ia_config (E3-A-2-GUARD-1b). Nenhuma chamada executada, zero crédito consumido.',
+          fase: pDef.fase || null,
+          prompt_id: pDef.prompt_id || null,
+        })
       }
       if (typeof $ai !== 'undefined' && $ai.agent) {
         const resp = $ai.agent('jbp-gestao-master').chat({
@@ -1688,6 +1707,21 @@ routerAdd('POST', '/backend/v1/servico-diagnostico', (e) => {
             tokIn = resp.usage.prompt_tokens || 0
             tokOut = resp.usage.completion_tokens || 0
           }
+        }
+        // E3-A-2-GUARD-1c-R: contador INLINE (peso 15 — agente reasoning);
+        // falha do contador nunca bloqueia.
+        try {
+          const recConsumo = new Record($app.findCollectionByNameOrId('ia_consumo'))
+          const agoraC = new Date().toISOString()
+          recConsumo.set('dia', agoraC.substring(0, 10))
+          recConsumo.set('criado_em', agoraC)
+          recConsumo.set('tipo', 'reasoning')
+          recConsumo.set('peso', 15)
+          recConsumo.set('funcao', 'servico_diagnostico')
+          recConsumo.set('lead_id', leadIdReq || '')
+          $app.save(recConsumo)
+        } catch (errCnt) {
+          console.log('IA_CONTADOR_FALHA_E3A2_GUARD1CR: ' + ((errCnt && errCnt.message) || errCnt))
         }
       }
     } catch (errAi) {

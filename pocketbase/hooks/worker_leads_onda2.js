@@ -234,19 +234,20 @@ const rotaRemovidaE3A2GUARD1aHandler = (e) => {
     let tokOut = 0
 
     try {
-      // E3-A-2-GUARD-1b: gate geral de IA ANTES da chamada $ai.agent
-      // (bloco INERTE da rota removida pela GUARD-1a — camada dupla defensiva:
-      // se um dia o bloco voltar a ser invocado, o gate barra antes do crédito)
-      const gateHelperE3A2 = globalThis.$iaGateE3A2GUARD1B
-      if (gateHelperE3A2) {
-        const gW = gateHelperE3A2.iaGate(
-          'worker_leads_onda2.teste_beatek_inerte',
-          'agente',
-          leadId || null,
-        )
-        if (gW.bloqueado) {
-          throw new Error('IA_GATE_BLOQUEADO_E3A2_GUARD1B')
+      // E3-A-2-GUARD-1c-R: gate INLINE dentro do callback (VM re-vinculada —
+      // globalThis do boot NÃO é visível aqui). Fail-closed.
+      let gW = { bloqueado: false, motivo: '' }
+      try {
+        $app.findFirstRecordByFilter('ia_config', 'ia_ativa = false')
+        gW = { bloqueado: true, motivo: 'ia_ativa=false (interruptor ia_config)' }
+      } catch (gErrW) {
+        const msgGW = String((gErrW && gErrW.message) || '')
+        if (msgGW.indexOf('no rows') === -1) {
+          gW = { bloqueado: true, motivo: 'falha ia_config (fail-closed): ' + msgGW }
         }
+      }
+      if (gW.bloqueado) {
+        throw new Error('IA_GATE_BLOQUEADO_E3A2_GUARD1CR: ' + gW.motivo)
       }
       if (typeof $ai !== 'undefined' && $ai.agent) {
         const resp = $ai.agent('jbp-gestao-master').chat({
@@ -261,6 +262,23 @@ const rotaRemovidaE3A2GUARD1aHandler = (e) => {
             tokIn = resp.usage.prompt_tokens || 0
             tokOut = resp.usage.completion_tokens || 0
           }
+        }
+        // E3-A-2-GUARD-1c-R: contador INLINE (peso 15 — reasoning); falha
+        // do contador nunca bloqueia.
+        try {
+          const recCntW = new Record($app.findCollectionByNameOrId('ia_consumo'))
+          const agoraW = new Date().toISOString()
+          recCntW.set('dia', agoraW.substring(0, 10))
+          recCntW.set('criado_em', agoraW)
+          recCntW.set('tipo', 'reasoning')
+          recCntW.set('peso', 15)
+          recCntW.set('funcao', 'worker_leads_onda2.teste_beatek_inerte')
+          recCntW.set('lead_id', leadId || '')
+          $app.save(recCntW)
+        } catch (errCntW) {
+          console.log(
+            'IA_CONTADOR_FALHA_E3A2_GUARD1CR: ' + ((errCntW && errCntW.message) || errCntW),
+          )
         }
       }
     } catch (errAi) {
@@ -1816,19 +1834,22 @@ cronAdd('cadencia_nutricao_leads', '0 9 * * *', () => {
           let tokOut = 0
 
           try {
-            // E3-A-2-GUARD-1b: gate geral de IA ANTES da chamada $ai.agent
-            // (bloco morto do cron desativado — camada dupla com IA_BLOQUEADA_E3A2_STOP1)
-            const gateHelperE3A2 = globalThis.$iaGateE3A2GUARD1B
-            if (gateHelperE3A2) {
-              const gW = gateHelperE3A2.iaGate(
-                'worker_leads_onda2.execucao_fresca',
-                'agente',
-                leadId || null,
-              )
-              if (gW.bloqueado) {
-                console.log('[E3A2-GUARD1B] worker_leads: chamada de IA abortada (bloco inerte)')
-                throw new Error('IA_GATE_BLOQUEADO_E3A2_GUARD1B')
+            // E3-A-2-GUARD-1c-R: gate INLINE (VM re-vinculada — globalThis do
+            // boot não visível). Bloco morto do cron desativado — camada dupla
+            // com IA_BLOQUEADA_E3A2_STOP1. Fail-closed.
+            let gW = { bloqueado: false, motivo: '' }
+            try {
+              $app.findFirstRecordByFilter('ia_config', 'ia_ativa = false')
+              gW = { bloqueado: true, motivo: 'ia_ativa=false (interruptor ia_config)' }
+            } catch (gErrW2) {
+              const msgGW2 = String((gErrW2 && gErrW2.message) || '')
+              if (msgGW2.indexOf('no rows') === -1) {
+                gW = { bloqueado: true, motivo: 'falha ia_config (fail-closed): ' + msgGW2 }
               }
+            }
+            if (gW.bloqueado) {
+              console.log('[E3A2-GUARD1CR] worker_leads: chamada de IA abortada (bloco inerte)')
+              throw new Error('IA_GATE_BLOQUEADO_E3A2_GUARD1CR: ' + gW.motivo)
             }
             if (typeof $ai !== 'undefined' && $ai.agent) {
               const resp = $ai.agent('jbp-gestao-master').chat({
@@ -1843,6 +1864,23 @@ cronAdd('cadencia_nutricao_leads', '0 9 * * *', () => {
                   tokIn = resp.usage.prompt_tokens || 0
                   tokOut = resp.usage.completion_tokens || 0
                 }
+              }
+              // E3-A-2-GUARD-1c-R: contador INLINE (peso 15 — reasoning).
+              try {
+                const recCntW2 = new Record($app.findCollectionByNameOrId('ia_consumo'))
+                const agoraW2 = new Date().toISOString()
+                recCntW2.set('dia', agoraW2.substring(0, 10))
+                recCntW2.set('criado_em', agoraW2)
+                recCntW2.set('tipo', 'reasoning')
+                recCntW2.set('peso', 15)
+                recCntW2.set('funcao', 'worker_leads_onda2.execucao_fresca')
+                recCntW2.set('lead_id', leadId || '')
+                $app.save(recCntW2)
+              } catch (errCntW2) {
+                console.log(
+                  'IA_CONTADOR_FALHA_E3A2_GUARD1CR: ' +
+                    ((errCntW2 && errCntW2.message) || errCntW2),
+                )
               }
             }
           } catch (errAi) {

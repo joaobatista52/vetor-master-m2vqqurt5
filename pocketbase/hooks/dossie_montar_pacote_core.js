@@ -959,23 +959,27 @@ function executarMontagemPacoteE3A2(leadId) {
   function chatIaE3A2(rotulo, pergunta, fase) {
     const tC = Date.now()
     try {
-      // E3-A-2-GUARD-1b: gate geral de IA ANTES de qualquer chamada $ai.*
-      const gateHelperE3A2 = globalThis.$iaGateE3A2GUARD1B
-      if (gateHelperE3A2) {
-        const gCore = gateHelperE3A2.iaGate(
-          'dossie_montar_pacote_core.' + rotulo,
-          'agente',
-          leadIdAtualE3A2Core || null,
-        )
-        if (gCore.bloqueado) {
-          custoIa.detalhe_chamadas.push({
-            rotulo: rotulo,
-            ok: false,
-            motivo: 'IA_GATE_BLOQUEADO_E3A2_GUARD1B: ' + gCore.motivo,
-            duracao_ms: Date.now() - tC,
-          })
-          return null
+      // E3-A-2-GUARD-1c-R: gate INLINE (função de negócio roda dentro de
+      // callback de rota/evento — globalThis do boot não confiável na JSVM).
+      // Fail-closed: falha na consulta = bloqueia.
+      let gCore = { bloqueado: false, motivo: '' }
+      try {
+        $app.findFirstRecordByFilter('ia_config', 'ia_ativa = false')
+        gCore = { bloqueado: true, motivo: 'ia_ativa=false (interruptor ia_config)' }
+      } catch (gErrCore) {
+        const msgGC = String((gErrCore && gErrCore.message) || '')
+        if (msgGC.indexOf('no rows') === -1) {
+          gCore = { bloqueado: true, motivo: 'falha ia_config (fail-closed): ' + msgGC }
         }
+      }
+      if (gCore.bloqueado) {
+        custoIa.detalhe_chamadas.push({
+          rotulo: rotulo,
+          ok: false,
+          motivo: 'IA_GATE_BLOQUEADO_E3A2_GUARD1CR: ' + gCore.motivo,
+          duracao_ms: Date.now() - tC,
+        })
+        return null
       }
       // Sem user_id REAL a chamada falha no gateway — cai no fallback
       // requer_verificacao, sem inferência (nada de chamar sabendo que falha).
@@ -997,6 +1001,24 @@ function executarMontagemPacoteE3A2(leadId) {
           .agent('jbp-gestao-master')
           .chat({ user_id: idUsuarioServicoIa, message: msg })
         registrarCustoIa(resp)
+        // E3-A-2-GUARD-1c-R: contador INLINE após a chamada autorizada
+        // (peso 15 — agente reasoning). Falha do contador nunca bloqueia.
+        try {
+          const recCntCore = new Record($app.findCollectionByNameOrId('ia_consumo'))
+          const agoraCore = new Date().toISOString()
+          recCntCore.set('dia', agoraCore.substring(0, 10))
+          recCntCore.set('criado_em', agoraCore)
+          recCntCore.set('tipo', 'reasoning')
+          recCntCore.set('peso', 15)
+          recCntCore.set('funcao', 'dossie_montar_pacote_core.' + rotulo)
+          recCntCore.set('lead_id', leadIdAtualE3A2Core || '')
+          $app.save(recCntCore)
+        } catch (errCntCore) {
+          console.log(
+            'IA_CONTADOR_FALHA_E3A2_GUARD1CR: ' +
+              ((errCntCore && errCntCore.message) || errCntCore),
+          )
+        }
         const texto = (resp && resp.content) || ''
         custoIa.detalhe_chamadas.push({
           rotulo: rotulo,
