@@ -187,7 +187,22 @@ onRecordAfterUpdateSuccess((e) => {
       }
     } catch (_) {}
     try {
-      gravarLogAuditoria('guard1cr_prova_evento', res)
+      // E3-A-2-GUARD-1c-R-FIM: gravarLogAuditoria é top-level de OUTRO arquivo
+      // (dossie_montar_pacote_evento.js) — dentro do callback de evento a JSVM
+      // re-vinculada não a resolve (ReferenceError), como já provado para
+      // helpers na 1b. Replicada INLINE aqui, com action = 'guard1cr_prova_evento'.
+      const colLg = $app.findCollectionByNameOrId('logs_auditoria')
+      const lg = new Record(colLg)
+      try {
+        lg.set(
+          'user',
+          $app.findFirstRecordByFilter('users', "email = 'svc-pipeline@vetormaster.com.br'").id,
+        )
+      } catch (_) {}
+      lg.set('action', 'guard1cr_prova_evento')
+      lg.set('resource', 'guard1cr_prova_evento')
+      lg.set('details', JSON.stringify(res).substring(0, 5000))
+      $app.save(lg)
     } catch (_) {}
   }
 
