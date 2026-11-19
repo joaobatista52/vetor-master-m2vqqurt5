@@ -529,6 +529,65 @@ routerAdd('POST', '/backend/v1/dossie/montar-pacote', (e) => {
   if (!leadIdPost) {
     return e.json(400, { ok: false, codigo_erro: 'LEAD_ID_AUSENTE', motivo: 'Informe lead_id.' })
   }
+  // E3-A-2-GUARD-1d: GUARD DE ORÇAMENTO — INLINE antes do gate (ordem da
+  // cadeia: iaGuard → iaGate → registrarConsumo → chamada). O guard NUNCA
+  // consome crédito; acima de 300 bloqueia antes da chamada.
+  try {
+    const LIM_ALERTA_1D_F1 = 100
+    const LIM_FREIO_1D_F1 = 300
+    let totalOrqF1 = 0
+    try {
+      const diaOrqF1 = new Date().toISOString().slice(0, 10)
+      const regsOrqF1 = $app.findRecordsByFilter(
+        'ia_consumo',
+        "dia = '" + diaOrqF1 + "'",
+        '',
+        10000,
+        0,
+      )
+      for (let iF1 = 0; iF1 < regsOrqF1.length; iF1++) {
+        totalOrqF1 += Number(regsOrqF1[iF1].getFloat('peso')) || 0
+      }
+    } catch (errTotOrqF1) {
+      console.log(
+        '[E3A2-GUARD1D] falha ao somar ia_consumo (operacao segue): ' +
+          String((errTotOrqF1 && errTotOrqF1.message) || errTotOrqF1 || ''),
+      )
+    }
+    if (totalOrqF1 >= LIM_FREIO_1D_F1) {
+      try {
+        const lgFF1 = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+        lgFF1.set('user', $app.findFirstRecordByData('users', 'role', 'admin').id)
+        lgFF1.set('action', 'FREIO_E3A2_GUARD1D')
+        lgFF1.set('resource', 'dossie_formato1')
+        lgFF1.set('details', 'tipo=agente lead=' + leadIdPost + ' total_dia=' + totalOrqF1)
+        $app.save(lgFF1)
+      } catch (_) {}
+      return e.json(503, {
+        ok: false,
+        codigo_erro: 'FREIO_E3A2_GUARD1D',
+        motivo:
+          'Guard de orçamento de IA (E3-A-2-GUARD-1d): total do dia (' +
+          totalOrqF1 +
+          ') atingiu o limite de freio (300). Chamada bloqueada antes da execução, zero crédito consumido.',
+      })
+    }
+    if (totalOrqF1 > LIM_ALERTA_1D_F1) {
+      try {
+        const lgAF1 = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+        lgAF1.set('user', $app.findFirstRecordByData('users', 'role', 'admin').id)
+        lgAF1.set('action', 'ALERTA_E3A2_GUARD1D')
+        lgAF1.set('resource', 'dossie_formato1')
+        lgAF1.set('details', 'tipo=agente lead=' + leadIdPost + ' total_dia=' + totalOrqF1)
+        $app.save(lgAF1)
+      } catch (_) {}
+    }
+  } catch (errOrqF1) {
+    console.log(
+      '[E3A2-GUARD1D] falha inesperada do guard (operacao segue): ' +
+        String((errOrqF1 && errOrqF1.message) || errOrqF1 || ''),
+    )
+  }
   // E3-A-2-GUARD-1c-R: gate INLINE dentro do callback de rota (VM
   // re-vinculada — globalThis do boot NÃO é visível aqui). Fail-closed.
   // O montar-pacote chama IA duas vezes (1 Raciocínio $ai.agent + 1 fast

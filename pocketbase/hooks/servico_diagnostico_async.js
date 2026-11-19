@@ -235,6 +235,71 @@ routerAdd('POST', '/backend/v1/diagnostico/executar-passo-async/{leadId}', (e) =
     },
   }
 
+  // E3-A-2-GUARD-1d: GUARD DE ORÇAMENTO — INLINE antes do gate (ordem da
+  // cadeia: iaGuard → iaGate → registrarConsumo → chamada). O guard NUNCA
+  // consome crédito; acima de 300 bloqueia antes da chamada.
+  try {
+    const LIM_ALERTA_1D_ASYNC = 100
+    const LIM_FREIO_1D_ASYNC = 300
+    let totalOrqAsync = 0
+    try {
+      const diaOrqAsync = new Date().toISOString().slice(0, 10)
+      const regsOrqAsync = $app.findRecordsByFilter(
+        'ia_consumo',
+        "dia = '" + diaOrqAsync + "'",
+        '',
+        10000,
+        0,
+      )
+      for (let i = 0; i < regsOrqAsync.length; i++) {
+        totalOrqAsync += Number(regsOrqAsync[i].getFloat('peso')) || 0
+      }
+    } catch (errTotOrqAsync) {
+      console.log(
+        '[E3A2-GUARD1D] falha ao somar ia_consumo (operacao segue): ' +
+          String((errTotOrqAsync && errTotOrqAsync.message) || errTotOrqAsync || ''),
+      )
+    }
+    if (totalOrqAsync >= LIM_FREIO_1D_ASYNC) {
+      try {
+        const lgFAsync = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+        lgFAsync.set('user', $app.findFirstRecordByData('users', 'role', 'admin').id)
+        lgFAsync.set('action', 'FREIO_E3A2_GUARD1D')
+        lgFAsync.set('resource', 'servico_diagnostico_async')
+        lgFAsync.set('details', 'tipo=reasoning lead=' + leadId + ' total_dia=' + totalOrqAsync)
+        $app.save(lgFAsync)
+      } catch (_) {}
+      diagRec.set('status', 'erro')
+      diagRec.set('status_execucao', 'erro')
+      diagRec.set('ultimo_erro', 'FREIO_E3A2_GUARD1D: total_dia=' + totalOrqAsync)
+      $app.save(diagRec)
+      return e.json(503, {
+        success: false,
+        finalizado: true,
+        falha: true,
+        codigo_erro: 'FREIO_E3A2_GUARD1D',
+        erro:
+          'Guard de orçamento de IA (E3-A-2-GUARD-1d): total do dia (' +
+          totalOrqAsync +
+          ') atingiu o limite de freio (300). Chamada bloqueada antes da execução, zero crédito consumido.',
+      })
+    }
+    if (totalOrqAsync > LIM_ALERTA_1D_ASYNC) {
+      try {
+        const lgAAsync = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+        lgAAsync.set('user', $app.findFirstRecordByData('users', 'role', 'admin').id)
+        lgAAsync.set('action', 'ALERTA_E3A2_GUARD1D')
+        lgAAsync.set('resource', 'servico_diagnostico_async')
+        lgAAsync.set('details', 'tipo=reasoning lead=' + leadId + ' total_dia=' + totalOrqAsync)
+        $app.save(lgAAsync)
+      } catch (_) {}
+    }
+  } catch (errOrqAsync) {
+    console.log(
+      '[E3A2-GUARD1D] falha inesperada do guard (operacao segue): ' +
+        String((errOrqAsync && errOrqAsync.message) || errOrqAsync || ''),
+    )
+  }
   // E3-A-2-GUARD-1c-R: gate INLINE dentro do callback de rota (VM
   // re-vinculada — globalThis do boot NÃO é visível aqui). Fail-closed.
   // (o motor /backend/v1/servico-diagnostico consome IA; camada dupla com

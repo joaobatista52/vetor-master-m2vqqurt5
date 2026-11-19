@@ -959,6 +959,67 @@ function executarMontagemPacoteE3A2(leadId) {
   function chatIaE3A2(rotulo, pergunta, fase) {
     const tC = Date.now()
     try {
+      // E3-A-2-GUARD-1d: GUARD DE ORÇAMENTO — INLINE antes do gate (ordem da
+      // cadeia: iaGuard → iaGate → registrarConsumo → chamada). O guard NUNCA
+      // consome crédito; acima de 300 bloqueia antes da chamada.
+      try {
+        const LIM_ALERTA_1D_CORE = 100
+        const LIM_FREIO_1D_CORE = 300
+        let totalOrqCore = 0
+        try {
+          const diaOrqCore = new Date().toISOString().slice(0, 10)
+          const regsOrqCore = $app.findRecordsByFilter(
+            'ia_consumo',
+            "dia = '" + diaOrqCore + "'",
+            '',
+            10000,
+            0,
+          )
+          for (let iCore = 0; iCore < regsOrqCore.length; iCore++) {
+            totalOrqCore += Number(regsOrqCore[iCore].getFloat('peso')) || 0
+          }
+        } catch (errTotOrqCore) {
+          console.log(
+            '[E3A2-GUARD1D] falha ao somar ia_consumo (operacao segue): ' +
+              String((errTotOrqCore && errTotOrqCore.message) || errTotOrqCore || ''),
+          )
+        }
+        if (totalOrqCore >= LIM_FREIO_1D_CORE) {
+          try {
+            const lgFCore = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+            if (idUsuarioServicoIa) lgFCore.set('user', idUsuarioServicoIa)
+            lgFCore.set('action', 'FREIO_E3A2_GUARD1D')
+            lgFCore.set('resource', 'dossie_montar_pacote_core')
+            lgFCore.set('details', 'tipo=reasoning rotulo=' + rotulo + ' total_dia=' + totalOrqCore)
+            $app.save(lgFCore)
+          } catch (_) {}
+          custoIa.detalhe_chamadas.push({
+            rotulo: rotulo,
+            ok: false,
+            motivo:
+              'FREIO_E3A2_GUARD1D: total do dia (' +
+              totalOrqCore +
+              ') >= 300 — bloqueado antes da chamada, zero crédito consumido',
+            duracao_ms: Date.now() - tC,
+          })
+          return null
+        }
+        if (totalOrqCore > LIM_ALERTA_1D_CORE) {
+          try {
+            const lgACore = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+            if (idUsuarioServicoIa) lgACore.set('user', idUsuarioServicoIa)
+            lgACore.set('action', 'ALERTA_E3A2_GUARD1D')
+            lgACore.set('resource', 'dossie_montar_pacote_core')
+            lgACore.set('details', 'tipo=reasoning rotulo=' + rotulo + ' total_dia=' + totalOrqCore)
+            $app.save(lgACore)
+          } catch (_) {}
+        }
+      } catch (errOrqCore) {
+        console.log(
+          '[E3A2-GUARD1D] falha inesperada do guard (operacao segue): ' +
+            String((errOrqCore && errOrqCore.message) || errOrqCore || ''),
+        )
+      }
       // E3-A-2-GUARD-1c-R: gate INLINE (função de negócio roda dentro de
       // callback de rota/evento — globalThis do boot não confiável na JSVM).
       // Fail-closed: falha na consulta = bloqueia.

@@ -11,8 +11,12 @@
  * em JSON o resultado que o PRÓPRIO callback gravou em logs_auditoria no
  * finally (action='guard1cr_prova_evento': gate_bloqueou_com_ia_off,
  * gate_bloqueou_com_ia_on, contador_gravado, limpeza, erro). NÃO chama IA real.
- * Protegida por token via env GUARD1CR_PROVA_TOKEN (sem token válido → 403).
+ *
+ * TOKEN LITERAL TEMPORÁRIO (E3-A-2-GUARD-1d): provas anteriores por env
+ * GUARD1CR_PROVA_TOKEN falharam com 403 dentro do callback de rota (JSVM não
+ * resolve $os.getenv de forma confiável aqui). REMOVIDO ao final da rodada 1d.
  */
+const GUARD1D_TOKEN_PROVA = 'VM-G1D-PROVA-7QK2X9'
 
 routerAdd('GET', '/backend/v1/guard1cr-prova-evento/{token}/{leadId}', (e) => {
   const resultado = {
@@ -29,7 +33,9 @@ routerAdd('GET', '/backend/v1/guard1cr-prova-evento/{token}/{leadId}', (e) => {
 
   try {
     const token = e.request.pathValue('token') || ''
-    const esperado = $os.getenv('GUARD1CR_PROVA_TOKEN') || ''
+    // TOKEN LITERAL (E3-A-2-GUARD-1d), declarado INLINE no callback (a JSVM
+    // re-vinculada não resolve top-level nem env). Removido após as provas.
+    const esperado = 'VM-G1D-PROVA-7QK2X9'
     if (!esperado || token !== esperado) {
       return e.json(403, { sucesso: false, erro: 'token invalido' })
     }

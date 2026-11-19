@@ -234,6 +234,72 @@ const rotaRemovidaE3A2GUARD1aHandler = (e) => {
     let tokOut = 0
 
     try {
+      // E3-A-2-GUARD-1d: GUARD DE ORÇAMENTO — INLINE antes do gate (ordem da
+      // cadeia: iaGuard → iaGate → registrarConsumo → chamada). O guard NUNCA
+      // consome crédito; acima de 300 bloqueia antes da chamada.
+      try {
+        const LIM_ALERTA_1D_W = 100
+        const LIM_FREIO_1D_W = 300
+        let totalOrqW = 0
+        try {
+          const diaOrqW = new Date().toISOString().slice(0, 10)
+          const regsOrqW = $app.findRecordsByFilter(
+            'ia_consumo',
+            "dia = '" + diaOrqW + "'",
+            '',
+            10000,
+            0,
+          )
+          for (let iw = 0; iw < regsOrqW.length; iw++) {
+            totalOrqW += Number(regsOrqW[iw].getFloat('peso')) || 0
+          }
+        } catch (errTotOrqW) {
+          console.log(
+            '[E3A2-GUARD1D] falha ao somar ia_consumo (operacao segue): ' +
+              String((errTotOrqW && errTotOrqW.message) || errTotOrqW || ''),
+          )
+        }
+        if (totalOrqW >= LIM_FREIO_1D_W) {
+          try {
+            const lgFW = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+            if (callerUserId) lgFW.set('user', callerUserId)
+            lgFW.set('action', 'FREIO_E3A2_GUARD1D')
+            lgFW.set('resource', 'worker_leads_onda2')
+            lgFW.set(
+              'details',
+              'tipo=reasoning lead=' + (leadId || '-') + ' total_dia=' + totalOrqW,
+            )
+            $app.save(lgFW)
+          } catch (_) {}
+          throw new Error(
+            'FREIO_E3A2_GUARD1D: total do dia (' +
+              totalOrqW +
+              ') atingiu o limite de freio (300). Bloqueado antes da chamada, zero crédito consumido.',
+          )
+        }
+        if (totalOrqW > LIM_ALERTA_1D_W) {
+          try {
+            const lgAW = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+            if (callerUserId) lgAW.set('user', callerUserId)
+            lgAW.set('action', 'ALERTA_E3A2_GUARD1D')
+            lgAW.set('resource', 'worker_leads_onda2')
+            lgAW.set(
+              'details',
+              'tipo=reasoning lead=' + (leadId || '-') + ' total_dia=' + totalOrqW,
+            )
+            $app.save(lgAW)
+          } catch (_) {}
+        }
+      } catch (errOrqW) {
+        // FREIO relança (bloqueio legítimo); outros erros não derrubam a operação
+        if (String((errOrqW && errOrqW.message) || '').indexOf('FREIO_E3A2_GUARD1D') !== -1) {
+          throw errOrqW
+        }
+        console.log(
+          '[E3A2-GUARD1D] falha inesperada do guard (operacao segue): ' +
+            String((errOrqW && errOrqW.message) || errOrqW || ''),
+        )
+      }
       // E3-A-2-GUARD-1c-R: gate INLINE dentro do callback (VM re-vinculada —
       // globalThis do boot NÃO é visível aqui). Fail-closed.
       let gW = { bloqueado: false, motivo: '' }
@@ -1834,6 +1900,74 @@ cronAdd('cadencia_nutricao_leads', '0 9 * * *', () => {
           let tokOut = 0
 
           try {
+            // E3-A-2-GUARD-1d: GUARD DE ORÇAMENTO — INLINE antes do gate.
+            // Bloco morto do cron desativado — camada tripla com
+            // IA_BLOQUEADA_E3A2_STOP1. O guard NUNCA consome crédito.
+            try {
+              const LIM_ALERTA_1D_W2 = 100
+              const LIM_FREIO_1D_W2 = 300
+              let totalOrqW2 = 0
+              try {
+                const diaOrqW2 = new Date().toISOString().slice(0, 10)
+                const regsOrqW2 = $app.findRecordsByFilter(
+                  'ia_consumo',
+                  "dia = '" + diaOrqW2 + "'",
+                  '',
+                  10000,
+                  0,
+                )
+                for (let iw2 = 0; iw2 < regsOrqW2.length; iw2++) {
+                  totalOrqW2 += Number(regsOrqW2[iw2].getFloat('peso')) || 0
+                }
+              } catch (errTotOrqW2) {
+                console.log(
+                  '[E3A2-GUARD1D] falha ao somar ia_consumo (operacao segue): ' +
+                    String((errTotOrqW2 && errTotOrqW2.message) || errTotOrqW2 || ''),
+                )
+              }
+              if (totalOrqW2 >= LIM_FREIO_1D_W2) {
+                try {
+                  const lgFW2 = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+                  if (callerUserId) lgFW2.set('user', callerUserId)
+                  lgFW2.set('action', 'FREIO_E3A2_GUARD1D')
+                  lgFW2.set('resource', 'worker_leads_onda2.cron_inerte')
+                  lgFW2.set(
+                    'details',
+                    'tipo=reasoning lead=' + (leadId || '-') + ' total_dia=' + totalOrqW2,
+                  )
+                  $app.save(lgFW2)
+                } catch (_) {}
+                throw new Error(
+                  'FREIO_E3A2_GUARD1D: total do dia (' +
+                    totalOrqW2 +
+                    ') atingiu o limite de freio (300). Bloqueado antes da chamada, zero crédito consumido.',
+                )
+              }
+              if (totalOrqW2 > LIM_ALERTA_1D_W2) {
+                try {
+                  const lgAW2 = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+                  if (callerUserId) lgAW2.set('user', callerUserId)
+                  lgAW2.set('action', 'ALERTA_E3A2_GUARD1D')
+                  lgAW2.set('resource', 'worker_leads_onda2.cron_inerte')
+                  lgAW2.set(
+                    'details',
+                    'tipo=reasoning lead=' + (leadId || '-') + ' total_dia=' + totalOrqW2,
+                  )
+                  $app.save(lgAW2)
+                } catch (_) {}
+              }
+            } catch (errOrqW2) {
+              // FREIO relança (bloqueio legítimo); outros erros não derrubam
+              if (
+                String((errOrqW2 && errOrqW2.message) || '').indexOf('FREIO_E3A2_GUARD1D') !== -1
+              ) {
+                throw errOrqW2
+              }
+              console.log(
+                '[E3A2-GUARD1D] falha inesperada do guard (operacao segue): ' +
+                  String((errOrqW2 && errOrqW2.message) || errOrqW2 || ''),
+              )
+            }
             // E3-A-2-GUARD-1c-R: gate INLINE (VM re-vinculada — globalThis do
             // boot não visível). Bloco morto do cron desativado — camada dupla
             // com IA_BLOQUEADA_E3A2_STOP1. Fail-closed.

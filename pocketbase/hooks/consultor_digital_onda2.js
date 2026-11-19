@@ -44,6 +44,67 @@ routerAdd(
       mensagemComContexto = `[SITUAÇÃO / PORTÃO: ${promptAtivo}]\n${message}`
     }
 
+    // E3-A-2-GUARD-1d: GUARD DE ORÇAMENTO — INLINE antes do gate (ordem da
+    // cadeia: iaGuard → iaGate → registrarConsumo → chamada). O guard NUNCA
+    // consome crédito; acima de 300 bloqueia antes da chamada.
+    let freioOrqCD = { bloqueado: false, total_dia: -1 }
+    try {
+      const LIM_ALERTA_1D = 100
+      const LIM_FREIO_1D = 300
+      let totalOrqCD = 0
+      try {
+        const diaOrqCD = new Date().toISOString().slice(0, 10)
+        const regsOrqCD = $app.findRecordsByFilter(
+          'ia_consumo',
+          "dia = '" + diaOrqCD + "'",
+          '',
+          10000,
+          0,
+        )
+        for (let i = 0; i < regsOrqCD.length; i++) {
+          totalOrqCD += Number(regsOrqCD[i].getFloat('peso')) || 0
+        }
+      } catch (errTotOrqCD) {
+        console.log(
+          '[E3A2-GUARD1D] falha ao somar ia_consumo (operacao segue): ' +
+            String((errTotOrqCD && errTotOrqCD.message) || errTotOrqCD || ''),
+        )
+      }
+      if (totalOrqCD >= LIM_FREIO_1D) {
+        try {
+          const lgFCD = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+          lgFCD.set('user', authUser.id)
+          lgFCD.set('action', 'FREIO_E3A2_GUARD1D')
+          lgFCD.set('resource', 'consultor_digital_onda2')
+          lgFCD.set('details', 'tipo=agente lead=- total_dia=' + totalOrqCD)
+          $app.save(lgFCD)
+        } catch (_) {}
+        return e.json(503, {
+          success: false,
+          error:
+            'Guard de orçamento de IA (E3-A-2-GUARD-1d): total do dia (' +
+            totalOrqCD +
+            ') atingiu o limite de freio (300). Chamada bloqueada antes da execução, zero crédito consumido.',
+        })
+      }
+      if (totalOrqCD > LIM_ALERTA_1D) {
+        try {
+          const lgACD = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+          lgACD.set('user', authUser.id)
+          lgACD.set('action', 'ALERTA_E3A2_GUARD1D')
+          lgACD.set('resource', 'consultor_digital_onda2')
+          lgACD.set('details', 'tipo=agente lead=- total_dia=' + totalOrqCD)
+          $app.save(lgACD)
+        } catch (_) {}
+      }
+      freioOrqCD = { bloqueado: false, total_dia: totalOrqCD }
+    } catch (errOrqCD) {
+      // fail-safe: erro inesperado do guard não derruba a operação
+      console.log(
+        '[E3A2-GUARD1D] falha inesperada do guard (operacao segue): ' +
+          String((errOrqCD && errOrqCD.message) || errOrqCD || ''),
+      )
+    }
     // E3-A-2-GUARD-1c-R: gate INLINE dentro do callback de rota (VM
     // re-vinculada — globalThis do boot NÃO é visível aqui). Fail-closed.
     let g = { bloqueado: false, motivo: '' }
@@ -145,6 +206,64 @@ routerAdd(
       mensagemComContexto = `[SITUAÇÃO / PORTÃO: ${promptAtivo}]\n${message}`
     }
 
+    // E3-A-2-GUARD-1d: GUARD DE ORÇAMENTO — INLINE antes do gate (stream).
+    let freioOrqCDS = { bloqueado: false, total_dia: -1 }
+    try {
+      const LIM_ALERTA_1D_S = 100
+      const LIM_FREIO_1D_S = 300
+      let totalOrqCDS = 0
+      try {
+        const diaOrqCDS = new Date().toISOString().slice(0, 10)
+        const regsOrqCDS = $app.findRecordsByFilter(
+          'ia_consumo',
+          "dia = '" + diaOrqCDS + "'",
+          '',
+          10000,
+          0,
+        )
+        for (let i = 0; i < regsOrqCDS.length; i++) {
+          totalOrqCDS += Number(regsOrqCDS[i].getFloat('peso')) || 0
+        }
+      } catch (errTotOrqCDS) {
+        console.log(
+          '[E3A2-GUARD1D] falha ao somar ia_consumo (operacao segue): ' +
+            String((errTotOrqCDS && errTotOrqCDS.message) || errTotOrqCDS || ''),
+        )
+      }
+      if (totalOrqCDS >= LIM_FREIO_1D_S) {
+        try {
+          const lgFCDS = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+          lgFCDS.set('user', authUser.id)
+          lgFCDS.set('action', 'FREIO_E3A2_GUARD1D')
+          lgFCDS.set('resource', 'consultor_digital_onda2_stream')
+          lgFCDS.set('details', 'tipo=agente lead=- total_dia=' + totalOrqCDS)
+          $app.save(lgFCDS)
+        } catch (_) {}
+        return e.json(503, {
+          success: false,
+          error:
+            'Guard de orçamento de IA (E3-A-2-GUARD-1d): total do dia (' +
+            totalOrqCDS +
+            ') atingiu o limite de freio (300). Chamada bloqueada antes da execução, zero crédito consumido.',
+        })
+      }
+      if (totalOrqCDS > LIM_ALERTA_1D_S) {
+        try {
+          const lgACDS = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+          lgACDS.set('user', authUser.id)
+          lgACDS.set('action', 'ALERTA_E3A2_GUARD1D')
+          lgACDS.set('resource', 'consultor_digital_onda2_stream')
+          lgACDS.set('details', 'tipo=agente lead=- total_dia=' + totalOrqCDS)
+          $app.save(lgACDS)
+        } catch (_) {}
+      }
+      freioOrqCDS = { bloqueado: false, total_dia: totalOrqCDS }
+    } catch (errOrqCDS) {
+      console.log(
+        '[E3A2-GUARD1D] falha inesperada do guard (operacao segue): ' +
+          String((errOrqCDS && errOrqCDS.message) || errOrqCDS || ''),
+      )
+    }
     // E3-A-2-GUARD-1c-R: gate INLINE (stream) — VM re-vinculada, fail-closed.
     let gStream = { bloqueado: false, motivo: '' }
     try {

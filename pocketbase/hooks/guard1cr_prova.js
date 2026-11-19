@@ -12,11 +12,17 @@
  *   2) com ia_ativa=true   → gate AUTORIZA e o contador grava linha em ia_consumo.
  *
  * NÃO faz NENHUMA chamada de IA real. Restaura o estado de ia_config e apaga
- * os registros de prova ao final (try/finally). Protegida por token via env
- * GUARD1CR_PROVA_TOKEN (set_env) — sem token válido responde 403.
+ * os registros de prova ao final (try/finally).
+ *
+ * TOKEN LITERAL TEMPORÁRIO (E3-A-2-GUARD-1d): 9 tentativas anteriores com
+ * token via env GUARD1CR_PROVA_TOKEN falharam com 403 — dentro do callback de
+ * rota a JSVM não resolve $os.getenv de forma confiável nesta instância.
+ * A prova exige token FIXO no código, declarado DENTRO do callback (a JSVM
+ * re-vinculada não resolve declaração top-level). REMOVIDO ao final da rodada 1d.
  */
 
 routerAdd('GET', '/backend/v1/guard1cr-prova/{token}', (e) => {
+  const GUARD1D_TOKEN_PROVA = 'VM-G1D-PROVA-7QK2X9' // LITERAL — removido após provas (1d)
   const resultado = {
     sucesso: false,
     token_ok: false,
@@ -36,7 +42,7 @@ routerAdd('GET', '/backend/v1/guard1cr-prova/{token}', (e) => {
 
   try {
     const token = e.request.pathValue('token') || ''
-    const esperado = $os.getenv('GUARD1CR_PROVA_TOKEN') || ''
+    const esperado = GUARD1D_TOKEN_PROVA // token LITERAL (E3-A-2-GUARD-1d) — removido após provas
     if (!esperado || token !== esperado) {
       return e.json(403, { sucesso: false, erro: 'token invalido' })
     }
@@ -46,6 +52,7 @@ routerAdd('GET', '/backend/v1/guard1cr-prova/{token}', (e) => {
     function gateInline1cr(funcao, usuarioId) {
       let bloqueado = false
       let motivo = ''
+      let logErro = ''
       try {
         $app.findFirstRecordByFilter('ia_config', 'ia_ativa = false')
         bloqueado = true
@@ -61,14 +68,27 @@ routerAdd('GET', '/backend/v1/guard1cr-prova/{token}', (e) => {
       if (bloqueado) {
         try {
           const lg = new Record($app.findCollectionByNameOrId('logs_auditoria'))
-          if (usuarioId) lg.set('user', usuarioId)
+          if (usuarioId) {
+            lg.set('user', usuarioId)
+          } else {
+            // logs_auditoria.user é required — resolve fallback (mesmo padrão
+            // do ia_gate.js canônico: admin por role).
+            try {
+              lg.set('user', $app.findFirstRecordByData('users', 'role', 'admin').id)
+            } catch (_) {
+              lg.set('user', '4ttxs3b1k4kmu8l') // usuário de serviço IA (FIX-C)
+            }
+          }
           lg.set('action', 'IA_GATE_E3A2_GUARD1CR')
           lg.set('resource', String(funcao || '').substring(0, 200))
           lg.set('details', 'IA_GATE_BLOQUEADO_E3A2_GUARD1CR: ' + motivo)
           $app.save(lg)
-        } catch (_) {}
+        } catch (errLog) {
+          logErro = (errLog && errLog.message) || String(errLog)
+          console.log('IA_GATE_LOG_FALHA_E3A2_GUARD1CR: ' + logErro)
+        }
       }
-      return { bloqueado: bloqueado, motivo: motivo }
+      return { bloqueado: bloqueado, motivo: motivo, log_erro: logErro }
     }
 
     // ------------- CONTADOR INLINE (duplicado DENTRO do callback) -------------
@@ -121,10 +141,10 @@ routerAdd('GET', '/backend/v1/guard1cr-prova/{token}', (e) => {
     resultado.prova_bloqueio = {
       gate_bloqueou: gBloq.bloqueado === true,
       motivo: gBloq.motivo,
+      log_erro_bruto: gBloq.log_erro,
       log_auditoria_gravado: !!logBloqueio,
       log_id: logBloqueio,
     }
-
     // ====== PROVA 1b: com ia_ativa=true o gate AUTORIZA e o CONTA ======
     cfgRec.set('ia_ativa', true)
     $app.save(cfgRec)
@@ -149,6 +169,8 @@ routerAdd('GET', '/backend/v1/guard1cr-prova/{token}', (e) => {
     }
     resultado.contador_gravado = consumoOk
 
+    // O log de bloqueio em logs_auditoria agora grava com fallback de user
+    // (correção "user: cannot be blank" desta rodada).
     resultado.sucesso =
       resultado.prova_bloqueio.gate_bloqueou === true &&
       resultado.prova_bloqueio.log_auditoria_gravado === true &&

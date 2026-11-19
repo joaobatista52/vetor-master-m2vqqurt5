@@ -92,6 +92,64 @@ routerAdd(
     let respostaTexto = ''
     let obrasCitadas = []
 
+    // E3-A-2-GUARD-1d: GUARD DE ORÇAMENTO — INLINE antes do gate (ordem da
+    // cadeia: iaGuard → iaGate → registrarConsumo → chamada). O guard NUNCA
+    // consome crédito; acima de 300 bloqueia antes da chamada.
+    try {
+      const LIM_ALERTA_1D_BIB = 100
+      const LIM_FREIO_1D_BIB = 300
+      let totalOrqBib = 0
+      try {
+        const diaOrqBib = new Date().toISOString().slice(0, 10)
+        const regsOrqBib = $app.findRecordsByFilter(
+          'ia_consumo',
+          "dia = '" + diaOrqBib + "'",
+          '',
+          10000,
+          0,
+        )
+        for (let i = 0; i < regsOrqBib.length; i++) {
+          totalOrqBib += Number(regsOrqBib[i].getFloat('peso')) || 0
+        }
+      } catch (errTotOrqBib) {
+        console.log(
+          '[E3A2-GUARD1D] falha ao somar ia_consumo (operacao segue): ' +
+            String((errTotOrqBib && errTotOrqBib.message) || errTotOrqBib || ''),
+        )
+      }
+      if (totalOrqBib >= LIM_FREIO_1D_BIB) {
+        try {
+          const lgFBib = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+          lgFBib.set('user', authUser.id)
+          lgFBib.set('action', 'FREIO_E3A2_GUARD1D')
+          lgFBib.set('resource', 'bibliocompanion_onda2')
+          lgFBib.set('details', 'tipo=agente lead=- total_dia=' + totalOrqBib)
+          $app.save(lgFBib)
+        } catch (_) {}
+        return e.json(503, {
+          success: false,
+          error:
+            'Guard de orçamento de IA (E3-A-2-GUARD-1d): total do dia (' +
+            totalOrqBib +
+            ') atingiu o limite de freio (300). Chamada bloqueada antes da execução, zero crédito consumido.',
+        })
+      }
+      if (totalOrqBib > LIM_ALERTA_1D_BIB) {
+        try {
+          const lgABib = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+          lgABib.set('user', authUser.id)
+          lgABib.set('action', 'ALERTA_E3A2_GUARD1D')
+          lgABib.set('resource', 'bibliocompanion_onda2')
+          lgABib.set('details', 'tipo=agente lead=- total_dia=' + totalOrqBib)
+          $app.save(lgABib)
+        } catch (_) {}
+      }
+    } catch (errOrqBib) {
+      console.log(
+        '[E3A2-GUARD1D] falha inesperada do guard (operacao segue): ' +
+          String((errOrqBib && errOrqBib.message) || errOrqBib || ''),
+      )
+    }
     // E3-A-2-GUARD-1c-R: gate INLINE dentro do callback de rota (VM
     // re-vinculada — globalThis do boot NÃO é visível aqui). Fail-closed.
     let gBiblio = { bloqueado: false, motivo: '' }
