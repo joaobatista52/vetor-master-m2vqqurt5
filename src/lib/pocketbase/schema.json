@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-19T21:11:10.489Z",
+  "generatedAt": "2026-11-19T21:30:00.310Z",
   "collections": [
     {
       "name": "users",
@@ -2168,6 +2168,73 @@
         }
       ],
       "indexes": []
+    },
+    {
+      "name": "ia_consumo",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "dia",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "criado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tipo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "peso",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "funcao",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "lead_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_ia_consumo_dia ON ia_consumo (dia)",
+        "CREATE INDEX idx_ia_consumo_dia_funcao ON ia_consumo (dia, funcao)"
+      ]
     }
   ]
 }
