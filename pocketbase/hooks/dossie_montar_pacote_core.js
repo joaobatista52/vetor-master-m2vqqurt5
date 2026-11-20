@@ -1499,4 +1499,11 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
   )
 })()
 
+// ROTAS TEMPORÁRIAS DE PREPARO E PROVA (CLOSE-8F-4): vivem em
+// e3a2_close8f4_rotas_temp.js — o deployer do Skip Cloud recusa referência a
+// declaração top-level dentro de callback de rota ("Hook scoping error"),
+// mesmo no mesmo arquivo; o canal provado pela sonda dossie_core_prova_carga.js
+// é require() do módulo puro-biblioteca dentro do callback. Este arquivo
+// permanece módulo puro (module.exports, sem routerAdd — como documentado acima).
+
 module.exports = { executarMontagemPacoteE3A2 }

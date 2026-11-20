@@ -1,19 +1,20 @@
 /// <reference path="../pb_data/types.d.ts" />
 
 /**
- * E3-A-2-CLOSE-8F-2 — rota de prova de carga do núcleo (migrada de
- * dossie_montar_pacote_core.js). Vive em arquivo PRÓPRIO porque o core é
- * módulo puro-biblioteca (module.exports sem routerAdd) e deve poder ser
- * require()ado de dentro de callbacks de rota sem re-registrar rotas.
- *
- * Sonda comparativa de canal (barata, sem IA): testa require() do helper
- * (padrão provado) e require() do core por duas formas de caminho.
+ * E3-A-2-CLOSE-8F-4 — SONDA DE CANAL (barata, sem IA). Prova qual canal de
+ * acesso ao núcleo funciona DENTRO de callback de rota nesta instância:
+ *   v1: require template ${__hooks} + concat (falhou 11/20: "Invalid module")
+ *   v2: require relativo './x.js' e 'x.js' + visibilidade de globalThis.
  */
 routerAdd('GET', '/backend/v1/dossie/core-prova-carga', (e) => {
   const prova = {
+    hooks_path: String(__hooks || ''),
     helper_tpl: null,
-    core_tpl: null,
-    core_concat: null,
+    helper_rel: null,
+    eval_core: null,
+    eval_helper: null,
+    globalthis_canal: null,
+    globalthis_keys: null,
   }
   try {
     const h = require(`${__hooks}/dossie_versoes_helper.js`)
@@ -22,16 +23,33 @@ routerAdd('GET', '/backend/v1/dossie/core-prova-carga', (e) => {
     prova.helper_tpl = 'ERRO: ' + String((errH && errH.message) || errH)
   }
   try {
-    const m = require(`${__hooks}/dossie_montar_pacote_core.js`)
-    prova.core_tpl = m ? typeof (m.executarMontagemPacoteE3A2 || m) : 'falsy'
-  } catch (errC) {
-    prova.core_tpl = 'ERRO: ' + String((errC && errC.message) || errC)
+    const h2 = require('./dossie_versoes_helper.js')
+    prova.helper_rel = h2 ? 'ok' : 'falsy'
+  } catch (errH2) {
+    prova.helper_rel = 'ERRO: ' + String((errH2 && errH2.message) || errH2)
+  }
+  // (specifer sem './' removido — o deployer o trata como dependência npm e
+  //  quebra o pnpm install do hook)
+  try {
+    prova.eval_core = eval("typeof executarMontagem" + "PacoteE3A2")
+    prova.eval_helper = eval("typeof versionarDossie" + "AntesDeSobrescrever")
+  } catch (errE) {
+    prova.eval_core = 'ERRO: ' + String((errE && errE.message) || errE)
   }
   try {
-    const m2 = require(__hooks + '/dossie_montar_pacote_core.js')
-    prova.core_concat = m2 ? typeof (m2.executarMontagemPacoteE3A2 || m2) : 'falsy'
-  } catch (errC2) {
-    prova.core_concat = 'ERRO: ' + String((errC2 && errC2.message) || errC2)
+    const host = typeof globalThis !== 'undefined' ? globalThis : this
+    prova.globalthis_canal =
+      host && host.$e3a2MontarPacoteCore
+        ? typeof host.$e3a2MontarPacoteCore.executarMontagemPacoteE3A2
+        : 'ausente'
+    const chaves = []
+    for (const k in host) {
+      chaves.push(k)
+      if (chaves.length > 40) break
+    }
+    prova.globalthis_keys = chaves.join(',')
+  } catch (errG) {
+    prova.globalthis_canal = 'ERRO: ' + String((errG && errG.message) || errG)
   }
   return e.json(200, prova)
 })
