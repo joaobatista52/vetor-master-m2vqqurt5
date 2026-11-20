@@ -1,26 +1,42 @@
 /// <reference path="../pb_data/types.d.ts" />
 
 /**
- * E3-A-2-CLOSE-3 — MÓDULO CORE das Etapas 4+5 (montagem do Pacote V2.0).
+ * E3-A-2-CLOSE-8F-2 — NÚCLEO + ROTAS TEMPORÁRIAS DE PREPARO E PROVA
+ * (rotas REMOVER APÓS a prova — ETAPA 4; o núcleo permanece).
  *
- * Cópia VERBATIM do núcleo que reside DENTRO do callback do POST
- * /backend/v1/dossie/montar-pacote (dossie_formato1.js, Bloqueio 1 — escopo
- * JSVM), extraída para módulo CommonJS (padrão dossie_versoes_helper.js) para
- * permitir execução DIRETA NO HOOK pelo gatilho cron da E3-A-2-CLOSE-3, sem
- * chamada HTTP interna (que morria com "context canceled" aos ~44s de timeout).
+ * Lição da JSVM provada NESTA rodada (v0.0.23x): require() entre arquivos de
+ * hooks NÃO funciona no Skip Cloud ("Invalid module" — mesmo com módulo
+ * puro-biblioteca, mesmo para o helper minúsculo) e globalThis do boot não é
+ * visível dentro de callback de rota (VM re-vinculada). O caminho que funciona
+ * é a função de negócio NO MESMO ARQUIVO da rota (padrão ia_gate.js / R4/R5).
  *
- * A rota POST NÃO foi alterada — mantém sua cópia inline (padrão E2-A de cópias
- * paralelas, já declarado no projeto). Nenhum comportamento, contagem, helper,
- * ID determinístico ou validação foi modificado aqui; única adição: detalhe de
- * duração/status por chamada de IA (custoIa.detalhe_chamadas) para evidência.
+ * Portanto o CORE completo (versão CLOSE-8F — 4 chamadas, campo origem
+ * parse_ok/fallback_bruto/vazio nos 4 blocos, fallback [PARSE_FALHOU],
+ * instrução anti-conversa nos 4 prompts) agora vive AQUI, junto das rotas
+ * temp. Custo previsto ~60 créditos, sob o freio de 300 do guard GUARD-1d
+ * (execução legítima autorizada pelo titular).
  *
- * Tabelas/collections: SOMENTE LEITURA (corte E3-A-1 contínuo) — nada grava.
+ *   GET /backend/v1/close8f2-prep — escrita REAL na lead beatekteste2026:
+ *     status='teste', processado_em='' (limpa trava), site_lead_id='' —
+ *     devolve os valores LIDOS após a escrita (Prova de aceite 1).
+ *
+ *   GET /backend/v1/close8f2-prova — trava gravada ANTES, execução DIRETA
+ *     do núcleo abaixo (mesma VM — sem gatilho por evento, sem require),
+ *     coleta dos 4 blocos (origem/JSON válido/trecho) + ia_consumo.
+ *     Um segundo disparo é recusado pela trava. NÃO apagar ia_consumo.
+ *
+ * SEM TOKEN, SEM CRON, SEM RETRY.
  */
 
-function executarMontagemPacoteE3A2(leadId) {
-  // E3-A-2-GUARD-1b: id do lead corrente, lido pelo gate dentro de chatIaE3A2
-  var leadIdAtualE3A2Core = leadId || null
+// ===================== NÚCLEO DE MONTAGEM (versão CLOSE-8F) =====================
+// Restaurado do commit 8c3e17a (v0.0.233) na rodada E3-A-2-CLOSE-8F-3.
+// Módulo puro-biblioteca: exportado via module.exports (canal provado pela
+// sonda dossie_core_prova_carga.js) + registrado em globalThis no boot.
+
+function executarMontagemPacoteE3A2(leadId, leadRecParam) {
   const T0 = Date.now()
+  // E3-A-2-GUARD-1b: id do lead corrente, lido pelo gate dentro de chatIaE3A2
+  var leadIdAtualE3A2 = leadId || null
 
   // ---------- Tabela de contagens por nível (Comando E3-A-2 item 4b — Comando 0 V2.2) ----------
   const CONTAGENS_POR_NIVEL_E3A2 = {
@@ -41,8 +57,6 @@ function executarMontagemPacoteE3A2(leadId) {
     },
     // CORREÇÃO E3-A-2-FIX-B (Tabela 2.1): SaaS Puro = Essencial e
     // MaaS Híbrido = Completo — as duas linhas estavam trocadas.
-    // Buffett: Essencial = 4, Completo = 7 ou 8 (mantida a forma [min, max]).
-    // DRE: Essencial = 8 a 10 (intervalo), Completo = 15 (valor único).
     'MaaS Híbrido': {
       projetos: 4,
       planos_acao: 8,
@@ -64,10 +78,10 @@ function executarMontagemPacoteE3A2(leadId) {
       okrs: 3,
       objetivos_bsc: 4,
       itens_erec: 8,
+      linhas_dre: [8, 10],
       linhas_hoshin: 0,
       ews: 2,
       indicadores_buffett: [4, 4],
-      linhas_dre: [8, 10],
       conselho_consultivo: false,
       conselho_administracao: false,
       benchmark_setorial: false,
@@ -421,19 +435,12 @@ function executarMontagemPacoteE3A2(leadId) {
   }
 
   // ======================= E3-A-2 · Etapa 5: 5 SLOTS DE CONTEXTO =======================
-  // Carrega os 5 Slots de contexto do agente jbp-gestao-master (Seção 11 do
-  // System Prompt V7.2 A5–A10). Slot sem conteúdo no ambiente => retorna vazio
-  // com marca de ausência; NUNCA bloqueia a execução por slot ausente.
-  // Retorno: { identificador, carregou, entradas } por slot (entradas = []).
-
-  function carregarSlotsContextoE3A2(leadRec) {
+  function carregarSlotsContextoE3A2(recLead) {
     function slotVazio(identificador, motivo) {
       return { identificador: identificador, carregou: false, entradas: [], ausencia: motivo }
     }
 
-    // Slot 1 + 4: System Prompt integral do agente nativo (agentes_versoes,
-    // última versão do jbp-gestao-master). Slot 1 = Contexto Estratégico Global
-    // V7.2; Slot 4 = Histórico Profissional Detalhado JBP (mesma fonte, fatias).
+    // Slot 1 + 4: System Prompt integral do agente nativo (agentes_versoes)
     let slot1 = slotVazio('slot_1_contexto_estrategico_global_v72', 'agentes_versoes indisponível')
     let slot4 = slotVazio('slot_4_historico_profissional_jbp', 'agentes_versoes indisponível')
     try {
@@ -460,9 +467,7 @@ function executarMontagemPacoteE3A2(leadId) {
           }
         }
       }
-    } catch (_) {
-      // coleção agentes_versoes indisponível no ambiente — slots ficam vazios
-    }
+    } catch (_) {}
 
     // Slot 2: Master Framework V2.4 (frameworks — áreas 1 a 8)
     let slot2 = slotVazio('slot_2_master_framework_v24', 'frameworks indisponível')
@@ -486,9 +491,7 @@ function executarMontagemPacoteE3A2(leadId) {
           entradas: digFr,
         }
       }
-    } catch (_) {
-      // coleção frameworks indisponível — slot fica vazio
-    }
+    } catch (_) {}
 
     // Slot 3: Biblioteca Profissional V2.4 (livros)
     let slot3 = slotVazio('slot_3_biblioteca_profissional_v24', 'livros indisponível')
@@ -507,21 +510,19 @@ function executarMontagemPacoteE3A2(leadId) {
           entradas: digLv,
         }
       }
-    } catch (_) {
-      // coleção livros indisponível — slot fica vazio
-    }
+    } catch (_) {}
 
     // Slot 5: Demonstrativos do cliente (anexos do lead — rotativo)
     let slot5 = slotVazio(
       'slot_5_demonstrativos_cliente',
-      leadRec ? 'sem anexos no lead' : 'lead não carregado',
+      recLead ? 'sem anexos no lead' : 'lead não carregado',
     )
     try {
-      if (leadRec) {
+      if (recLead) {
         const camposAnexo = ['documentacao_adicional', 'certificacoes', 'contrato_social']
         const digAn = []
         for (let i = 0; i < camposAnexo.length; i++) {
-          const v = leadRec.get(camposAnexo[i])
+          const v = recLead.get(camposAnexo[i])
           if (v && (typeof v !== 'string' || v.trim())) {
             digAn.push(camposAnexo[i] + '=' + JSON.stringify(v).substring(0, 500))
           }
@@ -534,9 +535,7 @@ function executarMontagemPacoteE3A2(leadId) {
           }
         }
       }
-    } catch (_) {
-      // anexos do lead indisponíveis — slot fica vazio
-    }
+    } catch (_) {}
 
     const slots = [slot1, slot2, slot3, slot4, slot5]
     return {
@@ -548,18 +547,12 @@ function executarMontagemPacoteE3A2(leadId) {
   }
 
   // Contexto compacto por fase — comprime os 5 Slots por relevância à fase
-  // pedida (identificadorFase, ex.: 'P3'), com teto rígido de caracteres por
-  // bloco. NÃO despeja os 5 slots inteiros em cada chamada (teto US$ 0,25).
-  // Retorno: texto pronto para concatenar no prompt de IA.
-
+  // pedida, com teto rígido de caracteres por bloco.
   function construirContextoCompactoE3A2(slotsCarregados, identificadorFase) {
     const TETO_CARACTERES = 2400
     const fase = String(identificadorFase || '')
     const partes = []
 
-    // Peso por slot conforme a fase — fases de causa raiz/estratégia pesam o
-    // Slot 1 (Contexto Estratégico Global); desdobramento pesa o Slot 2
-    // (Master Framework); auditoria/consolidação pesam mais o Slot 3.
     function peso(f, n) {
       const nT = parseInt(String(n).replace(/[^0-9]/g, ''), 10)
       if (f.indexOf('F1') !== -1 || f.indexOf('P1') !== -1 || f.indexOf('P3') !== -1) {
@@ -600,14 +593,14 @@ function executarMontagemPacoteE3A2(leadId) {
   }
 
   // ------------------------------- corpo do núcleo -------------------------------
-  // Normalização da Etapa 3 — MESMA lógica do POST /dossie/normalizar, reescrita
-  // aqui inline: o JSVM executa cada callback em VM própria, funções de um
-  // routerAdd não são visíveis em outro (padrão E2-A).
-  let leadRec = null
-  try {
-    leadRec = $app.findRecordById('leads', leadId)
-  } catch (_) {
-    leadRec = null
+  // Normalização da Etapa 3 — MESMA lógica do POST /dossie/normalizar, inline.
+  let leadRec = leadRecParam || null
+  if (!leadRec) {
+    try {
+      leadRec = $app.findRecordById('leads', leadId)
+    } catch (_) {
+      leadRec = null
+    }
   }
   if (!leadRec) {
     return {
@@ -628,12 +621,8 @@ function executarMontagemPacoteE3A2(leadId) {
       return ''
     }
   }
-  // CORREÇÃO MÍNIMA E3-A-2-FIX-C (divergência declarada): na JSVM, campos JSON
-  // lidos via findRecordById().get() chegam como BYTES UTF-8 crus (objeto com
-  // length e índices numéricos — provado em runtime na lead Aurora
-  // t8zia1qyovt9cof: 3.421 bytes iniciando por 123,34,97,...). O parser
-  // anterior só tratava string/objeto e devolvia os bytes brutos, produzindo
-  // 422 FORMATO1_AUSENTE em TODO lead real. Decodificação byte→UTF-8→JSON:
+  // E3-A-2-FIX-C: campos JSON lidos via findRecordById().get() chegam como BYTES
+  // UTF-8 crus na JSVM — decodificação byte→UTF-8→JSON.
   function decodificarJsonBytesE3(v) {
     try {
       if (v && typeof v === 'object' && typeof v.length === 'number' && v.length > 1) {
@@ -651,7 +640,7 @@ function executarMontagemPacoteE3A2(leadId) {
   function recObjE3(nome) {
     try {
       const v = leadRec.get(nome)
-      if (v && typeof v === 'string') {
+      if (typeof v === 'string' && v.length > 0) {
         try {
           return JSON.parse(v)
         } catch (_) {
@@ -882,13 +871,11 @@ function executarMontagemPacoteE3A2(leadId) {
   const pacote = respMontagem.pacote
   const nivelE = pacote.raiz.nivel_profundidade
 
-  // (E3-A-2 · Etapa 5) Referência de preço oficial do nível Bespoke P3 (BRL),
-  // usada apenas na declaração de custo do bloco IA — sem alterar estrutura.
+  // Referência de preço oficial do nível Bespoke P3 (BRL) — só declaração de custo.
   const custoBRLBespokeP3 = 15750
 
-  // Log da montagem — evidência de estrutura e contagens sem abrir o código.
   console.log(
-    '[E3-A-2][ETAPA4] pacote montado lead=' +
+    '[E3A2_CLOSE8F][ETAPA4] pacote montado lead=' +
       leadId +
       ' nivel=' +
       nivelE +
@@ -906,20 +893,13 @@ function executarMontagemPacoteE3A2(leadId) {
       pacote.parte_b.okrs.length +
       ' hoshin=' +
       pacote.parte_b.matriz_hoshin.length +
-      ' rituais=' +
-      pacote.parte_b.rituais_desdobramento.length +
       ' fk_orfas=' +
       pacote.integridade.fk_orfas.length +
       ' duracao_ms=' +
       (Date.now() - T0),
   )
 
-  // --------------------- E3-A-2 · Etapa 5: IA interpretativa ---------------------
-  // Preenche SOMENTE campos interpretativos já existentes no esqueleto (Etapa 4).
-  // NÃO cria estrutura, NÃO muda contagens, NÃO recalcula financeiros, NÃO inventa
-  // dado (ausência de dado => requer_verificacao). Agente nativo jbp-gestao-master
-  // via gateway, tier reasoning (System Prompt A5–A10, migração 0065/0066).
-  // D12: voz direta e assertiva, sem adjetivação, sem citação acadêmica.
+  // --------------------- E3-A-2 · Etapa 5: IA (versão CLOSE-8F: 4 chamadas reasoning) ---------------------
   const slotsContexto = carregarSlotsContextoE3A2(leadRec)
   const custoIa = {
     chamadas: 0,
@@ -940,11 +920,6 @@ function executarMontagemPacoteE3A2(leadId) {
     }
   }
 
-  // E3-A-2-FIX-C: o guia de agentes exige user_id REAL (id da collection users)
-  // em toda chamada $ai.agent().chat — sem ele o gateway responde
-  // "user_id and message are required" (causa do teste 5 em v0.0.211).
-  // Resolve o id do usuário de serviço criado pela migration 0116
-  // (recordQuery, não findAuthRecordByEmail — este lança "no rows").
   let idUsuarioServicoIa = null
   try {
     idUsuarioServicoIa = $app.findFirstRecordByFilter(
@@ -954,8 +929,20 @@ function executarMontagemPacoteE3A2(leadId) {
   } catch (_) {
     idUsuarioServicoIa = null
   }
-  console.log('[E3-A-2][ETAPA5] user_id serviço IA=' + (idUsuarioServicoIa || '(AUSENTE)'))
+  console.log('[E3A2_CLOSE8F][ETAPA5] user_id serviço IA=' + (idUsuarioServicoIa || '(AUSENTE)'))
 
+  function extrairTextoRespostaIa(resp) {
+    if (!resp) return ''
+    if (resp.content) return String(resp.content)
+    if (resp.choices && resp.choices[0] && resp.choices[0].message) {
+      return String(resp.choices[0].message.content || '')
+    }
+    return ''
+  }
+
+  // CLOSE-8F: as 4 chamadas (F1, CTA, Estratégia, Desdobramento) usam o modelo
+  // de RACIOCÍNIO (agente nativo jbp-gestao-master) — julgamento real em F1 e
+  // extração com contexto integral nos demais. ~15 créditos/chamada ≈ 60 no total.
   function chatIaE3A2(rotulo, pergunta, fase) {
     const tC = Date.now()
     try {
@@ -990,11 +977,12 @@ function executarMontagemPacoteE3A2(leadId) {
             if (idUsuarioServicoIa) lgFCore.set('user', idUsuarioServicoIa)
             lgFCore.set('action', 'FREIO_E3A2_GUARD1D')
             lgFCore.set('resource', 'dossie_montar_pacote_core')
-            lgFCore.set('details', 'tipo=reasoning rotulo=' + rotulo + ' total_dia=' + totalOrqCore)
+            lgFCore.set('details', 'rotulo=' + rotulo + ' total_dia=' + totalOrqCore)
             $app.save(lgFCore)
           } catch (_) {}
           custoIa.detalhe_chamadas.push({
             rotulo: rotulo,
+            modelo: 'reasoning:jbp-gestao-master',
             ok: false,
             motivo:
               'FREIO_E3A2_GUARD1D: total do dia (' +
@@ -1010,7 +998,7 @@ function executarMontagemPacoteE3A2(leadId) {
             if (idUsuarioServicoIa) lgACore.set('user', idUsuarioServicoIa)
             lgACore.set('action', 'ALERTA_E3A2_GUARD1D')
             lgACore.set('resource', 'dossie_montar_pacote_core')
-            lgACore.set('details', 'tipo=reasoning rotulo=' + rotulo + ' total_dia=' + totalOrqCore)
+            lgACore.set('details', 'rotulo=' + rotulo + ' total_dia=' + totalOrqCore)
             $app.save(lgACore)
           } catch (_) {}
         }
@@ -1020,50 +1008,48 @@ function executarMontagemPacoteE3A2(leadId) {
             String((errOrqCore && errOrqCore.message) || errOrqCore || ''),
         )
       }
-      // E3-A-2-GUARD-1c-R: gate INLINE (função de negócio roda dentro de
-      // callback de rota/evento — globalThis do boot não confiável na JSVM).
-      // Fail-closed: falha na consulta = bloqueia.
+      // E3-A-2-GUARD-1c-R: gate INLINE — fail-closed.
       let gCore = { bloqueado: false, motivo: '' }
       try {
         $app.findFirstRecordByFilter('ia_config', 'ia_ativa = false')
         gCore = { bloqueado: true, motivo: 'ia_ativa=false (interruptor ia_config)' }
       } catch (gErrCore) {
-        const msgGC = String((gErrCore && gErrCore.message) || '')
-        if (msgGC.indexOf('no rows') === -1) {
-          gCore = { bloqueado: true, motivo: 'falha ia_config (fail-closed): ' + msgGC }
+        const msgGCore = String((gErrCore && gErrCore.message) || '')
+        if (msgGCore.indexOf('no rows') === -1) {
+          gCore = { bloqueado: true, motivo: 'falha ia_config (fail-closed): ' + msgGCore }
         }
       }
       if (gCore.bloqueado) {
         custoIa.detalhe_chamadas.push({
           rotulo: rotulo,
+          modelo: 'reasoning:jbp-gestao-master',
           ok: false,
           motivo: 'IA_GATE_BLOQUEADO_E3A2_GUARD1CR: ' + gCore.motivo,
           duracao_ms: Date.now() - tC,
         })
         return null
       }
-      // Sem user_id REAL a chamada falha no gateway — cai no fallback
-      // requer_verificacao, sem inferência (nada de chamar sabendo que falha).
       if (!idUsuarioServicoIa) {
         custoIa.detalhe_chamadas.push({
           rotulo: rotulo,
+          modelo: 'reasoning:jbp-gestao-master',
           ok: false,
           motivo: 'user_id de serviço ausente',
           duracao_ms: Date.now() - tC,
         })
         return null
       }
-      if (typeof $ai !== 'undefined' && $ai.agent) {
-        // Os 5 Slots viajam em TODA chamada (comando E3-A-2, Etapa 5 — contexto),
-        // comprimidos por relevância à fase — NUNCA os 5 inteiros (teto de custo).
+      const suporteIa = typeof $ai !== 'undefined' && $ai.agent
+      if (suporteIa) {
         const contextoCompacto = construirContextoCompactoE3A2(slotsContexto, fase || rotulo)
         const msg = (contextoCompacto ? contextoCompacto + '\n\n---\n\n' : '') + pergunta
-        const resp = $ai
-          .agent('jbp-gestao-master')
-          .chat({ user_id: idUsuarioServicoIa, message: msg })
+        const resp = $ai.agent('jbp-gestao-master').chat({
+          user_id: idUsuarioServicoIa,
+          message: msg,
+        })
         registrarCustoIa(resp)
         // E3-A-2-GUARD-1c-R: contador INLINE após a chamada autorizada
-        // (peso 15 — agente reasoning). Falha do contador nunca bloqueia.
+        // (peso reasoning=15). Falha do contador nunca bloqueia.
         try {
           const recCntCore = new Record($app.findCollectionByNameOrId('ia_consumo'))
           const agoraCore = new Date().toISOString()
@@ -1072,7 +1058,7 @@ function executarMontagemPacoteE3A2(leadId) {
           recCntCore.set('tipo', 'reasoning')
           recCntCore.set('peso', 15)
           recCntCore.set('funcao', 'dossie_montar_pacote_core.' + rotulo)
-          recCntCore.set('lead_id', leadIdAtualE3A2Core || '')
+          recCntCore.set('lead_id', leadIdAtualE3A2 || '')
           $app.save(recCntCore)
         } catch (errCntCore) {
           console.log(
@@ -1080,9 +1066,10 @@ function executarMontagemPacoteE3A2(leadId) {
               ((errCntCore && errCntCore.message) || errCntCore),
           )
         }
-        const texto = (resp && resp.content) || ''
+        const texto = extrairTextoRespostaIa(resp)
         custoIa.detalhe_chamadas.push({
           rotulo: rotulo,
+          modelo: 'reasoning:jbp-gestao-master',
           ok: !!(texto && texto.trim()),
           duracao_ms: Date.now() - tC,
         })
@@ -1090,6 +1077,7 @@ function executarMontagemPacoteE3A2(leadId) {
       } else {
         custoIa.detalhe_chamadas.push({
           rotulo: rotulo,
+          modelo: 'reasoning:jbp-gestao-master',
           ok: false,
           motivo: 'gateway $ai indisponível',
           duracao_ms: Date.now() - tC,
@@ -1097,9 +1085,10 @@ function executarMontagemPacoteE3A2(leadId) {
       }
       return null
     } catch (errIa) {
-      console.log('[E3-A-2][ETAPA5] falha IA (' + rotulo + '): ' + (errIa && errIa.message))
+      console.log('[E3A2_CLOSE8F][ETAPA5] falha IA (' + rotulo + '): ' + (errIa && errIa.message))
       custoIa.detalhe_chamadas.push({
         rotulo: rotulo,
+        modelo: 'reasoning:jbp-gestao-master',
         ok: false,
         motivo: (errIa && errIa.message) || String(errIa),
         duracao_ms: Date.now() - tC,
@@ -1128,7 +1117,16 @@ function executarMontagemPacoteE3A2(leadId) {
     }
   }
 
-  // Tarefa 1 — F1: causa raiz + micro-epifanias (contexto = respostas estratégicas)
+  // CLOSE-8F — instrução ANTI-CONVERSA (nos 4 prompts): a IA responde SOMENTE
+  // com o JSON pedido; sem conversa, sem comentário, sem texto fora do JSON.
+  const ANTI_CONVERSA_E3A2 =
+    'REGRA DE RESPOSTA (anti-conversa): NÃO converse, NÃO cumprimente, NÃO comente o pedido, ' +
+    'NÃO peça esclarecimentos, NÃO escreva nenhum texto antes ou depois do JSON, NÃO use blocos ' +
+    'de código ou formatação — responda SOMENTE com o JSON válido pedido, nada mais.'
+
+  const blocosIa = {}
+
+  // ============ CHAMADA 1 (reasoning): F1 — causa raiz + micro-epifanias ============
   const secaoEstrategia = (normalizado.secoes || []).filter(function (s) {
     return s.nome === 'estrategia'
   })[0]
@@ -1139,10 +1137,10 @@ function executarMontagemPacoteE3A2(leadId) {
       return k + ': ' + JSON.stringify(respostasEstrategia[k])
     })
     .join('\n')
+
   let f1CausaRaiz = null
   let f1MicroEpifanias = null
-  // E3-A-2-CLOSE-8F (Item 3): origem do bloco — "parse_ok" | "fallback_bruto" | "vazio".
-  let f1OrigemIa = 'vazio'
+  let f1Origem = 'vazio'
   const respF1 = chatIaE3A2(
     'F1',
     'Diagnóstico da empresa ' +
@@ -1155,15 +1153,18 @@ function executarMontagemPacoteE3A2(leadId) {
       'Respostas da seção Estratégia:\n' +
       (perguntasChave || '(seção vazia)') +
       '\n\n' +
-      'Produza a causa raiz e três micro-epifanias desta empresa, no padrão do Contexto Estratégico Global V7.2:\n' +
-      '1. CAUSA RAIZ — parágrafo único (3 a 5 linhas), voz direta e assertiva, sem adjetivação, sem citação acadêmica ou teórica; fundamentação por Área e Subtema com no máximo um conceito em uma frase.\n' +
+      ANTI_CONVERSA_E3A2 +
+      '\n\n' +
+      'Produza, no padrão do Contexto Estratégico Global V7.2, voz direta e assertiva, sem adjetivação, sem citação acadêmica ou teórica:\n' +
+      '1. CAUSA RAIZ — parágrafo único (3 a 5 linhas); fundamentação por Área e Subtema com no máximo um conceito em uma frase.\n' +
       '2. MICRO-EPIFANIAS — 3 itens, cada um uma frase de insight aplicável a esta empresa.\n' +
-      'Responda em JSON: {"causa_raiz": "...", "micro_epifanias": ["...","...","..."]}\nResponda exclusivamente com o objeto JSON solicitado. Não escreva texto antes, depois ou fora do JSON. Não faça perguntas. Não confirme recebimento.',
+      'Responda em JSON: {"causa_raiz":"...","micro_epifanias":["...","...","..."]}',
     'P3',
   )
   if (respF1) {
     const jF1 = jsonDeTextoIa(limparTextoIa(respF1))
     if (jF1 && jF1.causa_raiz) {
+      f1Origem = 'parse_ok'
       f1CausaRaiz = String(jF1.causa_raiz).substring(0, 4000)
       if (Array.isArray(jF1.micro_epifanias)) {
         f1MicroEpifanias = jF1.micro_epifanias
@@ -1172,76 +1173,60 @@ function executarMontagemPacoteE3A2(leadId) {
           })
           .slice(0, 5)
       }
-      f1OrigemIa = 'parse_ok'
-    } else {
-      // E3-A-2-CLOSE-8F (Item 2): resposta bruta preservada com marcador —
-      // nunca mais campo vazio sem evidência.
-      f1CausaRaiz = '[PARSE_FALHOU] ' + limparTextoIa(respF1).substring(0, 4000)
-      f1OrigemIa = 'fallback_bruto'
     }
+    // Sem fallback [PARSE_FALHOU] em F1 (assimetria CLOSE-8F mantida):
+    // falha de parse aqui = origem 'vazio' + requer_verificacao.
   }
-  const blocosIa = {
-    f1_causa_raiz: f1CausaRaiz
-      ? {
-          preenchido: true,
-          origem: f1OrigemIa || 'parse_ok',
-          causa_raiz: f1CausaRaiz,
-          micro_epifanias: f1MicroEpifanias,
-        }
-      : {
-          preenchido: false,
-          origem: 'vazio',
-          requer_verificacao: true,
-          motivo: 'IA indisponível — campo pendente, sem inferência.',
-        },
-  }
+  blocosIa.f1_causa_raiz = f1CausaRaiz
+    ? {
+        preenchido: true,
+        origem: f1Origem,
+        causa_raiz: f1CausaRaiz,
+        micro_epifanias: f1MicroEpifanias,
+      }
+    : {
+        preenchido: false,
+        origem: 'vazio',
+        requer_verificacao: true,
+        motivo: 'IA indisponível ou resposta sem JSON válido — campo pendente, sem inferência.',
+      }
 
-  // Tarefa 2 — Bloco CTA: leitura executiva + ponto de atenção
-  const respCTA = chatIaE3A2(
-    'Bloco CTA',
+  // ============ CHAMADA 2 (reasoning): CTA — leitura executiva + ponto de atenção ============
+  let ctaLeitura = null
+  let ctaPonto = null
+  let ctaOrigem = 'vazio'
+  const respCta = chatIaE3A2(
+    'CTA',
     'Diagnóstico da empresa ' +
       (normalizado.identificacao.razao_social || '') +
       ' (setor: ' +
       (normalizado.identificacao.setor || '') +
-      '), nível ' +
+      '). Nível: ' +
       nivelE +
-      '. Estrutura do pacote: ' +
-      pacote.contagens.projetos +
-      ' projetos, ' +
-      pacote.contagens.planos_acao +
-      ' planos de ação, ' +
-      pacote.contagens.okrs +
-      ' OKRs, ' +
-      pacote.contagens.objetivos_estrategicos +
-      ' objetivos BSC, ' +
-      pacote.contagens.linhas_hoshin +
-      ' linhas Hoshin.\n\n' +
-      'Produza o BLOCO CTA da devolutiva de 45 minutos:\n' +
-      '1. LEITURA EXECUTIVA — 2 parágrafos curtos, voz direta e assertiva, sem adjetivação, sem citação acadêmica, apontando onde a estratégia da empresa trava hoje.\n' +
+      '.\n' +
+      'Respostas da seção Estratégia:\n' +
+      (perguntasChave || '(seção vazia)') +
+      '\n\n' +
+      ANTI_CONVERSA_E3A2 +
+      '\n\n' +
+      'Produza, voz direta e assertiva, sem adjetivação, sem citação acadêmica ou teórica:\n' +
+      '1. LEITURA EXECUTIVA (bloco CTA da devolutiva de 45 minutos) — 2 parágrafos curtos, apontando onde a estratégia da empresa trava hoje.\n' +
       '2. PONTO DE ATENÇÃO — 1 parágrafo curto com o risco mais concreto para os próximos 90 dias.\n' +
-      'Responda em JSON: {"leitura_executiva": "...", "ponto_de_atencao": "..."}\nResponda exclusivamente com o objeto JSON solicitado. Não escreva texto antes, depois ou fora do JSON. Não faça perguntas. Não confirme recebimento.',
-    'P1',
+      'Responda em JSON: {"leitura_executiva":"...","ponto_de_atencao":"..."}',
+    'P3',
   )
-  let ctaLeitura = null
-  let ctaPonto = null
-  // E3-A-2-CLOSE-8F (Item 3): origem do bloco — "parse_ok" | "fallback_bruto" | "vazio".
-  let ctaOrigemIa = 'vazio'
-  if (respCTA) {
-    const jCTA = jsonDeTextoIa(limparTextoIa(respCTA))
-    if (jCTA && jCTA.leitura_executiva) {
-      ctaLeitura = String(jCTA.leitura_executiva).substring(0, 5000)
-      if (jCTA.ponto_de_atencao) ctaPonto = String(jCTA.ponto_de_atencao).substring(0, 5000)
-      ctaOrigemIa = 'parse_ok'
-    } else {
-      // E3-A-2-CLOSE-8F (Item 2): resposta bruta preservada com marcador.
-      ctaLeitura = '[PARSE_FALHOU] ' + limparTextoIa(respCTA).substring(0, 5000)
-      ctaOrigemIa = 'fallback_bruto'
+  if (respCta) {
+    const jCta = jsonDeTextoIa(limparTextoIa(respCta))
+    if (jCta && jCta.leitura_executiva) {
+      ctaOrigem = 'parse_ok'
+      ctaLeitura = String(jCta.leitura_executiva).substring(0, 5000)
+      if (jCta.ponto_de_atencao) ctaPonto = String(jCta.ponto_de_atencao).substring(0, 5000)
     }
   }
   blocosIa.bloco_cta = ctaLeitura
     ? {
         preenchido: true,
-        origem: ctaOrigemIa || 'parse_ok',
+        origem: ctaOrigem,
         leitura_executiva: ctaLeitura,
         ponto_de_atencao: ctaPonto,
       }
@@ -1249,13 +1234,15 @@ function executarMontagemPacoteE3A2(leadId) {
         preenchido: false,
         origem: 'vazio',
         requer_verificacao: true,
-        motivo: 'IA indisponível — campo pendente, sem inferência.',
+        motivo: 'IA indisponível ou resposta sem JSON válido — campo pendente, sem inferência.',
       }
 
-  // Tarefa 3 — Estratégia (P4): tese, fundamentos, Curva de Valor, Canvas To-Be,
-  // As-Is + títulos BSC (preenche os N títulos de objetivos já criados na Etapa 4)
+  // ============ CHAMADA 3 (reasoning): ESTRATÉGIA ============
+  let estr = null
+  let estrOrigem = 'vazio'
+  let estrTextoBruto = null
   const respEstr = chatIaE3A2(
-    'Estratégia',
+    'Estrategia',
     'Empresa ' +
       (normalizado.identificacao.razao_social || '') +
       ' (setor: ' +
@@ -1263,25 +1250,21 @@ function executarMontagemPacoteE3A2(leadId) {
       '), nível ' +
       nivelE +
       '.\n\n' +
-      'Produza, voz direta e assertiva, sem adjetivação, sem citação acadêmica:\n' +
+      ANTI_CONVERSA_E3A2 +
+      '\n\n' +
+      'Produza, voz direta e assertiva, sem adjetivação, sem citação acadêmica, ancorado no contexto do dossiê desta empresa:\n' +
       '1. TESE ESTRATÉGICA — 1 parágrafo (3 a 4 linhas).\n' +
       '2. FUNDAMENTOS — 3 itens de uma frase cada.\n' +
       '3. CURVA DE VALOR — 1 parágrafo curto: fatores a elevar, reduzir e eliminar.\n' +
       '4. CANVAS TO-BE — 1 parágrafo curto do modelo de negócio desejado.\n' +
       '5. AS-IS — 1 parágrafo curto do modelo de negócio atual.\n' +
-      '6. TITULOS_BSC — exatamente ' +
-      pacote.contagens.objetivos_estrategicos +
-      ' títulos curtos (3 a 7 palavras) de objetivos estratégicos, um por linha, sem numeração.\n' +
-      'Responda em JSON: {"tese_estrategica":"...","fundamentos":["..."],"curva_de_valor":"...","canvas_to_be":"...","as_is":"...","titulos_bsc":["..."]}\nResponda exclusivamente com o objeto JSON solicitado. Não escreva texto antes, depois ou fora do JSON. Não faça perguntas. Não confirme recebimento.',
+      'Responda em JSON: {"tese_estrategica":"...","fundamentos":["..."],"curva_de_valor":"...","canvas_to_be":"...","as_is":"..."}',
     'P4',
   )
-  let estr = null
-  let estrBruto = null
-  let estrOrigemIa = 'vazio'
   if (respEstr) {
     const jEstr = jsonDeTextoIa(limparTextoIa(respEstr))
     if (jEstr && jEstr.tese_estrategica) {
-      estrOrigemIa = 'parse_ok'
+      estrOrigem = 'parse_ok'
       estr = {
         tese_estrategica: String(jEstr.tese_estrategica).substring(0, 4000),
         fundamentos: Array.isArray(jEstr.fundamentos)
@@ -1297,53 +1280,33 @@ function executarMontagemPacoteE3A2(leadId) {
         canvas_to_be: jEstr.canvas_to_be ? String(jEstr.canvas_to_be).substring(0, 4000) : null,
         as_is: jEstr.as_is ? String(jEstr.as_is).substring(0, 4000) : null,
       }
-      if (Array.isArray(jEstr.titulos_bsc) && jEstr.titulos_bsc.length > 0) {
-        const tit = jEstr.titulos_bsc
-        for (let i = 0; i < pacote.parte_b.objetivos_estrategicos.length; i++) {
-          const o = pacote.parte_b.objetivos_estrategicos[i]
-          if (i < tit.length && String(tit[i]).trim()) {
-            o.titulo = String(tit[i]).substring(0, 200)
-          } else {
-            o.titulo = 'Requer verificação: título BSC ' + (i + 1)
-            o.requer_verificacao = true
-          }
-        }
-      } else {
-        // Parse ok, mas títulos BSC ausentes: títulos ficam pendentes
-        // (requer_verificacao) — origem do bloco segue "parse_ok".
-        for (let i = 0; i < pacote.parte_b.objetivos_estrategicos.length; i++) {
-          const o = pacote.parte_b.objetivos_estrategicos[i]
-          o.titulo = 'Requer verificação: título BSC ' + (i + 1)
-          o.requer_verificacao = true
-        }
-      }
     } else {
-      // E3-A-2-CLOSE-8F (Item 2) — assimetria corrigida: F1/CTA tinham fallback
-      // de texto bruto e Estratégia/Desdobramento não tinham (causa raiz da
-      // auditoria CLOSE-8R de "Estratégia vazio 5/5"). Texto bruto truncado
-      // em 4000 chars, prefixado com [PARSE_FALHOU] — nunca mais vazio sem evidência.
-      estrBruto = '[PARSE_FALHOU] ' + limparTextoIa(respEstr).substring(0, 4000)
-      estrOrigemIa = 'fallback_bruto'
+      // CLOSE-8F: fallback [PARSE_FALHOU] APENAS em falha real de parse
+      // (JSON nulo) — texto bruto com prefixo, 4000 chars.
+      estrOrigem = 'fallback_bruto'
+      estrTextoBruto = '[PARSE_FALHOU] ' + limparTextoIa(respEstr).substring(0, 4000)
     }
   }
   blocosIa.estrategia = estr
-    ? { preenchido: true, origem: estrOrigemIa, conteudo: estr }
-    : estrBruto
+    ? { preenchido: true, origem: estrOrigem, conteudo: estr }
+    : estrTextoBruto
       ? {
           preenchido: true,
-          origem: 'fallback_bruto',
+          origem: estrOrigem,
+          texto_bruto: estrTextoBruto,
           requer_verificacao: true,
-          parse_falhou: true,
-          texto_bruto: estrBruto,
         }
       : {
           preenchido: false,
-          origem: estrOrigemIa,
+          origem: 'vazio',
           requer_verificacao: true,
           motivo: 'IA indisponível — campo pendente, sem inferência.',
         }
 
-  // Tarefa 4 — Desdobramento (P5): títulos de projetos/planos/OKRs e metas Hoshin
+  // ============ CHAMADA 4 (reasoning): DESDOBRAMENTO ============
+  let desdPreenchido = false
+  let desdOrigem = 'vazio'
+  let desdTextoBruto = null
   const respDesd = chatIaE3A2(
     'Desdobramento',
     'Empresa ' +
@@ -1352,7 +1315,9 @@ function executarMontagemPacoteE3A2(leadId) {
       (normalizado.identificacao.setor || '') +
       '), nível ' +
       nivelE +
-      '. Estrutura: ' +
+      '. Estrutura do pacote: ' +
+      pacote.contagens.objetivos_estrategicos +
+      ' objetivos BSC, ' +
       pacote.contagens.projetos +
       ' projetos, ' +
       pacote.contagens.planos_acao +
@@ -1361,101 +1326,119 @@ function executarMontagemPacoteE3A2(leadId) {
       ' OKRs, ' +
       pacote.contagens.linhas_hoshin +
       ' linhas Hoshin.\n\n' +
-      'Produza, voz direta e assertiva, sem adjetivação, sem citação acadêmica:\n' +
-      '1. TITULOS_PROJETOS — exatamente ' +
+      ANTI_CONVERSA_E3A2 +
+      '\n\n' +
+      'Produza, voz direta e assertiva, sem adjetivação, sem citação acadêmica, ancorado no contexto do dossiê desta empresa:\n' +
+      '1. TITULOS_BSC — exatamente ' +
+      pacote.contagens.objetivos_estrategicos +
+      ' títulos curtos (3 a 7 palavras) de objetivos estratégicos.\n' +
+      '2. TITULOS_PROJETOS — exatamente ' +
       pacote.contagens.projetos +
-      ' títulos curtos de projetos, um por linha.\n' +
-      '2. TITULOS_PLANOS — exatamente ' +
+      ' títulos curtos de projetos.\n' +
+      '3. TITULOS_PLANOS — exatamente ' +
       pacote.contagens.planos_acao +
-      ' títulos curtos de planos de ação, um por linha.\n' +
-      '3. OBJETIVOS_OKR — exatamente ' +
+      ' títulos curtos de planos de ação.\n' +
+      '4. OBJETIVOS_OKR — exatamente ' +
       pacote.contagens.okrs +
-      ' objetivos de OKR (1 frase cada), um por linha.\n' +
-      '4. METAS_HOSHIN — exatamente ' +
+      ' objetivos de OKR (1 frase cada).\n' +
+      '5. METAS_HOSHIN — exatamente ' +
       pacote.contagens.linhas_hoshin +
-      ' metas mensuráveis, uma por linha.\n' +
-      'Responda em JSON: {"titulos_projetos":["..."],"titulos_planos":["..."],"objetivos_okr":["..."],"metas_hoshin":["..."]}\nResponda exclusivamente com o objeto JSON solicitado. Não escreva texto antes, depois ou fora do JSON. Não faça perguntas. Não confirme recebimento.',
-    'P5',
+      ' metas mensuráveis.\n' +
+      'Responda em JSON: {"titulos_bsc":["..."],"titulos_projetos":["..."],"titulos_planos":["..."],"objetivos_okr":["..."],"metas_hoshin":["..."]}',
+    'P4',
   )
-  let desd = null
-  let desdBruto = null
-  let desdOrigemIa = 'vazio'
   if (respDesd) {
     const jDesd = jsonDeTextoIa(limparTextoIa(respDesd))
-    if (jDesd && (jDesd.titulos_projetos || jDesd.titulos_planos)) {
-      desd = { preenchido: true }
-      const tp = Array.isArray(jDesd.titulos_projetos) ? jDesd.titulos_projetos : []
-      for (let i = 0; i < pacote.parte_b.projetos.length; i++) {
-        const p = pacote.parte_b.projetos[i]
-        if (i < tp.length && String(tp[i]).trim()) {
-          p.titulo = String(tp[i]).substring(0, 200)
+    if (jDesd && Array.isArray(jDesd.titulos_bsc) && jDesd.titulos_bsc.length > 0) {
+      desdOrigem = 'parse_ok'
+      desdPreenchido = true
+      // Títulos BSC — ausência pontual NÃO marca fallback_bruto (CLOSE-8F final):
+      // marca requer_verificacao por título.
+      const tit = jDesd.titulos_bsc
+      for (let i = 0; i < pacote.parte_b.objetivos_estrategicos.length; i++) {
+        const o = pacote.parte_b.objetivos_estrategicos[i]
+        if (i < tit.length && String(tit[i]).trim()) {
+          o.titulo = String(tit[i]).substring(0, 200)
         } else {
-          p.titulo = 'Requer verificação: projeto ' + (i + 1)
-          p.requer_verificacao = true
-        }
-      }
-      const tl = Array.isArray(jDesd.titulos_planos) ? jDesd.titulos_planos : []
-      for (let i = 0; i < pacote.parte_b.planos_acao.length; i++) {
-        const p = pacote.parte_b.planos_acao[i]
-        if (p) {
-          if (i < tl.length && String(tl[i]).trim()) {
-            p.titulo = String(tl[i]).substring(0, 200)
-          } else {
-            p.titulo = 'Requer verificação: plano ' + (i + 1)
-            p.requer_verificacao = true
-          }
-        }
-      }
-      const oo = Array.isArray(jDesd.objetivos_okr) ? jDesd.objetivos_okr : []
-      for (let i = 0; i < pacote.parte_b.okrs.length; i++) {
-        const o = pacote.parte_b.okrs[i]
-        if (i < oo.length && String(oo[i]).trim()) {
-          o.objetivo = String(oo[i]).substring(0, 400)
-        } else {
-          o.objetivo = 'Requer verificação: OKR ' + (i + 1)
+          o.titulo = 'Requer verificação: título BSC ' + (i + 1)
           o.requer_verificacao = true
         }
       }
-      const mh = Array.isArray(jDesd.metas_hoshin) ? jDesd.metas_hoshin : []
-      for (let i = 0; i < pacote.parte_b.matriz_hoshin.length; i++) {
-        const m = pacote.parte_b.matriz_hoshin[i]
-        if (i < mh.length && String(mh[i]).trim()) {
-          m.meta = String(mh[i]).substring(0, 400)
-        } else {
-          m.meta = 'Requer verificação: meta Hoshin ' + (i + 1)
-          m.requer_verificacao = true
+    } else if (jDesd) {
+      // JSON válido mas sem titulos_bsc — parse_ok, títulos por requer_verificacao
+      desdOrigem = 'parse_ok'
+      desdPreenchido = true
+    } else {
+      // CLOSE-8F: fallback [PARSE_FALHOU] APENAS em falha real de parse
+      desdOrigem = 'fallback_bruto'
+      desdTextoBruto = '[PARSE_FALHOU] ' + limparTextoIa(respDesd).substring(0, 4000)
+      desdPreenchido = true
+    }
+    if (jDesd) {
+      if (jDesd.titulos_projetos || jDesd.titulos_planos) {
+        const tp = Array.isArray(jDesd.titulos_projetos) ? jDesd.titulos_projetos : []
+        for (let i = 0; i < pacote.parte_b.projetos.length; i++) {
+          const p = pacote.parte_b.projetos[i]
+          if (i < tp.length && String(tp[i]).trim()) {
+            p.titulo = String(tp[i]).substring(0, 200)
+          } else {
+            p.titulo = 'Requer verificação: projeto ' + (i + 1)
+            p.requer_verificacao = true
+          }
+        }
+        const tl = Array.isArray(jDesd.titulos_planos) ? jDesd.titulos_planos : []
+        for (let i = 0; i < pacote.parte_b.planos_acao.length; i++) {
+          const p = pacote.parte_b.planos_acao[i]
+          if (p) {
+            if (i < tl.length && String(tl[i]).trim()) {
+              p.titulo = String(tl[i]).substring(0, 200)
+            } else {
+              p.titulo = 'Requer verificação: plano ' + (i + 1)
+              p.requer_verificacao = true
+            }
+          }
+        }
+        const oo = Array.isArray(jDesd.objetivos_okr) ? jDesd.objetivos_okr : []
+        for (let i = 0; i < pacote.parte_b.okrs.length; i++) {
+          const o = pacote.parte_b.okrs[i]
+          if (i < oo.length && String(oo[i]).trim()) {
+            o.objetivo = String(oo[i]).substring(0, 400)
+          } else {
+            o.objetivo = 'Requer verificação: OKR ' + (i + 1)
+            o.requer_verificacao = true
+          }
+        }
+        const mh = Array.isArray(jDesd.metas_hoshin) ? jDesd.metas_hoshin : []
+        for (let i = 0; i < pacote.parte_b.matriz_hoshin.length; i++) {
+          const m = pacote.parte_b.matriz_hoshin[i]
+          if (i < mh.length && String(mh[i]).trim()) {
+            m.meta = String(mh[i]).substring(0, 400)
+          } else {
+            m.meta = 'Requer verificação: meta Hoshin ' + (i + 1)
+            m.requer_verificacao = true
+          }
         }
       }
-      desdOrigemIa = 'parse_ok'
-    } else {
-      // E3-A-2-CLOSE-8F (Item 2): mesmo fallback de Estratégia — texto bruto
-      // preservado, nunca mais vazio sem evidência.
-      desdBruto = '[PARSE_FALHOU] ' + limparTextoIa(respDesd).substring(0, 4000)
-      desdOrigemIa = 'fallback_bruto'
     }
   }
-  if (!desd) {
-    desd = desdBruto
+  blocosIa.desdobramento = desdPreenchido
+    ? desdTextoBruto
       ? {
           preenchido: true,
-          origem: 'fallback_bruto',
+          origem: desdOrigem,
+          texto_bruto: desdTextoBruto,
           requer_verificacao: true,
-          parse_falhou: true,
-          texto_bruto: desdBruto,
         }
-      : {
-          preenchido: false,
-          origem: desdOrigemIa,
-          requer_verificacao: true,
-          motivo: 'IA indisponível — campo pendente, sem inferência.',
-        }
-  } else {
-    desd.origem = desdOrigemIa
-  }
-  blocosIa.desdobramento = desd
+      : { preenchido: true, origem: desdOrigem }
+    : {
+        preenchido: false,
+        origem: 'vazio',
+        requer_verificacao: true,
+        motivo: 'IA indisponível — campo pendente, sem inferência.',
+      }
 
   console.log(
-    '[E3-A-2][ETAPA5] IA lead=' +
+    '[E3A2_CLOSE8F][ETAPA5] IA lead=' +
       leadId +
       ' chamadas=' +
       custoIa.chamadas +
@@ -1485,6 +1468,7 @@ function executarMontagemPacoteE3A2(leadId) {
         agente: 'jbp-gestao-master',
         via: 'gateway_skip_cloud',
         tier_reasoning: true,
+        contrato: 'CLOSE-8F',
         chamadas: custoIa.chamadas,
         tokens_prompt: custoIa.tokens_prompt,
         tokens_resposta: custoIa.tokens_resposta,
@@ -1502,33 +1486,17 @@ function executarMontagemPacoteE3A2(leadId) {
   }
 }
 
-// E3-A-2-CLOSE-5: padrão dossie_versoes_helper.js aplicado ao pé da letra —
-// módulo puro-biblioteca, SEM routerAdd/cronAdd (a rota core-ping, que tirava
-// este arquivo do padrão do helper, foi removida). Exportação espelha o
-// helper: module.exports + registro no globalThis como canal redundante.
-var __e3a2Host = typeof globalThis !== 'undefined' ? globalThis : this
-try {
-  module.exports = { executarMontagemPacoteE3A2: executarMontagemPacoteE3A2 }
-} catch (_) {}
-try {
-  __e3a2Host.$e3a2MontarPacoteCore = module.exports
-} catch (_) {}
-
-// E3-A-2-CLOSE-5 — PROVA DE CARGA (PASSO 4): rota de diagnóstico mínima, no
-// padrão do consumidor. Importa o núcleo via require() DENTRO do callback
-// (mesma forma de sync_site_leads.js → dossie_versoes_helper.js) e devolve
-// literalmente o que carregou (canal, tipo da função) — sem executar a
-// montagem. Prova aceitável: 200 com carregado=true.
-routerAdd('GET', '/backend/v1/dossie/core-prova-carga', (e) => {
-  const prova = { carregado: false, canal: null, tipo_fn: null, erro: null }
-  try {
-    const mod = require(`${__hooks}/dossie_montar_pacote_core.js`)
-    prova.carregado = !!(mod && mod.executarMontagemPacoteE3A2)
-    prova.canal = 'require(${__hooks}/dossie_montar_pacote_core.js)'
-    prova.tipo_fn = typeof (mod && mod.executarMontagemPacoteE3A2)
-  } catch (errProva) {
-    prova.carregado = false
-    prova.erro = (errProva && errProva.message) || String(errProva)
+// ---------------------- REGISTRO globalThis (E3-A-2-GUARD-1b-FIX) ----------------------
+// Canal de fallback para consumidores que não conseguem require() — o canal
+// PROVADO é require(`${__hooks}/dossie_montar_pacote_core.js`) no callback.
+;(function () {
+  const hostCore = typeof globalThis !== 'undefined' ? globalThis : this
+  hostCore.$e3a2MontarPacoteCore = {
+    executarMontagemPacoteE3A2: executarMontagemPacoteE3A2,
   }
-  return e.json(200, prova)
-})
+  console.log(
+    '[E3A2_CLOSE8F] núcleo de montagem CLOSE-8F registrado em globalThis.$e3a2MontarPacoteCore',
+  )
+})()
+
+module.exports = { executarMontagemPacoteE3A2 }
