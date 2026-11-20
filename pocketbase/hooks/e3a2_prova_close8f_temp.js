@@ -6,20 +6,23 @@
  * Único propósito: disparar UMA execução real de IA da montagem do Pacote V2.0
  * para provar os 3 itens da rodada CLOSE-8F (instrução anti-conversa nos 4
  * prompts, fallback [PARSE_FALHOU] em Estratégia/Desdobramento, campo origem
- * nos 4 blocos). NÃO altera lógica de negócio: usa o mecanismo legítimo de
- * disparo por EVENTO do dossie_montar_pacote_evento.js — grava
- * processado_em + status='montagem_solicitada' na lead e deixa o
- * onRecordAfterUpdateSuccess disparar a montagem (trava de idempotência por
- * lead INTACTA). Se o callback do evento não capturar (helpers globalThis
- * ausentes na VM), faz a chamada DIRETA ao core como plano B.
+ * nos 4 blocos). NÃO altera lógica de negócio: usa EXCLUSIVAMENTE o mecanismo
+ * legítimo de disparo por EVENTO do dossie_montar_pacote_evento.js — grava a
+ * trava (processado_em) + status='montagem_solicitada' na lead e o
+ * onRecordAfterUpdateSuccess executa a montagem DENTRO do save (trava de
+ * idempotência por lead INTACTA; SEM plano B, SEM segunda execução de IA).
+ *
+ * Sem chamada direta ao core aqui: o callback do evento roda dentro do
+ * $app.save — se ele executar, a IA roda UMA vez; se não executar, os logs
+ * E3A2_CLOSE7REV02 mostram o motivo. NUNCA chamar o core de novo (seria a
+ * segunda execução — vedação do comando).
  *
  * SEM TOKEN, SEM CRON, SEM RETRY. Autorização: comando do titular
  * (1 execução de IA, ~60 créditos, sob o freio de 300 do guard GUARD-1d).
  * A execução é registrada em ia_consumo pelo contador inline (legítimo,
  * NÃO apagar) e o resultado em logs_auditoria (action=E3A2_CLOSE8F_PROVA).
  *
- * REMOVE este arquivo após a prova (mesmo destino de e3a2_exercitador_temp.js,
- * e3a2_close_gatilho_temp.js e e3a2_ia_probe_temp.js — neutralizados no STOP-1).
+ * REMOVE este arquivo após a prova.
  */
 
 routerAdd('GET', '/backend/v1/dossie/prova-close8f', (e) => {
@@ -29,7 +32,10 @@ routerAdd('GET', '/backend/v1/dossie/prova-close8f', (e) => {
     etapa: 'disparo',
     lead_id: null,
     lead_status_antes: null,
+    lead_status_depois: null,
+    origem_tipo_antes: null,
     gatilho: null,
+    evento_capturou: null,
     resultado: null,
     erro: null,
     duracao_ms: null,
@@ -45,102 +51,56 @@ routerAdd('GET', '/backend/v1/dossie/prova-close8f', (e) => {
     } catch (_) {}
     if (!idUsuarioServico) {
       try {
-        idUsuarioServico = $app.findFirstRecordByFilter('users', 'role = "admin"').id
+        idUsuarioServico = $app.findFirstRecordByData('users', 'role', 'admin').id
       } catch (_) {}
-      if (!idUsuarioServico) {
-        try {
-          idUsuarioServico = $app.findFirstRecordByData('users', 'role', 'admin').id
-        } catch (_) {}
-      }
     }
 
-    // ---- seleção da lead de teste (beatekteste2026 / Aurora, origem_tipo=teste,
-    //      sem site_lead_id — imune ao sync, sem trava de idempotência consumida) ----
-    const candidatos = $app.findRecordsByFilter(
-      'leads',
-      "status = 'teste' && site_lead_id = '' && processado_em = '' && dados_completos != ''",
-      'created',
-      5,
-      0,
-    )
-    if (!candidatos || candidatos.length === 0) {
-      prova.erro =
-        'nenhuma lead de teste elegível (status=teste, sem site_lead_id, sem processado_em, com dados_completos)'
-      return e.json(200, prova)
-    }
-    // escolhe a primeira cujos dados_completos têm as 4 chaves de 1º nível do FORMATO 1
+    // ---- lead de teste FIXA: beatekteste2026 (cópia de homologação do
+    //      protocolo 22out26, imune ao sync por site_lead_id vazio) ----
     let lead = null
-    let fc = null
-    for (let i = 0; i < candidatos.length; i++) {
-      const c = candidatos[i]
-      let v = null
-      try {
-        v = c.get('dados_completos')
-      } catch (_) {}
-      let obj = null
-      if (v && typeof v === 'string') {
-        try {
-          obj = JSON.parse(v)
-        } catch (_) {}
-      } else if (v && typeof v === 'object' && typeof v.length === 'number' && v.length > 1) {
-        let hex = ''
-        for (let j = 0; j < v.length; j++) {
-          const h = (v[j] & 0xff).toString(16)
-          hex += h.length < 2 ? '0' + h : h
-        }
-        try {
-          obj = JSON.parse(decodeURIComponent(hex.replace(/(.{2})/g, '%$1')))
-        } catch (_) {}
-      } else if (v && typeof v === 'object') {
-        obj = v
-      }
-      if (
-        obj &&
-        typeof obj === 'object' &&
-        !Array.isArray(obj) &&
-        obj.dossie != null &&
-        obj.cliente != null &&
-        obj.secoes != null &&
-        obj.anexos != null
-      ) {
-        lead = c
-        fc = obj
-        break
-      }
+    try {
+      lead = $app.findRecordById('leads', 'beatekteste2026')
+    } catch (_) {
+      lead = null
     }
     if (!lead) {
-      prova.erro =
-        'nenhuma candidata tem FORMATO 1 válido em dados_completos (4 chaves de 1º nível)'
+      prova.erro = 'lead beatekteste2026 não encontrada'
       return e.json(200, prova)
     }
     prova.lead_id = lead.id
     prova.lead_status_antes = String(lead.get('status') || '')
+    prova.origem_tipo_antes = String(lead.get('origem_tipo') || '')
 
-    // ---- DISPARO LEGÍTIMO: grava a trava ANTES e muda status para
+    const travaAntes = String(lead.get('processado_em') || '')
+    if (travaAntes !== '') {
+      prova.erro =
+        'trava de idempotência já gravada (processado_em=' +
+        travaAntes +
+        ') — montagem já executada para esta lead; NÃO disparar segunda execução.'
+      return e.json(200, prova)
+    }
+
+    // ---- DISPARO LEGÍTIMO POR EVENTO: marca origem_tipo='teste' (critério de
+    //      qualificação do evento), grava a trava ANTES e muda status para
     //      'montagem_solicitada' — o onRecordAfterUpdateSuccess do
-    //      dossie_montar_pacote_evento.js executa a montagem (mesma cadeia do
-    //      fluxo de produção). A releitura garante a trava por id. ----
+    //      dossie_montar_pacote_evento.js executa a montagem DENTRO deste
+    //      save (mesma cadeia do fluxo de produção). ----
+    if (prova.origem_tipo_antes !== 'teste') {
+      lead.set('origem_tipo', 'teste')
+    }
     lead.set('processado_em', new Date().toISOString())
     lead.set('status', 'montagem_solicitada')
     $app.save(lead)
     prova.gatilho = 'evento: $app.save(status=montagem_solicitada) — dossie_montar_pacote_evento.js'
 
-    // ---- PLANO B (após o disparo por evento): se por algum motivo da VM o
-    //      callback do evento não executou (sem pacote gerado), chama o core
-    //      diretamente — mesma execução legítima, sob o mesmo guard/gate. ----
-    let resCore = null
+    // ---- leitura pós-save: o evento executa DENTRO do save, logo o status
+    //      já reflete o desfecho (montagem_em_execucao = capturou) ----
+    let leadPos = null
     try {
-      const mod = require(`${__hooks}/dossie_montar_pacote_core.js`)
-      if (mod && mod.executarMontagemPacoteE3A2) {
-        resCore = mod.executarMontagemPacoteE3A2(lead.id)
-      }
-    } catch (errCore) {
-      prova.erro =
-        'plano B (core direto) falhou: ' + String((errCore && errCore.message) || errCore)
-    }
-    if (resCore && resCore.payload) {
-      prova.resultado = resCore.payload
-    }
+      leadPos = $app.findRecordById('leads', lead.id)
+    } catch (_) {}
+    prova.lead_status_depois = leadPos ? String(leadPos.get('status') || '') : null
+    prova.evento_capturou = prova.lead_status_depois === 'montagem_em_execucao'
 
     // ---- registro da prova em logs_auditoria ----
     try {
@@ -154,8 +114,9 @@ routerAdd('GET', '/backend/v1/dossie/prova-close8f', (e) => {
         detalhe = JSON.stringify({
           lead_id: prova.lead_id,
           gatilho: prova.gatilho,
-          blocos_ia: prova.resultado ? prova.resultado.blocos_ia : null,
-          ia: prova.resultado ? prova.resultado.ia : null,
+          status_antes: prova.lead_status_antes,
+          status_depois: prova.lead_status_depois,
+          evento_capturou: prova.evento_capturou,
           erro: prova.erro,
         })
       } catch (errS) {
