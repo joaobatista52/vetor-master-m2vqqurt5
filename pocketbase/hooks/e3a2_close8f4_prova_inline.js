@@ -354,7 +354,8 @@ routerAdd('GET', '/backend/v1/close8f2-prova', (e) => {
         }
         for (let i = 0; i < okrs.length; i++) {
           if (!idxPrj[okrs[i].projeto_id]) fkOrfas.push('okrs[' + i + '].projeto_id')
-          if (okrs[i].plano_id && !idxPln[okrs[i].plano_id]) fkOrfas.push('okrs[' + i + '].plano_id')
+          if (okrs[i].plano_id && !idxPln[okrs[i].plano_id])
+            fkOrfas.push('okrs[' + i + '].plano_id')
         }
         for (let i = 0; i < matrizHoshin.length; i++) {
           if (!idxObj[matrizHoshin[i].objetivo_estrategico_id]) {
@@ -435,7 +436,10 @@ routerAdd('GET', '/backend/v1/close8f2-prova', (e) => {
       }
 
       // Slot 1 + 4: System Prompt integral do agente nativo (agentes_versoes)
-      let slot1 = slotVazio('slot_1_contexto_estrategico_global_v72', 'agentes_versoes indisponível')
+      let slot1 = slotVazio(
+        'slot_1_contexto_estrategico_global_v72',
+        'agentes_versoes indisponível',
+      )
       let slot4 = slotVazio('slot_4_historico_profissional_jbp', 'agentes_versoes indisponível')
       try {
         const recsAg = $app.findRecordsByFilter(
@@ -812,7 +816,8 @@ routerAdd('GET', '/backend/v1/close8f2-prova', (e) => {
         payload: {
           ok: false,
           codigo_erro: 'FORMATO1_SECOES_VAZIAS',
-          motivo: 'FORMATO 1 inválido — secoes presente mas sem nenhuma seção. Nada foi processado.',
+          motivo:
+            'FORMATO 1 inválido — secoes presente mas sem nenhuma seção. Nada foi processado.',
         },
       }
     }
@@ -821,7 +826,8 @@ routerAdd('GET', '/backend/v1/close8f2-prova', (e) => {
       ok: true,
       lead_id: leadRec.getString('id'),
       identificacao: {
-        id_dossie: fcDossie.id || fcDossie.dossie_id || fcMeta.dossie_id || recStrE3('site_lead_id'),
+        id_dossie:
+          fcDossie.id || fcDossie.dossie_id || fcMeta.dossie_id || recStrE3('site_lead_id'),
         protocolo: fcDossie.protocolo || fcMeta.protocolo || recStrE3('protocolo'),
         razao_social: fcCliente.razao_social || fcCliente.empresa || recStrE3('razao_social'),
         cnpj: fcCliente.cnpj || recStrE3('cnpj'),
@@ -909,7 +915,8 @@ routerAdd('GET', '/backend/v1/close8f2-prova', (e) => {
         custoIa.tokens_prompt += resp.usage.prompt_tokens || 0
         custoIa.tokens_resposta += resp.usage.completion_tokens || 0
         custoIa.custo_usd +=
-          (resp.usage.prompt_tokens || 0) * 0.0000001 + (resp.usage.completion_tokens || 0) * 0.0000004
+          (resp.usage.prompt_tokens || 0) * 0.0000001 +
+          (resp.usage.completion_tokens || 0) * 0.0000004
       }
     }
 
@@ -1483,24 +1490,17 @@ routerAdd('GET', '/backend/v1/close8f2-prova', (e) => {
   const T0 = Date.now()
   const out = { rota: 'close8f2-prova', etapa: 'prova', canal: 'inline_no_callback' }
   try {
-    // Localiza a lead de teste (beatekteste2026) no estado correto
+    // Localiza a lead de teste pelo ID fixo (email/razao_social não contêm 'beatek')
     let lead = null
     try {
-      lead = $app.findFirstRecordByFilter('leads', "status='teste' && email~'beatek'", '-created')
+      lead = $app.findRecordById('leads', 'beatekteste2026')
     } catch (errL1) {
       lead = null
     }
     if (!lead) {
-      try {
-        lead = $app.findFirstRecordByFilter('leads', "razao_social~'beatek'", '-created')
-      } catch (errL2) {
-        lead = null
-      }
-    }
-    if (!lead) {
       return e.json(404, {
         rota: 'close8f2-prova',
-        erro: 'LEAD_NAO_ENCONTRADA: nenhuma lead beatek com status teste',
+        erro: 'LEAD_NAO_ENCONTRADA: lead beatekteste2026 não encontrada',
       })
     }
     const idLead = String(lead.id || '')

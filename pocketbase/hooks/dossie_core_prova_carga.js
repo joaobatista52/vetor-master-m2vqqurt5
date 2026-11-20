@@ -31,8 +31,8 @@ routerAdd('GET', '/backend/v1/dossie/core-prova-carga', (e) => {
   // (specifer sem './' removido — o deployer o trata como dependência npm e
   //  quebra o pnpm install do hook)
   try {
-    prova.eval_core = eval("typeof executarMontagem" + "PacoteE3A2")
-    prova.eval_helper = eval("typeof versionarDossie" + "AntesDeSobrescrever")
+    prova.eval_core = eval('typeof executarMontagem' + 'PacoteE3A2')
+    prova.eval_helper = eval('typeof versionarDossie' + 'AntesDeSobrescrever')
   } catch (errE) {
     prova.eval_core = 'ERRO: ' + String((errE && errE.message) || errE)
   }
