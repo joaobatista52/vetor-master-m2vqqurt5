@@ -1141,6 +1141,8 @@ function executarMontagemPacoteE3A2(leadId) {
     .join('\n')
   let f1CausaRaiz = null
   let f1MicroEpifanias = null
+  // E3-A-2-CLOSE-8F (Item 3): origem do bloco — "parse_ok" | "fallback_bruto" | "vazio".
+  let f1OrigemIa = 'vazio'
   const respF1 = chatIaE3A2(
     'F1',
     'Diagnóstico da empresa ' +
@@ -1156,7 +1158,7 @@ function executarMontagemPacoteE3A2(leadId) {
       'Produza a causa raiz e três micro-epifanias desta empresa, no padrão do Contexto Estratégico Global V7.2:\n' +
       '1. CAUSA RAIZ — parágrafo único (3 a 5 linhas), voz direta e assertiva, sem adjetivação, sem citação acadêmica ou teórica; fundamentação por Área e Subtema com no máximo um conceito em uma frase.\n' +
       '2. MICRO-EPIFANIAS — 3 itens, cada um uma frase de insight aplicável a esta empresa.\n' +
-      'Responda em JSON: {"causa_raiz": "...", "micro_epifanias": ["...","...","..."]}',
+      'Responda em JSON: {"causa_raiz": "...", "micro_epifanias": ["...","...","..."]}\nResponda exclusivamente com o objeto JSON solicitado. Não escreva texto antes, depois ou fora do JSON. Não faça perguntas. Não confirme recebimento.',
     'P3',
   )
   if (respF1) {
@@ -1170,15 +1172,25 @@ function executarMontagemPacoteE3A2(leadId) {
           })
           .slice(0, 5)
       }
+      f1OrigemIa = 'parse_ok'
     } else {
-      f1CausaRaiz = limparTextoIa(respF1).substring(0, 4000)
+      // E3-A-2-CLOSE-8F (Item 2): resposta bruta preservada com marcador —
+      // nunca mais campo vazio sem evidência.
+      f1CausaRaiz = '[PARSE_FALHOU] ' + limparTextoIa(respF1).substring(0, 4000)
+      f1OrigemIa = 'fallback_bruto'
     }
   }
   const blocosIa = {
     f1_causa_raiz: f1CausaRaiz
-      ? { preenchido: true, causa_raiz: f1CausaRaiz, micro_epifanias: f1MicroEpifanias }
+      ? {
+          preenchido: true,
+          origem: f1OrigemIa || 'parse_ok',
+          causa_raiz: f1CausaRaiz,
+          micro_epifanias: f1MicroEpifanias,
+        }
       : {
           preenchido: false,
+          origem: 'vazio',
           requer_verificacao: true,
           motivo: 'IA indisponível — campo pendente, sem inferência.',
         },
@@ -1207,24 +1219,35 @@ function executarMontagemPacoteE3A2(leadId) {
       'Produza o BLOCO CTA da devolutiva de 45 minutos:\n' +
       '1. LEITURA EXECUTIVA — 2 parágrafos curtos, voz direta e assertiva, sem adjetivação, sem citação acadêmica, apontando onde a estratégia da empresa trava hoje.\n' +
       '2. PONTO DE ATENÇÃO — 1 parágrafo curto com o risco mais concreto para os próximos 90 dias.\n' +
-      'Responda em JSON: {"leitura_executiva": "...", "ponto_de_atencao": "..."}',
+      'Responda em JSON: {"leitura_executiva": "...", "ponto_de_atencao": "..."}\nResponda exclusivamente com o objeto JSON solicitado. Não escreva texto antes, depois ou fora do JSON. Não faça perguntas. Não confirme recebimento.',
     'P1',
   )
   let ctaLeitura = null
   let ctaPonto = null
+  // E3-A-2-CLOSE-8F (Item 3): origem do bloco — "parse_ok" | "fallback_bruto" | "vazio".
+  let ctaOrigemIa = 'vazio'
   if (respCTA) {
     const jCTA = jsonDeTextoIa(limparTextoIa(respCTA))
     if (jCTA && jCTA.leitura_executiva) {
       ctaLeitura = String(jCTA.leitura_executiva).substring(0, 5000)
       if (jCTA.ponto_de_atencao) ctaPonto = String(jCTA.ponto_de_atencao).substring(0, 5000)
+      ctaOrigemIa = 'parse_ok'
     } else {
-      ctaLeitura = limparTextoIa(respCTA).substring(0, 5000)
+      // E3-A-2-CLOSE-8F (Item 2): resposta bruta preservada com marcador.
+      ctaLeitura = '[PARSE_FALHOU] ' + limparTextoIa(respCTA).substring(0, 5000)
+      ctaOrigemIa = 'fallback_bruto'
     }
   }
   blocosIa.bloco_cta = ctaLeitura
-    ? { preenchido: true, leitura_executiva: ctaLeitura, ponto_de_atencao: ctaPonto }
+    ? {
+        preenchido: true,
+        origem: ctaOrigemIa || 'parse_ok',
+        leitura_executiva: ctaLeitura,
+        ponto_de_atencao: ctaPonto,
+      }
     : {
         preenchido: false,
+        origem: 'vazio',
         requer_verificacao: true,
         motivo: 'IA indisponível — campo pendente, sem inferência.',
       }
@@ -1249,13 +1272,16 @@ function executarMontagemPacoteE3A2(leadId) {
       '6. TITULOS_BSC — exatamente ' +
       pacote.contagens.objetivos_estrategicos +
       ' títulos curtos (3 a 7 palavras) de objetivos estratégicos, um por linha, sem numeração.\n' +
-      'Responda em JSON: {"tese_estrategica":"...","fundamentos":["..."],"curva_de_valor":"...","canvas_to_be":"...","as_is":"...","titulos_bsc":["..."]}',
+      'Responda em JSON: {"tese_estrategica":"...","fundamentos":["..."],"curva_de_valor":"...","canvas_to_be":"...","as_is":"...","titulos_bsc":["..."]}\nResponda exclusivamente com o objeto JSON solicitado. Não escreva texto antes, depois ou fora do JSON. Não faça perguntas. Não confirme recebimento.',
     'P4',
   )
   let estr = null
+  let estrBruto = null
+  let estrOrigemIa = 'vazio'
   if (respEstr) {
     const jEstr = jsonDeTextoIa(limparTextoIa(respEstr))
     if (jEstr && jEstr.tese_estrategica) {
+      estrOrigemIa = 'parse_ok'
       estr = {
         tese_estrategica: String(jEstr.tese_estrategica).substring(0, 4000),
         fundamentos: Array.isArray(jEstr.fundamentos)
@@ -1283,15 +1309,31 @@ function executarMontagemPacoteE3A2(leadId) {
           o.requer_verificacao = true
         }
       }
+    } else {
+      // E3-A-2-CLOSE-8F (Item 2) — assimetria corrigida: F1/CTA tinham fallback
+      // de texto bruto e Estratégia/Desdobramento não tinham (causa raiz da
+      // auditoria CLOSE-8R de "Estratégia vazio 5/5"). Texto bruto truncado
+      // em 4000 chars, prefixado com [PARSE_FALHOU] — nunca mais vazio sem evidência.
+      estrBruto = '[PARSE_FALHOU] ' + limparTextoIa(respEstr).substring(0, 4000)
+      estrOrigemIa = 'fallback_bruto'
     }
   }
   blocosIa.estrategia = estr
-    ? { preenchido: true, conteudo: estr }
-    : {
-        preenchido: false,
-        requer_verificacao: true,
-        motivo: 'IA indisponível — campo pendente, sem inferência.',
-      }
+    ? { preenchido: true, origem: estrOrigemIa, conteudo: estr }
+    : estrBruto
+      ? {
+          preenchido: true,
+          origem: 'fallback_bruto',
+          requer_verificacao: true,
+          parse_falhou: true,
+          texto_bruto: estrBruto,
+        }
+      : {
+          preenchido: false,
+          origem: estrOrigemIa,
+          requer_verificacao: true,
+          motivo: 'IA indisponível — campo pendente, sem inferência.',
+        }
 
   // Tarefa 4 — Desdobramento (P5): títulos de projetos/planos/OKRs e metas Hoshin
   const respDesd = chatIaE3A2(
@@ -1324,10 +1366,12 @@ function executarMontagemPacoteE3A2(leadId) {
       '4. METAS_HOSHIN — exatamente ' +
       pacote.contagens.linhas_hoshin +
       ' metas mensuráveis, uma por linha.\n' +
-      'Responda em JSON: {"titulos_projetos":["..."],"titulos_planos":["..."],"objetivos_okr":["..."],"metas_hoshin":["..."]}',
+      'Responda em JSON: {"titulos_projetos":["..."],"titulos_planos":["..."],"objetivos_okr":["..."],"metas_hoshin":["..."]}\nResponda exclusivamente com o objeto JSON solicitado. Não escreva texto antes, depois ou fora do JSON. Não faça perguntas. Não confirme recebimento.',
     'P5',
   )
   let desd = null
+  let desdBruto = null
+  let desdOrigemIa = 'vazio'
   if (respDesd) {
     const jDesd = jsonDeTextoIa(limparTextoIa(respDesd))
     if (jDesd && (jDesd.titulos_projetos || jDesd.titulos_planos)) {
@@ -1374,14 +1418,31 @@ function executarMontagemPacoteE3A2(leadId) {
           m.requer_verificacao = true
         }
       }
+      desdOrigemIa = 'parse_ok'
+    } else {
+      // E3-A-2-CLOSE-8F (Item 2): mesmo fallback de Estratégia — texto bruto
+      // preservado, nunca mais vazio sem evidência.
+      desdBruto = '[PARSE_FALHOU] ' + limparTextoIa(respDesd).substring(0, 4000)
+      desdOrigemIa = 'fallback_bruto'
     }
   }
   if (!desd) {
-    desd = {
-      preenchido: false,
-      requer_verificacao: true,
-      motivo: 'IA indisponível — campo pendente, sem inferência.',
-    }
+    desd = desdBruto
+      ? {
+          preenchido: true,
+          origem: 'fallback_bruto',
+          requer_verificacao: true,
+          parse_falhou: true,
+          texto_bruto: desdBruto,
+        }
+      : {
+          preenchido: false,
+          origem: desdOrigemIa,
+          requer_verificacao: true,
+          motivo: 'IA indisponível — campo pendente, sem inferência.',
+        }
+  } else {
+    desd.origem = desdOrigemIa
   }
   blocosIa.desdobramento = desd
 
