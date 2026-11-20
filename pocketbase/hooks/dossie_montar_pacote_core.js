@@ -679,6 +679,20 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
 
   const fc = recObjE3('dados_completos')
   if (!fc || typeof fc !== 'object' || Array.isArray(fc)) {
+    // E3-A-2-CLOSE-8F-8: falha passa a ser VISÍVEL — lead_id gravado em
+    // logs_auditoria antes do 422 (a validação continua bloqueando igual).
+    try {
+      const lgF1Core = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+      // usuário de serviço IA (fixo do projeto, migration 0116)
+      lgF1Core.set('user', '4ttxs3b1k4kmu8l')
+      lgF1Core.set('action', 'FORMATO1_AUSENTE_E3A2')
+      lgF1Core.set('resource', 'dossie_montar_pacote_core')
+      lgF1Core.set(
+        'details',
+        'lead_id=' + (leadId || leadIdAtualE3A2 || '') + ' motivo=dados_completos nao-objecto',
+      )
+      $app.save(lgF1Core)
+    } catch (_) {}
     return {
       status: 422,
       payload: {
@@ -696,6 +710,22 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
     }
   }
   if (chavesFaltantes.length > 0) {
+    // E3-A-2-CLOSE-8F-8: idem — visibilidade em logs_auditoria antes do 422.
+    try {
+      const lgFC2Core = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+      // usuário de serviço IA (fixo do projeto, migration 0116)
+      lgFC2Core.set('user', '4ttxs3b1k4kmu8l')
+      lgFC2Core.set('action', 'FORMATO1_AUSENTE_E3A2')
+      lgFC2Core.set('resource', 'dossie_montar_pacote_core')
+      lgFC2Core.set(
+        'details',
+        'lead_id=' +
+          (leadId || leadIdAtualE3A2 || '') +
+          ' chaves_ausentes=' +
+          chavesFaltantes.join(','),
+      )
+      $app.save(lgFC2Core)
+    } catch (_) {}
     return {
       status: 422,
       payload: {
