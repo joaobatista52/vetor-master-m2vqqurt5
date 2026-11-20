@@ -1297,14 +1297,22 @@ function executarMontagemPacoteE3A2(leadId) {
         canvas_to_be: jEstr.canvas_to_be ? String(jEstr.canvas_to_be).substring(0, 4000) : null,
         as_is: jEstr.as_is ? String(jEstr.as_is).substring(0, 4000) : null,
       }
-    }
-    if (jEstr && Array.isArray(jEstr.titulos_bsc) && jEstr.titulos_bsc.length > 0) {
-      const tit = jEstr.titulos_bsc
-      for (let i = 0; i < pacote.parte_b.objetivos_estrategicos.length; i++) {
-        const o = pacote.parte_b.objetivos_estrategicos[i]
-        if (i < tit.length && String(tit[i]).trim()) {
-          o.titulo = String(tit[i]).substring(0, 200)
-        } else {
+      if (Array.isArray(jEstr.titulos_bsc) && jEstr.titulos_bsc.length > 0) {
+        const tit = jEstr.titulos_bsc
+        for (let i = 0; i < pacote.parte_b.objetivos_estrategicos.length; i++) {
+          const o = pacote.parte_b.objetivos_estrategicos[i]
+          if (i < tit.length && String(tit[i]).trim()) {
+            o.titulo = String(tit[i]).substring(0, 200)
+          } else {
+            o.titulo = 'Requer verificação: título BSC ' + (i + 1)
+            o.requer_verificacao = true
+          }
+        }
+      } else {
+        // Parse ok, mas títulos BSC ausentes: títulos ficam pendentes
+        // (requer_verificacao) — origem do bloco segue "parse_ok".
+        for (let i = 0; i < pacote.parte_b.objetivos_estrategicos.length; i++) {
+          const o = pacote.parte_b.objetivos_estrategicos[i]
           o.titulo = 'Requer verificação: título BSC ' + (i + 1)
           o.requer_verificacao = true
         }
