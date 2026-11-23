@@ -1095,6 +1095,10 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
     }
   }
 
+  // E3-A · CS-70: ponto 1 — acumulador de custo/tokens por EXECUCAO (nivel do
+  // dossie). Paralelo ao custoIa — objetos distintos; ia_consumo segue intacto.
+  const accIa = globalThis._novoAcumulado()
+
   // E3-A-2-FIX-C: o guia de agentes exige user_id REAL (id da collection users)
   // em toda chamada $ai.agent().chat — sem ele o gateway responde
   // "user_id and message are required".
@@ -1256,6 +1260,10 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
           })
         }
         registrarCustoIa(resp)
+        // E3-A · CS-70: ponto 2 — acumula o uso do gateway DE CADA retorno de
+        // IA. Inserido aqui dentro porque o objeto resp (com usage) so existe
+        // neste escopo — chatIaE3A2 retorna apenas o texto.
+        globalThis._acumularUso(accIa, globalThis._lerUsoGateway(resp))
         // E3-A-2-GUARD-1c-R: contador INLINE após a chamada autorizada
         // (pesos: reasoning=15, fast=1). Falha do contador nunca bloqueia.
         try {
@@ -1533,6 +1541,27 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
     motivo: 'IA indisponível — campo pendente, sem inferência.',
   }
 
+  // E3-A · CS-70: ponto 3 — UMA gravação por execução, depois da 2ª chamada de
+  // IA e antes da persistência. metadados_execucao vive em parte_a (Etapa 4) —
+  // alias para o nível do pacote, como o bloco CS-70 espera.
+  try {
+    pacote.metadados_execucao = pacote.parte_a.metadados_execucao
+    globalThis._instrumentarCustoDossie(
+      pacote.raiz.execucao_id,
+      pacote.raiz.dossie_id,
+      accIa,
+      pacote,
+    )
+  } catch (eInstC70) {
+    // Falha da instrumentação NUNCA derruba a montagem (padrão do projeto:
+    // falha de contador/medição não bloqueia). diagnosticos.user é required —
+    // a primeira gravação do destino (2) pode falhar; erro fica no log.
+    console.log(
+      '[E3-A][CS70] falha da instrumentação de custo (montagem segue): ' +
+        ((eInstC70 && eInstC70.message) || eInstC70),
+    )
+  }
+
   console.log(
     '[E3-A-2][ETAPA5] IA lead=' +
       leadId +
@@ -1585,6 +1614,119 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
       duracao_ms: Date.now() - T0,
     },
   }
+}
+
+// ===========================================================================
+// E3-A - INSTRUMENTACAO DE CUSTO POR EXECUCAO - CS-70 (rev.1)
+// $app SINCRONO (JSVM). Nao usa o SDK pb - indisponivel em hook de servidor.
+// Definido em globalThis - padrao validado na GUARD-1b/1c-R (Licao 1/13).
+// Nivel do dossie. Sem gravacao por fase (diagnostico_fases nao existe - CS-60).
+// Nao substitui ia_consumo: ia_consumo mede credito por TIPO de chamada;
+// este bloco mede custo e tokens por EXECUCAO. Objetos distintos.
+// ===========================================================================
+globalThis.INSTRUMENTACAO_VERSAO = 'CS70-1.1'
+
+globalThis._numOuNulo = function (v) {
+  if (v === null || v === undefined || v === '') return null
+  var n = Number(v)
+  return isFinite(n) ? n : null
+}
+
+globalThis._lerUsoGateway = function (respostaIA) {
+  var r = respostaIA || {}
+  var u = r.usage || r.uso || r.usageMetadata || {}
+  var tokIn = globalThis._numOuNulo(
+    u.input_tokens !== undefined
+      ? u.input_tokens
+      : u.prompt_tokens !== undefined
+        ? u.prompt_tokens
+        : u.promptTokenCount,
+  )
+  var tokOut = globalThis._numOuNulo(
+    u.output_tokens !== undefined
+      ? u.output_tokens
+      : u.completion_tokens !== undefined
+        ? u.completion_tokens
+        : u.candidatesTokenCount,
+  )
+  var custo = globalThis._numOuNulo(
+    r.custo_gateway_usd !== undefined
+      ? r.custo_gateway_usd
+      : r.cost !== undefined
+        ? r.cost
+        : r.custo,
+  )
+  var mediu = custo !== null || tokIn !== null || tokOut !== null
+  return {
+    custo_gateway_usd: custo,
+    tokens_entrada: tokIn,
+    tokens_saida: tokOut,
+    medicao_status: mediu ? 'medido' : 'ausente',
+  }
+}
+
+globalThis._novoAcumulado = function () {
+  return {
+    custo_gateway_usd: null,
+    tokens_entrada: null,
+    tokens_saida: null,
+    chamadas: 0,
+    chamadas_medidas: 0,
+  }
+}
+
+globalThis._acumularUso = function (acc, parcial) {
+  acc.chamadas += 1
+  if (!parcial) return acc
+  if (parcial.custo_gateway_usd !== null) {
+    acc.custo_gateway_usd =
+      (acc.custo_gateway_usd === null ? 0 : acc.custo_gateway_usd) + parcial.custo_gateway_usd
+  }
+  if (parcial.tokens_entrada !== null) {
+    acc.tokens_entrada =
+      (acc.tokens_entrada === null ? 0 : acc.tokens_entrada) + parcial.tokens_entrada
+  }
+  if (parcial.tokens_saida !== null) {
+    acc.tokens_saida = (acc.tokens_saida === null ? 0 : acc.tokens_saida) + parcial.tokens_saida
+  }
+  if (parcial.medicao_status === 'medido') acc.chamadas_medidas += 1
+  return acc
+}
+
+globalThis._instrumentarCustoDossie = function (execucaoId, dossieId, acc, pacote) {
+  var status = 'ausente'
+  if (acc.chamadas > 0) {
+    if (acc.chamadas_medidas === acc.chamadas) status = 'medido'
+    else if (acc.chamadas_medidas > 0) status = 'parcial'
+  }
+  // Destino (1): metadados_execucao do Pacote V2.0 - secao 6.3 do Comando 0
+  if (pacote && pacote.metadados_execucao) {
+    pacote.metadados_execucao.custo_gateway_usd = acc.custo_gateway_usd
+    pacote.metadados_execucao.tokens_entrada = acc.tokens_entrada
+    pacote.metadados_execucao.tokens_saida = acc.tokens_saida
+    pacote.metadados_execucao.medicao_status = status
+  }
+  // Destino (2): collection diagnosticos - idempotente por execucao_id, via $app
+  var existente = null
+  try {
+    existente = $app.findFirstRecordByData('diagnosticos', 'execucao_id', execucaoId)
+  } catch (e) {
+    existente = null
+  }
+  var col = $app.findCollectionByNameOrId('diagnosticos')
+  var rec = existente ? existente : new Record(col)
+  rec.set('execucao_id', execucaoId)
+  rec.set('dossie_id', dossieId)
+  rec.set('custo_gateway_usd', acc.custo_gateway_usd)
+  rec.set('tokens_entrada', acc.tokens_entrada)
+  rec.set('tokens_saida', acc.tokens_saida)
+  rec.set('medicao_status', status)
+  rec.set('chamadas_ia', acc.chamadas)
+  rec.set('chamadas_medidas', acc.chamadas_medidas)
+  rec.set('instrumentacao_versao', globalThis.INSTRUMENTACAO_VERSAO)
+  rec.set('medido_em', new Date().toISOString())
+  $app.save(rec)
+  return rec
 }
 
 // ---------------------- REGISTRO globalThis (E3-A-2-GUARD-1b-FIX) ----------------------

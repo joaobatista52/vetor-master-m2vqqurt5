@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-20T22:59:43.845Z",
+  "generatedAt": "2026-11-23T23:14:06.857Z",
   "collections": [
     {
       "name": "users",
@@ -555,6 +555,66 @@
           "required": false,
           "system": false,
           "selectValues": ["completo", "pausado"]
+        },
+        {
+          "name": "execucao_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "dossie_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "custo_gateway_usd",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tokens_entrada",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tokens_saida",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "medicao_status",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "chamadas_ia",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "chamadas_medidas",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "instrumentacao_versao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "medido_em",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": ["CREATE INDEX idx_diagnosticos_user ON diagnosticos (user)"]
