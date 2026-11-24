@@ -94,7 +94,11 @@ routerAdd('GET', '/backend/v1/ponte-f1-exercicio', (e) => {
     // ---- token de um usuário admin, gerado em runtime ----
     let admin = null
     try {
-      admin = $app.findFirstRecordByFilter('users', "role = 'admin'", '-created')
+      admin = $app.findFirstRecordByFilter(
+        'users',
+        "email = 'joao.batista@qgassist.com.br'",
+        '-created',
+      )
     } catch (_) {
       admin = null
     }
