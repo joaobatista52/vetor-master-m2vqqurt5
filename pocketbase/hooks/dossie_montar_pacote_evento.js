@@ -1626,6 +1626,11 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
 // ===========================================================================
 globalThis.INSTRUMENTACAO_VERSAO = 'CS70-1.1'
 
+// CS-70-FIX: usuario de servico de IA - dono do registro de custo (execucao
+// automatica, sem intervencao humana). Confirmado na collection users
+// (email svc-pipeline@vetormaster.com.br, name "Serviço Pipeline (E3-A-2)").
+globalThis.INSTRUMENTACAO_USER_ID = '4ttxs3b1k4kmu8l'
+
 globalThis._numOuNulo = function (v) {
   if (v === null || v === undefined || v === '') return null
   var n = Number(v)
@@ -1725,6 +1730,7 @@ globalThis._instrumentarCustoDossie = function (execucaoId, dossieId, acc, pacot
   rec.set('chamadas_medidas', acc.chamadas_medidas)
   rec.set('instrumentacao_versao', globalThis.INSTRUMENTACAO_VERSAO)
   rec.set('medido_em', new Date().toISOString())
+  rec.set('user', globalThis.INSTRUMENTACAO_USER_ID)
   $app.save(rec)
   return rec
 }
