@@ -471,7 +471,63 @@ onRecordUpdateRequest((e) => {
       contrato_social: rec.get('contrato_social'),
     }
 
-    const res = converterSiteParaFormato1(bruto, contexto)
+    // E3-A CORREÇÃO DA FONTE (25/11/2026, ref. v0.0.246) — campo 'respostas' como
+    // FONTE ADICIONAL de seções, acionada SOMENTE quando a varredura de
+    // dados_completos resultar em ZERO seções (dados_completos permanece fonte
+    // primária; leads com questionário em dados_completos: comportamento INALTERADO).
+    // Recorte EXPLÍCITO por PADRÃO DE NOME (prova Etapa 1: beatekteste2026 59 chaves
+    // e Aurora Trading t8zia1qyovt9cof 71 chaves — mesma fronteira em ambas):
+    // chave de questionário = contém DOIS grupos numéricos separados por underscore
+    // (/_\d+_\d+/ → ex. industria_1_1); caso contrário é chave de controle
+    // (industria_cargo, industria_cnpj, industria_data, industria_razaoSocial,
+    // industria_respondente, industria_segmento, industria_segmentoOutro).
+    // VEDADO exclusão negativa pura sobre respostas (defeito apontado na rodada
+    // anterior: chaves de formulário virariam seções falsas sem erro).
+    let res = converterSiteParaFormato1(bruto, contexto)
+    if (!res.ok && res.codigo_erro === 'FORMATO1_SECOES_VAZIAS') {
+      const respostasFonte = lerJsonCampo(rec, 'respostas')
+      const respObj =
+        respostasFonte &&
+        typeof respostasFonte === 'object' &&
+        !Array.isArray(respostasFonte) &&
+        Object.keys(respostasFonte).length > 0
+          ? respostasFonte
+          : null
+      if (respObj) {
+        // Recorte: somente chaves de questionário (padrão _\d+_\d+) viram seções,
+        // preservadas como vierem (valores do campo são strings).
+        const secoesRecorte = {}
+        const chavesResp = Object.keys(respObj)
+        for (let r = 0; r < chavesResp.length; r++) {
+          const chaveR = chavesResp[r]
+          if (typeof chaveR !== 'string' || !/_\d+_\d+/.test(chaveR)) continue
+          if (respObj[chaveR] === undefined || respObj[chaveR] === null) continue
+          secoesRecorte[chaveR] = respObj[chaveR]
+        }
+        if (Object.keys(secoesRecorte).length === 0) {
+          // Fallback acionado, campo presente e preenchido, NENHUMA chave passou no
+          // recorte → código próprio, pela mesma rotina de falha fechada.
+          abortarConversao(
+            leadId,
+            'FORMATO1_RESPOSTAS_SEM_SECOES',
+            'Fallback ao campo respostas acionado (dados_completos sem seções): campo presente e preenchido, mas nenhuma chave passou no recorte de questionário (padrão _n_n) — promoção abortada (falha fechada).',
+          )
+        }
+        // ≥1 seção do recorte → refazer a conversão com as seções substituídas
+        // pelas do recorte, a partir do bruto (dc || {}), mantendo dossie/cliente/
+        // anexos exatamente como a função já produz. CÓPIA do bruto: sem mutação
+        // do objeto preservado em respostas.payload_original_site.
+        const brutoComSecoes = Object.assign({}, bruto)
+        brutoComSecoes.secoes = secoesRecorte
+        const res2 = converterSiteParaFormato1(brutoComSecoes, contexto)
+        if (res2.ok) {
+          res = res2
+        }
+        // res2 falhou (não esperado com seções não vazias) → cai no aborto abaixo,
+        // que mantém a falha fechada intacta.
+      }
+      // respostas vazio/ausente → mantém o aborto atual FORMATO1_SECOES_VAZIAS.
+    }
     if (!res.ok) {
       abortarConversao(leadId, res.codigo_erro || 'CONVERSAO_FALHOU', res.motivo || 'sem motivo')
     }
