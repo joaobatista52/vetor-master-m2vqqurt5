@@ -9,8 +9,48 @@
  * "[E3A2_PONTE_F1] helpers globalThis ausentes"). Os utilitários de conversão
  * foram movidos para DENTRO do corpo do callback (escopo local, ZERO leitura de
  * globalThis) e a guarda passou de FAIL-OPEN para FAIL-CLOSED: promoção para
- * 'novo' sem conversão ou sem as 4 chaves é ABORTADA com erro 400 (id da lead +
- * motivo) e registro em logs_auditoria (ação E3A2_PONTE_F1).
+ * 'novo' sem conversão ou sem as 4 chaves é ABORTADA com erro de API 400 (id da
+ * lead + motivo) e registro em logs_auditoria (ação E3A2_PONTE_F1).
+ *
+ * CORREÇÃO E3-A rev.2 (25/11/2026, ref. v0.0.247 cb6691e) — ESTE ARQUIVO:
+ *   Etapa 1 — leitura do campo JSON com as TRÊS FORMAS da JSVM:
+ *     (a) bytes/arranjo com propriedade length numérica;
+ *     (b) objeto com chaves numéricas sequenciais a partir de zero e SEM length
+ *         (TRÊS condições SIMULTÂNEAS: chaves sequenciais; valores inteiros;
+ *         valores entre 0 e 255 — detecção por chave zero isolada é VEDADA);
+ *     (c) objeto JSON já decodificado.
+ *     Nas formas (a) e (b) o retorno é o objeto DECODIFICADO ou EXCEÇÃO com
+ *     registro explícito (lead + forma) — VEDADO devolver objeto cru. Falha de
+ *     leitura = falha FECHADA (abortarConversao), nunca continuidade silenciosa.
+ *     Causa-raiz corrigida: o detector antigo exigia v.length; a forma (b) caía
+ *     no retorno do objeto cru e a varredura transformava cada índice numérico
+ *     em "seção" (contaminação provada na lead beatekteste2026 em 25/11 18:26).
+ *   Etapa 2 — VALIDAÇÃO DE CONTEÚDO das seções (todas, qualquer fonte):
+ *     rejeita chave puramente numérica; rejeita valor não-objeto; EXIGE ao menos
+ *     uma seção no padrão de pergunta /_\d+_\d+/. Falha = erro 400 com código
+ *     PRÓPRIO FORMATO1_SECOES_INVALIDAS (distinto de FORMATO1_SECOES_VAZIAS e
+ *     FORMATO1_RESPOSTAS_SEM_SECOES) + logs_auditoria (E3A2_PONTE_F1) com
+ *     lead_id, código e contagem de seções rejeitadas por cada regra.
+ *     INTERPRETAÇÃO DECLARADA (consequência de desenho resolvida): as perguntas
+ *     estão DENTRO do objeto respostas (aninhado no payload decodificado e/ou na
+ *     coluna respostas da lead) — o conversor extrai as seções de pergunta de
+ *     p.respostas (fallback: coluna respostas, estendendo o recorte da
+ *     v0.0.247), e cada seção de pergunta é gravada como objeto
+ *     { resposta: <valor original> } — satisfaz a regra (ii) sem inventar dados.
+ *     CHAVES_NAO_SECAO ganhou 'respostas': consumida como FONTE, nunca é seção.
+ *   Etapa 3 — dossie.id e dossie.criado_em NUNCA vazios quando houver dado:
+ *     id = p.id_dossie || meta.dossie_id || p.site_lead_id || ctx.site_lead_id
+ *     || ctx.lead_id (fallback: id da própria lead); criado_em = p.site_created
+ *     || p.criado_em || p.created (payload decodificado) || ctx.site_created ||
+ *     ctx.created_registro (created do registro). Vedado inventar: grava nulo
+ *     com marca (log) e motivo declarado.
+ *   Etapa 4 — anexos a partir do PAYLOAD DECODIFICADO, schema canônico: as três
+ *     chaves balanco_patrimonial, dre e fluxo_de_caixa SEMPRE declaradas, com
+ *     valor NULO quando o anexo não for identificado. Correspondência EXPLÍCITA
+ *     pelo nome do arquivo (balanco/balancete/balan_o → balanco_patrimonial;
+ *     dre → dre; fluxo → fluxo_de_caixa); recibos, empréstimos e demais NÃO têm
+ *     slot canônico → ficam FORA, declarados no log de sucesso. Vedado inventar
+ *     ou reclassificar por suposição.
  *
  * POR QUÊ: a promoção de uma lead do site para status 'novo' é escrita direta de
  * SDK em quatro handlers de frontend (auditoria CLOSE-8F-12) e NÃO existe um
@@ -28,31 +68,25 @@
  *   (d) Preservação: antes de gravar o convertido, o payload bruto anterior é
  *       preservado em respostas.payload_original_site — SE respostas já tem
  *       conteúdo (questionário), o bruto é ADICIONADO como chave nova dentro de
- *       respostas, sem destruir o questionário (lição 8F-9: a migration 0123 só
- *       preservava com respostas vazio e a preservação nunca disparou).
- *   (e) Aborto: conversão falha ou não produz as 4 chaves → BadRequestError
- *       (a escrita da promoção é abortada com erro de API 400), console.log com
- *       id da lead e motivo, registro em logs_auditoria (action E3A2_PONTE_F1).
- *       Vedado gravar Formato 1 incompleto — a validação do core continua
- *       acusando FORMATO1_AUSENTE. A lead NÃO recebe escrita extra no caminho
- *       de falha (vedação: não alterar dado de lead alguma; evita reentrância
- *       do mesmo hook com status ainda 'novo').
+ *       respostas, sem destruir o questionário (lição 8F-9).
+ *   (e) Aborto: conversão falha, leitura de campo JSON falha ou não produz as 4
+ *       chaves → erro de API 400 (a escrita da promoção é abortada), console.log
+ *       com id da lead e motivo, registro em logs_auditoria (action E3A2_PONTE_F1).
+ *       Vedado gravar Formato 1 incompleto ou contaminado. A lead NÃO recebe
+ *       escrita extra no caminho de falha (evita reentrância do mesmo hook).
  *   (f) Rastreabilidade: campo origem da lead recebe 'convertido' ou
  *       'ja_formato1' (caminho de sucesso/idempotência apenas).
  *
- * Etapa 0(d) — DECISÃO DECLARADA: a migration 0123 já possui a lógica de
- * conversão correta e reutilizável (converterSiteParaFormato1E3A2, provada no
- * backfill de 20/11 22:59). O escopo desta rodada foi REDUZIDO a reaplicá-la:
- * a função abaixo é réplica inline da migration 0123 (require() entre hooks
- * falha na JSVM; o canal global do boot não é herdado como referência — Lições 1 e
- * 13; padrão validado no CS-70-FIX v0.0.241). Nada é herdado de formato1_conv.js.
+ * Etapa 0(d) — DECISÃO DECLARADA: réplica inline da lógica provada (require()
+ * entre hooks falha na JSVM; o canal global do boot não é herdado como
+ * referência). Nada é herdado de formato1_conv.js.
  *
  * BLOCO DE ATRIBUIÇÃO INICIAL MANTIDO (Etapa 1c — declaratório): nenhum outro
  * arquivo lê $ponteFormato1E3A2 ou PONTE_FORMATO1_E3A2_VERSAO (grep em
  * pocketbase/ retorna apenas este arquivo), portanto o bloco NÃO tem
- * dependências externas — mantido apenas como espelho documental da rotina
- * replicada, e NÃO é mais usado pelo callback (que agora resolve por escopo
- * local). Nenhuma alteração de comportamento decorre dele.
+ * dependências externas — mantido apenas como espelho documental DA VERSÃO
+ * CORRIGIDA rev.2 (mantido em sincronia com o callback), e NÃO é usado pelo
+ * callback (que resolve por escopo local). Nenhuma dependência decorre dele.
  *
  * VEDAÇÕES: não chama IA, não executa montagem, não altera
  * dossie_montar_pacote_core.js nem qualquer lógica de montagem.
@@ -64,9 +98,9 @@
  */
 
 // ---------- Bloco de atribuição inicial MANTIDO (ver cabeçalho, Etapa 1c): ----------
-// sem leitores externos, mantido como espelho documental; o callback abaixo não o usa.
+// espelho documental da versão rev.2; o callback abaixo não o usa.
 
-globalThis.PONTE_FORMATO1_E3A2_VERSAO = 'E3A2-PONTE-1.0'
+globalThis.PONTE_FORMATO1_E3A2_VERSAO = 'E3A2-PONTE-1.1-REV2'
 
 globalThis.$ponteFormato1E3A2 = (function () {
   const CHAVES = ['dossie', 'cliente', 'secoes', 'anexos']
@@ -81,49 +115,250 @@ globalThis.$ponteFormato1E3A2 = (function () {
     'meta',
     'consentimento_lgpd',
     'membro_fundador',
+    'respostas',
   ]
+  const PADRAO_PERGUNTA = /_\d+_\d+/
+  const PADRAO_CHAVE_NUMERICA = /^\d+$/
 
-  // Na JSVM, campos JSON lidos do banco chegam às vezes como BYTES UTF-8 crus.
+  // ---------- DETETOR DE BYTES — TRÊS FORMAS DO CAMPO JSON NA JSVM ----------
+  // (a) bytes/arranjo com propriedade length numérica (todos os índices
+  //     0..length-1 inteiros entre 0 e 255);
+  // (b) objeto com chaves numéricas sequenciais a partir de zero e SEM length;
+  // (c) objeto JSON já decodificado.
+
+  // Forma (a): TODOS os índices 0..length-1 são inteiros entre 0 e 255.
+  function ehArranjoBytes(v) {
+    if (
+      !v ||
+      typeof v !== 'object' ||
+      typeof v.length !== 'number' ||
+      !isFinite(v.length) ||
+      v.length < 1
+    )
+      return false
+    for (let i = 0; i < v.length; i++) {
+      const val = v[i]
+      if (
+        typeof val !== 'number' ||
+        !isFinite(val) ||
+        Math.floor(val) !== val ||
+        val < 0 ||
+        val > 255
+      )
+        return false
+    }
+    return true
+  }
+
+  // Forma (b): SÓ afirmar com as TRÊS condições SIMULTÂNEAS (E3-A rev.2):
+  //   1) chaves numéricas e sequenciais a partir de zero;
+  //   2) todos os valores inteiros;
+  //   3) todos os valores entre 0 e 255.
+  // Detecção por chave zero isolada é VEDADA.
+  function ehObjetoChavesNumericas0a255(v) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return false
+    if (typeof v.length === 'number') return false // forma (a) tem caminho próprio
+    const chaves = Object.keys(v)
+    if (chaves.length === 0) return false
+    for (let i = 0; i < chaves.length; i++) {
+      if (chaves[i] !== String(i)) return false // condição 1: sequencial desde zero
+      const val = v[chaves[i]]
+      if (typeof val !== 'number' || !isFinite(val) || Math.floor(val) !== val) return false // condição 2: inteiros
+      if (val < 0 || val > 255) return false // condição 3: 0..255
+    }
+    return true
+  }
+
   function decodificarJsonBytes(v) {
     try {
-      if (v && typeof v === 'object' && typeof v.length === 'number' && v.length > 1) {
-        let hex = ''
-        for (let i = 0; i < v.length; i++) {
-          const h = (v[i] & 0xff).toString(16)
-          hex += h.length < 2 ? '0' + h : h
-        }
-        return JSON.parse(decodeURIComponent(hex.replace(/(.{2})/g, '%$1')))
+      if (!v || typeof v !== 'object') return null
+      let n = -1
+      if (typeof v.length === 'number' && isFinite(v.length)) n = v.length
+      else if (ehObjetoChavesNumericas0a255(v)) n = Object.keys(v).length
+      if (n < 1) return null
+      let hex = ''
+      for (let i = 0; i < n; i++) {
+        const val = v[i]
+        if (
+          typeof val !== 'number' ||
+          !isFinite(val) ||
+          Math.floor(val) !== val ||
+          val < 0 ||
+          val > 255
+        )
+          return null
+        const h = (val & 0xff).toString(16)
+        hex += h.length < 2 ? '0' + h : h
       }
-    } catch (_) {}
-    return null
+      if (hex.length < 2) return null
+      return JSON.parse(decodeURIComponent(hex.replace(/(.{2})/g, '%$1')))
+    } catch (errDec) {
+      console.log(
+        '[E3A2_PONTE_F1] decodificarJsonBytes: falha de decodificação: ' +
+          ((errDec && errDec.message) || String(errDec)),
+      )
+      return null
+    }
+  }
+
+  // Falha de leitura/decodificação é SEMPRE registrada e RELANÇADA (falha
+  // fechada) — vedado devolver objeto cru ou continuar silenciosamente.
+  function falhaLeitura(idLead, nome, forma, detalhe) {
+    const msg =
+      'lerJsonCampo: falha de decodificação do campo JSON — lead=' +
+      idLead +
+      ' campo=' +
+      nome +
+      ' forma=' +
+      forma +
+      (detalhe ? ' — ' + detalhe : '')
+    console.log('[E3A2_PONTE_F1] ' + msg)
+    throw new Error(msg)
   }
 
   function lerJsonCampo(rec, nome) {
+    const idLead = (rec && rec.id) || '(sem id)'
+    let v = null
     try {
-      const v = rec.get(nome)
-      if (v && typeof v === 'string') {
-        try {
-          return JSON.parse(v)
-        } catch (_) {
-          return null
-        }
+      v = rec.get(nome)
+    } catch (errGet) {
+      return falhaLeitura(
+        idLead,
+        nome,
+        'leitura_do_campo',
+        (errGet && errGet.message) || String(errGet),
+      )
+    }
+    if (v === null || v === undefined || v === '') return null
+    if (typeof v === 'string') {
+      try {
+        return JSON.parse(v)
+      } catch (errStr) {
+        return falhaLeitura(
+          idLead,
+          nome,
+          'string_nao_json',
+          (errStr && errStr.message) || String(errStr),
+        )
       }
-      if (v && typeof v === 'object') {
-        if (typeof v.length === 'number') return decodificarJsonBytes(v)
-        return v
+    }
+    if (typeof v !== 'object') {
+      return falhaLeitura(idLead, nome, 'tipo_inesperado', typeof v)
+    }
+    // (a) bytes/arranjo com length numérica
+    if (typeof v.length === 'number') {
+      if (ehArranjoBytes(v)) {
+        const decA = decodificarJsonBytes(v)
+        if (decA === null)
+          return falhaLeitura(idLead, nome, 'a_bytes_com_length', 'decodificação falhou')
+        return decA // objeto DECODIFICADO — nunca o cru
       }
-    } catch (_) {}
-    return null
+      console.log(
+        '[E3A2_PONTE_F1] objeto com length fora do padrão de bytes (0..255) — lead=' +
+          idLead +
+          ' campo=' +
+          nome +
+          ' — segue para formas (b)/(c).',
+      )
+    }
+    // (b) chaves numéricas sequenciais 0..255 sem length
+    if (ehObjetoChavesNumericas0a255(v)) {
+      const decB = decodificarJsonBytes(v)
+      if (decB === null)
+        return falhaLeitura(idLead, nome, 'b_chaves_numericas_0_255', 'decodificação falhou')
+      return decB // objeto DECODIFICADO — nunca o cru
+    }
+    // (c) objeto JSON já decodificado
+    return v
   }
 
-  function chavesFormato1Presentes(dc) {
-    return dc && typeof dc === 'object' && !Array.isArray(dc)
-      ? CHAVES.every((c) => dc[c] !== undefined && dc[c] !== null)
-      : false
+  // ---------- ETAPA 2 — VALIDAÇÃO DE CONTEÚDO DAS SEÇÕES ----------
+  // Aplicada a TODAS as seções (dados_completos OU fallback respostas):
+  //   (i)   rejeita chave puramente numérica;
+  //   (ii)  rejeita seção cujo valor não é objeto (escalar ou array);
+  //   (iii) EXIGE ao menos uma seção no padrão de pergunta /_\d+_\d+/.
+  // Seções rejeitadas são REMOVIDAS (com contagem); a conversão só falha com
+  // FORMATO1_SECOES_INVALIDAS quando nenhuma seção válida de pergunta restar.
+  function validarEFiltrarSecoes(secoes) {
+    const rejeitadas = { chave_puramente_numerica: [], valor_nao_objeto: [] }
+    const chaves = Object.keys(secoes)
+    let validasPergunta = 0
+    for (let i = 0; i < chaves.length; i++) {
+      const chave = chaves[i]
+      if (PADRAO_CHAVE_NUMERICA.test(chave)) {
+        rejeitadas.chave_puramente_numerica.push(chave)
+        delete secoes[chave]
+        continue
+      }
+      const val = secoes[chave]
+      if (val === null || val === undefined || typeof val !== 'object' || Array.isArray(val)) {
+        rejeitadas.valor_nao_objeto.push(chave)
+        delete secoes[chave]
+        continue
+      }
+      if (PADRAO_PERGUNTA.test(chave)) validasPergunta++
+    }
+    return { validasPergunta: validasPergunta, rejeitadas: rejeitadas }
+  }
+
+  // Extrai seções de pergunta de um mapa de respostas (aninhado no payload ou
+  // da coluna respostas). INTERPRETAÇÃO DECLARADA (E3-A rev.2): cada seção de
+  // pergunta é gravada como objeto { resposta: <valor original> } — satisfaz a
+  // regra (ii) sem inventar dados.
+  function extrairSecoesDeRespostas(mapaRespostas) {
+    const secoes = {}
+    if (!mapaRespostas || typeof mapaRespostas !== 'object' || Array.isArray(mapaRespostas))
+      return secoes
+    const chaves = Object.keys(mapaRespostas)
+    for (let i = 0; i < chaves.length; i++) {
+      const chave = chaves[i]
+      if (typeof chave !== 'string' || !PADRAO_PERGUNTA.test(chave)) continue
+      if (mapaRespostas[chave] === undefined || mapaRespostas[chave] === null) continue
+      secoes[chave] = { resposta: mapaRespostas[chave] }
+    }
+    return secoes
+  }
+
+  // ---------- ETAPA 4 — ANEXOS A PARTIR DO PAYLOAD DECODIFICADO ----------
+  // Schema canônico: as TRÊS chaves SEMPRE declaradas; valor NULO quando o
+  // anexo não for identificado. Correspondência EXPLÍCITA pelo nome do arquivo;
+  // recibos, empréstimos e demais NÃO têm slot canônico → FORA, declarados.
+  function classificarAnexosDoPayload(p) {
+    const anexos = { balanco_patrimonial: null, dre: null, fluxo_de_caixa: null }
+    const fora = []
+    const grupos = [
+      'certificacoes',
+      'contrato_social',
+      'documentacao_adicional',
+      'demonstrativos',
+      'relatorios',
+      'complementares',
+    ]
+    for (let g = 0; g < grupos.length; g++) {
+      const arr = p[grupos[g]]
+      if (!Array.isArray(arr)) continue
+      for (let k = 0; k < arr.length; k++) {
+        const nome = arr[k]
+        if (typeof nome !== 'string' || !nome) continue
+        if (/balanco|balancete|balan_o/i.test(nome)) {
+          if (!anexos.balanco_patrimonial) anexos.balanco_patrimonial = []
+          anexos.balanco_patrimonial.push(nome)
+        } else if (/dre/i.test(nome)) {
+          if (!anexos.dre) anexos.dre = []
+          anexos.dre.push(nome)
+        } else if (/fluxo/i.test(nome)) {
+          if (!anexos.fluxo_de_caixa) anexos.fluxo_de_caixa = []
+          anexos.fluxo_de_caixa.push(nome)
+        } else {
+          fora.push(nome)
+        }
+      }
+    }
+    return { anexos: anexos, fora: fora }
   }
 
   // RÉPLICA INLINE da converterSiteParaFormato1E3A2 da migration 0123
-  // (Etapa 0(d) — decisão declarada: reaplicação da lógica provada).
+  // (base v0.0.247 + correções rev.2: Etapas 1-4).
   function converterSiteParaFormato1(payload, contexto) {
     const ctx = contexto || {}
     const p = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {}
@@ -138,10 +373,36 @@ globalThis.$ponteFormato1E3A2 = (function () {
     const cadastro = obj(p.cadastro)
     const meta = obj(p.metadados || p.meta)
 
+    // ETAPA 3 — dossie.id / dossie.criado_em NUNCA vazios quando houver dado:
+    // id cai para o id da própria lead; criado_em para o created do registro.
+    // Vedado inventar: grava NULO com marca (log) e motivo.
+    let dossieId = str(
+      p.id_dossie || meta.dossie_id || p.site_lead_id || ctx.site_lead_id || ctx.lead_id,
+    )
+    let dossieCriadoEm = str(
+      p.site_created || p.criado_em || p.created || ctx.site_created || ctx.created_registro,
+    )
+    if (!dossieId) {
+      console.log(
+        '[E3A2_PONTE_F1] dossie.id NULO — nenhuma fonte disponível (site_lead_id da coluna e id da lead ausentes) — lead=' +
+          (ctx.lead_id || '(sem id)') +
+          ' — gravado nulo (vedado inventar identificador).',
+      )
+      dossieId = null
+    }
+    if (!dossieCriadoEm) {
+      console.log(
+        '[E3A2_PONTE_F1] dossie.criado_em NULO — nenhuma fonte disponível (payload.created/site_created e created do registro ausentes) — lead=' +
+          (ctx.lead_id || '(sem id)') +
+          ' — gravado nulo (vedado inventar data).',
+      )
+      dossieCriadoEm = null
+    }
+
     const dossie = {
-      id: str(p.id_dossie || meta.dossie_id || p.site_lead_id || ctx.site_lead_id),
+      id: dossieId,
       protocolo: str(p.protocolo || meta.protocolo || ctx.protocolo),
-      criado_em: str(p.site_created || p.criado_em || ctx.site_created),
+      criado_em: dossieCriadoEm,
       formato_interesse: str(p.formato_interesse || ctx.formato_interesse),
     }
 
@@ -182,6 +443,17 @@ globalThis.$ponteFormato1E3A2 = (function () {
         secoes[chavesS[j]] = p.secoes[chavesS[j]]
       }
     }
+    // ETAPA 2 (consequência de desenho): as perguntas estão DENTRO do objeto
+    // respostas (aninhado no payload decodificado); respostas NÃO é seção — é
+    // FONTE. O fallback à coluna respostas da lead é feito no callback quando
+    // a conversão retorna FORMATO1_SECOES_VAZIAS (recorte da v0.0.247, agora
+    // com o mesmo empacotamento { resposta: valor }).
+    const secoesAninhadas = extrairSecoesDeRespostas(p.respostas)
+    const chavesAninhadas = Object.keys(secoesAninhadas)
+    for (let n = 0; n < chavesAninhadas.length; n++) {
+      secoes[chavesAninhadas[n]] = secoesAninhadas[chavesAninhadas[n]]
+    }
+
     if (Object.keys(secoes).length === 0) {
       return {
         ok: false,
@@ -190,27 +462,33 @@ globalThis.$ponteFormato1E3A2 = (function () {
       }
     }
 
-    const anexos = {
-      demonstrativos_financeiros: Array.isArray(p.demonstrativos)
-        ? p.demonstrativos
-        : Array.isArray(ctx.documentacao_adicional)
-          ? ctx.documentacao_adicional
-          : [],
-      relatorios_gerenciais: Array.isArray(p.relatorios)
-        ? p.relatorios
-        : Array.isArray(ctx.certificacoes)
-          ? ctx.certificacoes
-          : [],
-      sociedade_complementares: Array.isArray(p.complementares)
-        ? p.complementares
-        : Array.isArray(ctx.contrato_social)
-          ? ctx.contrato_social
-          : [],
+    // ETAPA 2 — VALIDAÇÃO DE CONTEÚDO (após a conversão, antes de gravar):
+    const validacao = validarEFiltrarSecoes(secoes)
+    if (validacao.validasPergunta === 0) {
+      return {
+        ok: false,
+        codigo_erro: 'FORMATO1_SECOES_INVALIDAS',
+        motivo:
+          'Validação de conteúdo das seções falhou — nenhuma seção válida no padrão de pergunta (_n_n). Rejeitadas por chave puramente numérica: ' +
+          validacao.rejeitadas.chave_puramente_numerica.length +
+          ' [' +
+          validacao.rejeitadas.chave_puramente_numerica.join(', ') +
+          ']; por valor não-objeto: ' +
+          validacao.rejeitadas.valor_nao_objeto.length +
+          ' [' +
+          validacao.rejeitadas.valor_nao_objeto.join(', ') +
+          '].',
+        rejeitadas: validacao.rejeitadas,
+      }
     }
+
+    // ETAPA 4 — anexos a partir do PAYLOAD DECODIFICADO (schema canônico).
+    const classificacao = classificarAnexosDoPayload(p)
 
     return {
       ok: true,
-      formato1: { dossie: dossie, cliente: cliente, secoes: secoes, anexos: anexos },
+      formato1: { dossie: dossie, cliente: cliente, secoes: secoes, anexos: classificacao.anexos },
+      anexos_fora: classificacao.fora,
     }
   }
 
@@ -227,14 +505,7 @@ globalThis.$ponteFormato1E3A2 = (function () {
 // onRecordUpdateRequest — dispara APÓS o carregamento dos dados da requisição e
 // ANTES da validação/persistência do registro (mesma semântica do BEFORE).
 onRecordUpdateRequest((e) => {
-  // ---------- UTILITÁRIOS INLINE (Etapa 1 — replicação verdadeira) ----------
-  // Réplicas EXATAS das funções do bloco de atribuição do carregamento (acima),
-  // movidas para DENTRO do corpo do callback: callbacks de hook rodam em VM
-  // re-vinculada na JSVM e NÃO herdam referências do carregamento do módulo
-  // (causa-raiz provada em 24/11/2026 — as duas passadas às 20:28:33.865 e
-  // 20:38:11.526 registraram helpers ausentes e a escrita seguiu SEM conversão).
-  // Cada chamada aqui resolve por escopo local; nenhuma leitura do canal do boot
-  // acontece dentro do callback (contagem de nomes globais no callback = 0).
+  // ---------- UTILITÁRIOS INLINE (réplica EXATA do espelho acima, rev.2) ----------
   const CHAVES = ['dossie', 'cliente', 'secoes', 'anexos']
   const CHAVES_NAO_SECAO = [
     'autorizacao_devolutiva',
@@ -247,49 +518,237 @@ onRecordUpdateRequest((e) => {
     'meta',
     'consentimento_lgpd',
     'membro_fundador',
+    'respostas',
   ]
+  const PADRAO_PERGUNTA = /_\d+_\d+/
+  const PADRAO_CHAVE_NUMERICA = /^\d+$/
 
-  // Na JSVM, campos JSON lidos do banco chegam às vezes como BYTES UTF-8 crus.
+  // ---------- DETETOR DE BYTES — TRÊS FORMAS DO CAMPO JSON NA JSVM ----------
+  // (a) bytes/arranjo com propriedade length numérica (todos os índices
+  //     0..length-1 inteiros entre 0 e 255);
+  // (b) objeto com chaves numéricas sequenciais a partir de zero e SEM length;
+  // (c) objeto JSON já decodificado.
+
+  // Forma (a): TODOS os índices 0..length-1 são inteiros entre 0 e 255.
+  function ehArranjoBytes(v) {
+    if (
+      !v ||
+      typeof v !== 'object' ||
+      typeof v.length !== 'number' ||
+      !isFinite(v.length) ||
+      v.length < 1
+    )
+      return false
+    for (let i = 0; i < v.length; i++) {
+      const val = v[i]
+      if (
+        typeof val !== 'number' ||
+        !isFinite(val) ||
+        Math.floor(val) !== val ||
+        val < 0 ||
+        val > 255
+      )
+        return false
+    }
+    return true
+  }
+
+  // Forma (b): SÓ afirmar com as TRÊS condições SIMULTÂNEAS (E3-A rev.2):
+  //   1) chaves numéricas e sequenciais a partir de zero;
+  //   2) todos os valores inteiros;
+  //   3) todos os valores entre 0 e 255.
+  // Detecção por chave zero isolada é VEDADA.
+  function ehObjetoChavesNumericas0a255(v) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return false
+    if (typeof v.length === 'number') return false // forma (a) tem caminho próprio
+    const chaves = Object.keys(v)
+    if (chaves.length === 0) return false
+    for (let i = 0; i < chaves.length; i++) {
+      if (chaves[i] !== String(i)) return false // condição 1: sequencial desde zero
+      const val = v[chaves[i]]
+      if (typeof val !== 'number' || !isFinite(val) || Math.floor(val) !== val) return false // condição 2: inteiros
+      if (val < 0 || val > 255) return false // condição 3: 0..255
+    }
+    return true
+  }
+
   function decodificarJsonBytes(v) {
     try {
-      if (v && typeof v === 'object' && typeof v.length === 'number' && v.length > 1) {
-        let hex = ''
-        for (let i = 0; i < v.length; i++) {
-          const h = (v[i] & 0xff).toString(16)
-          hex += h.length < 2 ? '0' + h : h
-        }
-        return JSON.parse(decodeURIComponent(hex.replace(/(.{2})/g, '%$1')))
+      if (!v || typeof v !== 'object') return null
+      let n = -1
+      if (typeof v.length === 'number' && isFinite(v.length)) n = v.length
+      else if (ehObjetoChavesNumericas0a255(v)) n = Object.keys(v).length
+      if (n < 1) return null
+      let hex = ''
+      for (let i = 0; i < n; i++) {
+        const val = v[i]
+        if (
+          typeof val !== 'number' ||
+          !isFinite(val) ||
+          Math.floor(val) !== val ||
+          val < 0 ||
+          val > 255
+        )
+          return null
+        const h = (val & 0xff).toString(16)
+        hex += h.length < 2 ? '0' + h : h
       }
-    } catch (_) {}
-    return null
+      if (hex.length < 2) return null
+      return JSON.parse(decodeURIComponent(hex.replace(/(.{2})/g, '%$1')))
+    } catch (errDec) {
+      console.log(
+        '[E3A2_PONTE_F1] decodificarJsonBytes: falha de decodificação: ' +
+          ((errDec && errDec.message) || String(errDec)),
+      )
+      return null
+    }
+  }
+
+  // Falha de leitura/decodificação é SEMPRE registrada e RELANÇADA (falha
+  // fechada) — vedado devolver objeto cru ou continuar silenciosamente.
+  function falhaLeitura(idLead, nome, forma, detalhe) {
+    const msg =
+      'lerJsonCampo: falha de decodificação do campo JSON — lead=' +
+      idLead +
+      ' campo=' +
+      nome +
+      ' forma=' +
+      forma +
+      (detalhe ? ' — ' + detalhe : '')
+    console.log('[E3A2_PONTE_F1] ' + msg)
+    throw new Error(msg)
   }
 
   function lerJsonCampo(rec, nome) {
+    const idLead = (rec && rec.id) || '(sem id)'
+    let v = null
     try {
-      const v = rec.get(nome)
-      if (v && typeof v === 'string') {
-        try {
-          return JSON.parse(v)
-        } catch (_) {
-          return null
-        }
+      v = rec.get(nome)
+    } catch (errGet) {
+      return falhaLeitura(
+        idLead,
+        nome,
+        'leitura_do_campo',
+        (errGet && errGet.message) || String(errGet),
+      )
+    }
+    if (v === null || v === undefined || v === '') return null
+    if (typeof v === 'string') {
+      try {
+        return JSON.parse(v)
+      } catch (errStr) {
+        return falhaLeitura(
+          idLead,
+          nome,
+          'string_nao_json',
+          (errStr && errStr.message) || String(errStr),
+        )
       }
-      if (v && typeof v === 'object') {
-        if (typeof v.length === 'number') return decodificarJsonBytes(v)
-        return v
+    }
+    if (typeof v !== 'object') {
+      return falhaLeitura(idLead, nome, 'tipo_inesperado', typeof v)
+    }
+    // (a) bytes/arranjo com length numérica
+    if (typeof v.length === 'number') {
+      if (ehArranjoBytes(v)) {
+        const decA = decodificarJsonBytes(v)
+        if (decA === null)
+          return falhaLeitura(idLead, nome, 'a_bytes_com_length', 'decodificação falhou')
+        return decA // objeto DECODIFICADO — nunca o cru
       }
-    } catch (_) {}
-    return null
+      console.log(
+        '[E3A2_PONTE_F1] objeto com length fora do padrão de bytes (0..255) — lead=' +
+          idLead +
+          ' campo=' +
+          nome +
+          ' — segue para formas (b)/(c).',
+      )
+    }
+    // (b) chaves numéricas sequenciais 0..255 sem length
+    if (ehObjetoChavesNumericas0a255(v)) {
+      const decB = decodificarJsonBytes(v)
+      if (decB === null)
+        return falhaLeitura(idLead, nome, 'b_chaves_numericas_0_255', 'decodificação falhou')
+      return decB // objeto DECODIFICADO — nunca o cru
+    }
+    // (c) objeto JSON já decodificado
+    return v
   }
 
-  function chavesFormato1Presentes(dc) {
-    return dc && typeof dc === 'object' && !Array.isArray(dc)
-      ? CHAVES.every((c) => dc[c] !== undefined && dc[c] !== null)
-      : false
+  // ---------- ETAPA 2 — VALIDAÇÃO DE CONTEÚDO DAS SEÇÕES ----------
+  function validarEFiltrarSecoes(secoes) {
+    const rejeitadas = { chave_puramente_numerica: [], valor_nao_objeto: [] }
+    const chaves = Object.keys(secoes)
+    let validasPergunta = 0
+    for (let i = 0; i < chaves.length; i++) {
+      const chave = chaves[i]
+      if (PADRAO_CHAVE_NUMERICA.test(chave)) {
+        rejeitadas.chave_puramente_numerica.push(chave)
+        delete secoes[chave]
+        continue
+      }
+      const val = secoes[chave]
+      if (val === null || val === undefined || typeof val !== 'object' || Array.isArray(val)) {
+        rejeitadas.valor_nao_objeto.push(chave)
+        delete secoes[chave]
+        continue
+      }
+      if (PADRAO_PERGUNTA.test(chave)) validasPergunta++
+    }
+    return { validasPergunta: validasPergunta, rejeitadas: rejeitadas }
+  }
+
+  function extrairSecoesDeRespostas(mapaRespostas) {
+    const secoes = {}
+    if (!mapaRespostas || typeof mapaRespostas !== 'object' || Array.isArray(mapaRespostas))
+      return secoes
+    const chaves = Object.keys(mapaRespostas)
+    for (let i = 0; i < chaves.length; i++) {
+      const chave = chaves[i]
+      if (typeof chave !== 'string' || !PADRAO_PERGUNTA.test(chave)) continue
+      if (mapaRespostas[chave] === undefined || mapaRespostas[chave] === null) continue
+      secoes[chave] = { resposta: mapaRespostas[chave] }
+    }
+    return secoes
+  }
+
+  // ---------- ETAPA 4 — ANEXOS A PARTIR DO PAYLOAD DECODIFICADO ----------
+  function classificarAnexosDoPayload(p) {
+    const anexos = { balanco_patrimonial: null, dre: null, fluxo_de_caixa: null }
+    const fora = []
+    const grupos = [
+      'certificacoes',
+      'contrato_social',
+      'documentacao_adicional',
+      'demonstrativos',
+      'relatorios',
+      'complementares',
+    ]
+    for (let g = 0; g < grupos.length; g++) {
+      const arr = p[grupos[g]]
+      if (!Array.isArray(arr)) continue
+      for (let k = 0; k < arr.length; k++) {
+        const nome = arr[k]
+        if (typeof nome !== 'string' || !nome) continue
+        if (/balanco|balancete|balan_o/i.test(nome)) {
+          if (!anexos.balanco_patrimonial) anexos.balanco_patrimonial = []
+          anexos.balanco_patrimonial.push(nome)
+        } else if (/dre/i.test(nome)) {
+          if (!anexos.dre) anexos.dre = []
+          anexos.dre.push(nome)
+        } else if (/fluxo/i.test(nome)) {
+          if (!anexos.fluxo_de_caixa) anexos.fluxo_de_caixa = []
+          anexos.fluxo_de_caixa.push(nome)
+        } else {
+          fora.push(nome)
+        }
+      }
+    }
+    return { anexos: anexos, fora: fora }
   }
 
   // RÉPLICA INLINE da converterSiteParaFormato1E3A2 da migration 0123
-  // (mesma rotina do bloco de carregamento — regras de conversão INTACTAS).
+  // (base v0.0.247 + correções rev.2: Etapas 1-4).
   function converterSiteParaFormato1(payload, contexto) {
     const ctx = contexto || {}
     const p = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {}
@@ -304,10 +763,36 @@ onRecordUpdateRequest((e) => {
     const cadastro = obj(p.cadastro)
     const meta = obj(p.metadados || p.meta)
 
+    // ETAPA 3 — dossie.id / dossie.criado_em NUNCA vazios quando houver dado:
+    // id cai para o id da própria lead; criado_em para o created do registro.
+    // Vedado inventar: grava NULO com marca (log) e motivo.
+    let dossieId = str(
+      p.id_dossie || meta.dossie_id || p.site_lead_id || ctx.site_lead_id || ctx.lead_id,
+    )
+    let dossieCriadoEm = str(
+      p.site_created || p.criado_em || p.created || ctx.site_created || ctx.created_registro,
+    )
+    if (!dossieId) {
+      console.log(
+        '[E3A2_PONTE_F1] dossie.id NULO — nenhuma fonte disponível (site_lead_id da coluna e id da lead ausentes) — lead=' +
+          (ctx.lead_id || '(sem id)') +
+          ' — gravado nulo (vedado inventar identificador).',
+      )
+      dossieId = null
+    }
+    if (!dossieCriadoEm) {
+      console.log(
+        '[E3A2_PONTE_F1] dossie.criado_em NULO — nenhuma fonte disponível (payload.created/site_created e created do registro ausentes) — lead=' +
+          (ctx.lead_id || '(sem id)') +
+          ' — gravado nulo (vedado inventar data).',
+      )
+      dossieCriadoEm = null
+    }
+
     const dossie = {
-      id: str(p.id_dossie || meta.dossie_id || p.site_lead_id || ctx.site_lead_id),
+      id: dossieId,
       protocolo: str(p.protocolo || meta.protocolo || ctx.protocolo),
-      criado_em: str(p.site_created || p.criado_em || ctx.site_created),
+      criado_em: dossieCriadoEm,
       formato_interesse: str(p.formato_interesse || ctx.formato_interesse),
     }
 
@@ -348,6 +833,17 @@ onRecordUpdateRequest((e) => {
         secoes[chavesS[j]] = p.secoes[chavesS[j]]
       }
     }
+    // ETAPA 2 (consequência de desenho): as perguntas estão DENTRO do objeto
+    // respostas (aninhado no payload decodificado); respostas NÃO é seção — é
+    // FONTE. O fallback à coluna respostas da lead é feito no callback quando
+    // a conversão retorna FORMATO1_SECOES_VAZIAS (recorte da v0.0.247, agora
+    // com o mesmo empacotamento { resposta: valor }).
+    const secoesAninhadas = extrairSecoesDeRespostas(p.respostas)
+    const chavesAninhadas = Object.keys(secoesAninhadas)
+    for (let n = 0; n < chavesAninhadas.length; n++) {
+      secoes[chavesAninhadas[n]] = secoesAninhadas[chavesAninhadas[n]]
+    }
+
     if (Object.keys(secoes).length === 0) {
       return {
         ok: false,
@@ -356,39 +852,46 @@ onRecordUpdateRequest((e) => {
       }
     }
 
-    const anexos = {
-      demonstrativos_financeiros: Array.isArray(p.demonstrativos)
-        ? p.demonstrativos
-        : Array.isArray(ctx.documentacao_adicional)
-          ? ctx.documentacao_adicional
-          : [],
-      relatorios_gerenciais: Array.isArray(p.relatorios)
-        ? p.relatorios
-        : Array.isArray(ctx.certificacoes)
-          ? ctx.certificacoes
-          : [],
-      sociedade_complementares: Array.isArray(p.complementares)
-        ? p.complementares
-        : Array.isArray(ctx.contrato_social)
-          ? ctx.contrato_social
-          : [],
+    // ETAPA 2 — VALIDAÇÃO DE CONTEÚDO (após a conversão, antes de gravar):
+    const validacao = validarEFiltrarSecoes(secoes)
+    if (validacao.validasPergunta === 0) {
+      return {
+        ok: false,
+        codigo_erro: 'FORMATO1_SECOES_INVALIDAS',
+        motivo:
+          'Validação de conteúdo das seções falhou — nenhuma seção válida no padrão de pergunta (_n_n). Rejeitadas por chave puramente numérica: ' +
+          validacao.rejeitadas.chave_puramente_numerica.length +
+          ' [' +
+          validacao.rejeitadas.chave_puramente_numerica.join(', ') +
+          ']; por valor não-objeto: ' +
+          validacao.rejeitadas.valor_nao_objeto.length +
+          ' [' +
+          validacao.rejeitadas.valor_nao_objeto.join(', ') +
+          '].',
+        rejeitadas: validacao.rejeitadas,
+      }
     }
+
+    // ETAPA 4 — anexos a partir do PAYLOAD DECODIFICADO (schema canônico).
+    const classificacao = classificarAnexosDoPayload(p)
 
     return {
       ok: true,
-      formato1: { dossie: dossie, cliente: cliente, secoes: secoes, anexos: anexos },
+      formato1: { dossie: dossie, cliente: cliente, secoes: secoes, anexos: classificacao.anexos },
+      anexos_fora: classificacao.fora,
     }
   }
 
   // ---------- FALHA FECHADA (Etapa 2): critérios de saída do callback ----------
   // ÚNICAS saídas silenciosas permitidas: (1) escrita que não promove para
   // 'novo' (verificada logo abaixo); (2) lead já com as 4 chaves (idempotência).
-  // Se a rotina de conversão não estiver disponível, ou não produzir as 4
-  // chaves, ou levantar exceção em qualquer ponto, a escrita de promoção é
-  // ABORTADA com erro 400 contendo o id da lead e o motivo, com registro em
+  // Se a rotina de conversão não estiver disponível, ou a leitura do campo JSON
+  // falhar em qualquer forma, ou a conversão não produzir as 4 chaves, ou
+  // levantar exceção em qualquer ponto, a escrita de promoção é ABORTADA com
+  // erro de API 400 contendo o id da lead e o motivo, com registro em
   // logs_auditoria (ação E3A2_PONTE_F1). VEDADO seguir sem conversão.
 
-  function abortarConversao(leadId, codigo, motivo) {
+  function abortarConversao(leadId, codigo, motivo, extras) {
     // (e) Aborto com rastreabilidade: log + logs_auditoria + origem + erro 400.
     console.log(
       '[E3A2_PONTE_F1] ABORTO DA ESCRITA: lead=' +
@@ -406,7 +909,14 @@ onRecordUpdateRequest((e) => {
       lg.set('user', '4ttxs3b1k4kmu8l')
       lg.set('action', 'E3A2_PONTE_F1')
       lg.set('resource', 'falha_conversao')
-      lg.set('details', JSON.stringify({ lead_id: leadId, codigo_erro: codigo, motivo: motivo }))
+      const detalhes = { lead_id: leadId, codigo_erro: codigo, motivo: motivo }
+      if (extras && typeof extras === 'object') {
+        const chavesExtras = Object.keys(extras)
+        for (let x = 0; x < chavesExtras.length; x++) {
+          detalhes[chavesExtras[x]] = extras[chavesExtras[x]]
+        }
+      }
+      lg.set('details', JSON.stringify(detalhes))
       $app.save(lg)
     } catch (errLogF) {
       console.log('[E3A2_PONTE_F1] falha ao gravar logs_auditoria: ' + (errLogF && errLogF.message))
@@ -439,7 +949,19 @@ onRecordUpdateRequest((e) => {
       )
     }
 
-    const dc = lerJsonCampo(rec, 'dados_completos')
+    // ETAPA 1 — leitura com as três formas; falha de decodificação é EXCEÇÃO
+    // capturada logo abaixo → falha fechada (nunca continuidade silenciosa).
+    let dc = null
+    try {
+      dc = lerJsonCampo(rec, 'dados_completos')
+    } catch (errLeituraDC) {
+      abortarConversao(
+        leadId,
+        'LEITURA_DADOS_COMPLETOS_FALHOU',
+        'Falha de leitura/decodificação do campo JSON dados_completos (falha fechada): ' +
+          ((errLeituraDC && errLeituraDC.message) || String(errLeituraDC)),
+      )
+    }
 
     // (c) IDEMPOTÊNCIA — Formato 1 válido não é reconversível (saída silenciosa
     // permitida pela falha fechada: lead já com as 4 chaves).
@@ -453,6 +975,8 @@ onRecordUpdateRequest((e) => {
     // (b) Promoção para 'novo' com payload bruto → converter.
     const bruto = dc || {}
     const contexto = {
+      lead_id: leadId,
+      created_registro: String(rec.get('created') || ''),
       site_lead_id: String(rec.get('site_lead_id') || ''),
       protocolo: String(rec.get('protocolo') || ''),
       site_created: String(rec.get('site_created') || ''),
@@ -471,21 +995,32 @@ onRecordUpdateRequest((e) => {
       contrato_social: rec.get('contrato_social'),
     }
 
-    // E3-A CORREÇÃO DA FONTE (25/11/2026, ref. v0.0.246) — campo 'respostas' como
-    // FONTE ADICIONAL de seções, acionada SOMENTE quando a varredura de
-    // dados_completos resultar em ZERO seções (dados_completos permanece fonte
-    // primária; leads com questionário em dados_completos: comportamento INALTERADO).
+    // E3-A CORREÇÃO DA FONTE (25/11/2026, ref. v0.0.246; estendida na rev.2) —
+    // campo 'respostas' como FONTE ADICIONAL de seções, acionada SOMENTE quando
+    // a conversão de dados_completos retorna FORMATO1_SECOES_VAZIAS
+    // (dados_completos permanece fonte primária; o conversor agora extrai por
+    // conta própria as seções do objeto respostas ANINHADO no payload).
     // Recorte EXPLÍCITO por PADRÃO DE NOME (prova Etapa 1: beatekteste2026 59 chaves
     // e Aurora Trading t8zia1qyovt9cof 71 chaves — mesma fronteira em ambas):
     // chave de questionário = contém DOIS grupos numéricos separados por underscore
     // (/_\d+_\d+/ → ex. industria_1_1); caso contrário é chave de controle
     // (industria_cargo, industria_cnpj, industria_data, industria_razaoSocial,
     // industria_respondente, industria_segmento, industria_segmentoOutro).
-    // VEDADO exclusão negativa pura sobre respostas (defeito apontado na rodada
-    // anterior: chaves de formulário virariam seções falsas sem erro).
+    // VEDADO exclusão negativa pura sobre respostas (chaves de formulário virariam
+    // seções falsas sem erro).
     let res = converterSiteParaFormato1(bruto, contexto)
     if (!res.ok && res.codigo_erro === 'FORMATO1_SECOES_VAZIAS') {
-      const respostasFonte = lerJsonCampo(rec, 'respostas')
+      let respostasFonte = null
+      try {
+        respostasFonte = lerJsonCampo(rec, 'respostas')
+      } catch (errLeituraResp) {
+        abortarConversao(
+          leadId,
+          'LEITURA_RESPOSTAS_FALHOU',
+          'Falha de leitura/decodificação do campo JSON respostas no fallback (falha fechada): ' +
+            ((errLeituraResp && errLeituraResp.message) || String(errLeituraResp)),
+        )
+      }
       const respObj =
         respostasFonte &&
         typeof respostasFonte === 'object' &&
@@ -494,15 +1029,16 @@ onRecordUpdateRequest((e) => {
           ? respostasFonte
           : null
       if (respObj) {
-        // Recorte: somente chaves de questionário (padrão _\d+_\d+) viram seções,
-        // preservadas como vierem (valores do campo são strings).
+        // Recorte: somente chaves de questionário (padrão _\d+_\d+) viram seções.
+        // INTERPRETAÇÃO DECLARADA (rev.2): cada seção é gravada como objeto
+        // { resposta: <valor original> } — regra (ii) sem inventar dados.
         const secoesRecorte = {}
         const chavesResp = Object.keys(respObj)
         for (let r = 0; r < chavesResp.length; r++) {
           const chaveR = chavesResp[r]
-          if (typeof chaveR !== 'string' || !/_\d+_\d+/.test(chaveR)) continue
+          if (typeof chaveR !== 'string' || !PADRAO_PERGUNTA.test(chaveR)) continue
           if (respObj[chaveR] === undefined || respObj[chaveR] === null) continue
-          secoesRecorte[chaveR] = respObj[chaveR]
+          secoesRecorte[chaveR] = { resposta: respObj[chaveR] }
         }
         if (Object.keys(secoesRecorte).length === 0) {
           // Fallback acionado, campo presente e preenchido, NENHUMA chave passou no
@@ -522,14 +1058,26 @@ onRecordUpdateRequest((e) => {
         const res2 = converterSiteParaFormato1(brutoComSecoes, contexto)
         if (res2.ok) {
           res = res2
+        } else {
+          // Falha fechada: aborta com o código PRÓPRIO da reconversão (pode ser
+          // FORMATO1_SECOES_INVALIDAS ou outro), nunca continuidade silenciosa.
+          abortarConversao(
+            leadId,
+            res2.codigo_erro || 'CONVERSAO_FALHOU',
+            res2.motivo || 'sem motivo',
+            res2.rejeitadas ? { secoes_rejeitadas: res2.rejeitadas } : undefined,
+          )
         }
-        // res2 falhou (não esperado com seções não vazias) → cai no aborto abaixo,
-        // que mantém a falha fechada intacta.
       }
       // respostas vazio/ausente → mantém o aborto atual FORMATO1_SECOES_VAZIAS.
     }
     if (!res.ok) {
-      abortarConversao(leadId, res.codigo_erro || 'CONVERSAO_FALHOU', res.motivo || 'sem motivo')
+      abortarConversao(
+        leadId,
+        res.codigo_erro || 'CONVERSAO_FALHOU',
+        res.motivo || 'sem motivo',
+        res.rejeitadas ? { secoes_rejeitadas: res.rejeitadas } : undefined,
+      )
     }
     if (!res.formato1 || !chavesFormato1Presentes(res.formato1)) {
       abortarConversao(
@@ -543,7 +1091,17 @@ onRecordUpdateRequest((e) => {
     // bruto é adicionado como chave payload_original_site DENTRO de respostas,
     // sem destruir o questionário (lição 8F-9). Se respostas está vazio, recebe
     // { payload_original_site: bruto } — mesmo destino da migration 0123.
-    let respostasObj = lerJsonCampo(rec, 'respostas')
+    let respostasObj = null
+    try {
+      respostasObj = lerJsonCampo(rec, 'respostas')
+    } catch (errLeituraResp2) {
+      abortarConversao(
+        leadId,
+        'LEITURA_RESPOSTAS_FALHOU',
+        'Falha de leitura/decodificação do campo JSON respostas na preservação do bruto (falha fechada): ' +
+          ((errLeituraResp2 && errLeituraResp2.message) || String(errLeituraResp2)),
+      )
+    }
     if (!respostasObj || typeof respostasObj !== 'object' || Array.isArray(respostasObj)) {
       respostasObj = {}
     }
@@ -557,6 +1115,13 @@ onRecordUpdateRequest((e) => {
     console.log(
       '[E3A2_PONTE_F1] convertido para FORMATO 1: lead=' +
         leadId +
+        ' secoes=' +
+        Object.keys(res.formato1.secoes).length +
+        ' anexos_fora=' +
+        (res.anexos_fora ? res.anexos_fora.length : 0) +
+        ' [' +
+        (res.anexos_fora ? res.anexos_fora.join(', ') : '') +
+        ']' +
         ' bruto preservado em respostas.payload_original_site',
     )
   } catch (errPonte) {
@@ -584,7 +1149,16 @@ onRecordUpdateRequest((e) => {
           }),
         )
         $app.save(lgX)
-      } catch (_) {}
+      } catch (errLogX) {
+        // E3-A rev.2 Etapa 1: catch que antes engolia a falha agora REGISTRA a
+        // ocorrência (lead + forma/contexto) — vedado silêncio.
+        console.log(
+          '[E3A2_PONTE_F1] falha ao gravar logs_auditoria da exceção (lead=' +
+            leadIdExcecao +
+            ' forma=excecao_nao_prevista): ' +
+            ((errLogX && errLogX.message) || String(errLogX)),
+        )
+      }
     }
     throw errPonte
   }
