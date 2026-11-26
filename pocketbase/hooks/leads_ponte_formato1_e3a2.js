@@ -12,6 +12,27 @@
  * 'novo' sem conversão ou sem as 4 chaves é ABORTADA com erro de API 400 (id da
  * lead + motivo) e registro em logs_auditoria (ação E3A2_PONTE_F1).
  *
+ * CORREÇÃO E3-A rev.3 (26/11/2026, ref. v0.0.249 aeb3979) — ESTE ARQUIVO:
+ *   Identificador sem definição detectado na Etapa 0 (leitura integral):
+ *     chavesFormato1Presentes — referenciada em 4 pontos (linha 498, bloco
+ *     espelho, executado NO CARREGAMENTO do módulo; e linhas 943, 968 e 1082,
+ *     no callback do onRecordUpdateRequest) e NUNCA definida. A linha 498
+ *     lança ReferenceError no boot → o arquivo inteiro falha ao carregar →
+ *     onRecordUpdateRequest nunca registrado → hook morto desde o deploy da
+ *     rev.2 (25/11). Prova da rodada anterior: PATCH 200 em 2,9 ms (hook não
+ *     executou), nenhuma entrada E3A2_PONTE_F1, dados_completos bruto.
+ *   Correção: função definida em DOIS pontos, como réplica inline das demais
+ *     (mesma semântica da versão de dossie_montar_pacote_evento.js):
+ *     (1) no bloco espelho, antes da linha do retorno do IIFE;
+ *     (2) no bloco de utilitários inline do callback, junto das demais réplicas.
+ *   Semântica: true quando o argumento for objeto, não for array, e contiver
+ *     as quatro chaves canônicas previstas na constante CHAVES do próprio
+ *     arquivo. Nenhuma leitura de globalThis acrescentada no callback.
+ *   Varredura integral do arquivo: NENHUM outro identificador referenciado
+ *     sem definição (todos os demais têm definição local no mesmo escopo).
+ *   Falha fechada, validação de conteúdo, detetor de bytes e a rota 403
+ *     permanecem exatamente como estão (nenhuma outra alteração).
+ *
  * CORREÇÃO E3-A rev.2 (25/11/2026, ref. v0.0.247 cb6691e) — ESTE ARQUIVO:
  *   Etapa 1 — leitura do campo JSON com as TRÊS FORMAS da JSVM:
  *     (a) bytes/arranjo com propriedade length numérica;
@@ -51,7 +72,6 @@
  *     dre → dre; fluxo → fluxo_de_caixa); recibos, empréstimos e demais NÃO têm
  *     slot canônico → ficam FORA, declarados no log de sucesso. Vedado inventar
  *     ou reclassificar por suposição.
- *
  * POR QUÊ: a promoção de uma lead do site para status 'novo' é escrita direta de
  * SDK em quatro handlers de frontend (auditoria CLOSE-8F-12) e NÃO existe um
  * ponto único de promoção. O único ponto único que a arquitetura oferece é o
@@ -492,6 +512,23 @@ globalThis.$ponteFormato1E3A2 = (function () {
     }
   }
 
+  // ---------- E3-A rev.3 — IDENTIFICADOR SEM DEFINIÇÃO CORRIGIDO ----------
+  // chavesFormato1Presentes era REFERENCIADA na linha 518 (este retorno do bloco
+  // espelho, executado NO CARREGAMENTO do módulo) e NUNCA definida →
+  // ReferenceError no boot, arquivo inteiro falha ao carregar, hook morto
+  // (prova 26/11: PATCH 200 em 2,9 ms, nenhuma entrada E3A2_PONTE_F1).
+  // Semântica (réplica de dossie_montar_pacote_evento.js): true quando o
+  // argumento for objeto, não for array, e contiver as QUATRO chaves canônicas
+  // previstas na constante CHAVES deste arquivo.
+  function chavesFormato1Presentes(dados) {
+    if (!dados || typeof dados !== 'object' || Array.isArray(dados)) return false
+    const chaves = CHAVES
+    for (let c = 0; c < chaves.length; c++) {
+      if (!(chaves[c] in dados)) return false
+    }
+    return true
+  }
+
   return {
     CHAVES: CHAVES,
     lerJsonCampo: lerJsonCampo,
@@ -880,6 +917,17 @@ onRecordUpdateRequest((e) => {
       formato1: { dossie: dossie, cliente: cliente, secoes: secoes, anexos: classificacao.anexos },
       anexos_fora: classificacao.fora,
     }
+  }
+
+  // ---------- E3-A rev.3 — RÉPLICA INLINE no callback (junto das demais) ----------
+  // chavesFormato1Presentes — mesma semântica do bloco espelho, definida aqui
+  // por escopo local (requisito rev.2: ZERO leitura de globalThis no callback).
+  function chavesFormato1Presentes(dados) {
+    if (!dados || typeof dados !== 'object' || Array.isArray(dados)) return false
+    for (let c = 0; c < CHAVES.length; c++) {
+      if (!(CHAVES[c] in dados)) return false
+    }
+    return true
   }
 
   // ---------- FALHA FECHADA (Etapa 2): critérios de saída do callback ----------

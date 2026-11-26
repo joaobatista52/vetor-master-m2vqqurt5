@@ -41,11 +41,7 @@ function e3aRev2FormaDe(v) {
   }
   return soNumericas
     ? 'b_objeto_chaves_numericas(' + chaves.length + ')'
-    : 'c_objeto_decodificado(' +
-        chaves.length +
-        ' chaves: ' +
-        chaves.join(',').slice(0, 120) +
-        ')'
+    : 'c_objeto_decodificado(' + chaves.length + ' chaves: ' + chaves.join(',').slice(0, 120) + ')'
 }
 
 // Lê `respostas` nas três formas da JSVM e devolve o valor de
@@ -202,7 +198,9 @@ migrate(
     let antesDecodificado = null
     try {
       antesDecodificado =
-        typeof antesBruto === 'string' ? JSON.parse(antesBruto) : JSON.parse(JSON.stringify(antesBruto))
+        typeof antesBruto === 'string'
+          ? JSON.parse(antesBruto)
+          : JSON.parse(JSON.stringify(antesBruto))
     } catch (_) {
       antesDecodificado = null
     }
