@@ -162,7 +162,7 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
         $app,
         localRecord,
         { respostas: itemRespostas, dados_completos: corpo.dados_completos || null },
-        { motivo: 'push_site', criadoPor: null },
+        { motivo: 'push_site', criadoPor: null, snapshot: { respostas: atualRespostas, dados_completos: atualDados } },
       )
       console.log('[LEADS_PUSH] versão prévia criada: ' + versaoPush)
     } catch (errVers) {
