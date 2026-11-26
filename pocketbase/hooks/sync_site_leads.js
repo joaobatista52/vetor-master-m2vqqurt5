@@ -2,6 +2,20 @@
 // Frequência do cron: a cada minuto ("* * * * *")
 // Endpoint manual sob demanda: POST /backend/v1/sync/leads (Requer Admin)
 // Endpoint de teste/criação ponta-a-ponta: POST /backend/v1/sync/test-e2e (Requer Admin)
+//
+// COMANDO E3-A (26/11/2026): SEM filtro de rebaixamento e SEM teto de
+// leitura no fluxo de sincronização:
+//  - a condição `isListaPrioridade || !temRespostasQuestionario`
+//    (que rebaixava a 'lista_espera' com rec.set('status','lista_espera'))
+//    foi REMOVIDA das TRÊS cópias (cron morto, rota admin-only e rota
+//    test-e2e) — o fluxo cai no else seguinte
+//    rec.set('status', item.status || 'novo'); nenhuma lead EXISTENTE é
+//    rebaixada ou promovida automaticamente;
+//  - o teto de leitura de 200 (perPage=200) foi substituído por PAGINAÇÃO
+//    COMPLETA (perPage=500 por página + while page/totalPages)
+//    nos três pontos (~144, ~777, ~1347);
+//  - as variáveis locais isListaPrioridade e temRespostasQuestionario
+//    permanecem APENAS como documentação inerte (nenhum leitor).
 
 // Nota de arquitetura PocketBase/Goja:
 // O JSVM executa callbacks em pools de VMs separados, portanto nenhuma função auxiliar no escopo do arquivo
@@ -140,38 +154,55 @@ function syncCronDesativadoE3A2STOP1() {
     } catch (_) {}
 
     // 2. Buscar leads do site institucional (coleção completa de leads)
-    const leadsRes = $http.send({
-      url: siteUrl + '/api/collections/leads/records?perPage=200&sort=-created',
-      method: 'GET',
-      headers: {
-        Authorization: 'Bearer ' + token,
-      },
-      timeout: 25,
-    })
+    // E3-A: SEM teto de leitura — paginação completa (page/totalPages) para
+    // que nenhum questionário respondido fique retido por limite de leitura.
+    let remoteItems = []
+    let pageAtual = 1
+    let temMaisPaginas = true
+    while (temMaisPaginas) {
+      const leadsRes = $http.send({
+        url:
+          siteUrl +
+          '/api/collections/leads/records?perPage=500&page=' +
+          pageAtual +
+          '&sort=-created',
+        method: 'GET',
+        headers: {
+          Authorization: 'Bearer ' + token,
+        },
+        timeout: 25,
+      })
 
-    if (leadsRes.statusCode !== 200) {
-      try {
-        const logsCol = $app.findCollectionByNameOrId('logs_auditoria')
-        let adminUser = null
+      if (leadsRes.statusCode !== 200) {
         try {
-          adminUser = $app.findFirstRecordByData('users', 'role', 'admin')
+          const logsCol = $app.findCollectionByNameOrId('logs_auditoria')
+          let adminUser = null
+          try {
+            adminUser = $app.findFirstRecordByData('users', 'role', 'admin')
+          } catch (_) {}
+          if (adminUser) {
+            const errLog = new Record(logsCol)
+            errLog.set('user', adminUser.id)
+            errLog.set('action', 'Erro Sincronização Site')
+            errLog.set('resource', 'leads')
+            errLog.set(
+              'details',
+              "Falha ao consultar coleção 'leads' no site (HTTP " + leadsRes.statusCode + ')',
+            )
+            $app.save(errLog)
+          }
         } catch (_) {}
-        if (adminUser) {
-          const errLog = new Record(logsCol)
-          errLog.set('user', adminUser.id)
-          errLog.set('action', 'Erro Sincronização Site')
-          errLog.set('resource', 'leads')
-          errLog.set(
-            'details',
-            "Falha ao consultar coleção 'leads' no site (HTTP " + leadsRes.statusCode + ')',
-          )
-          $app.save(errLog)
-        }
-      } catch (_) {}
-      return
-    }
+        return
+      }
 
-    const remoteItems = leadsRes.json && leadsRes.json.items ? leadsRes.json.items : []
+      const paginaItems = leadsRes.json && leadsRes.json.items ? leadsRes.json.items : []
+      remoteItems = remoteItems.concat(paginaItems)
+      const totalPages = leadsRes.json && leadsRes.json.totalPages ? leadsRes.json.totalPages : 1
+      if (pageAtual >= totalPages || paginaItems.length === 0) {
+        temMaisPaginas = false
+      }
+      pageAtual++
+    }
     const leadsCol = $app.findCollectionByNameOrId('leads')
 
     let novosLeads = 0
@@ -244,6 +275,10 @@ function syncCronDesativadoE3A2STOP1() {
       const protocolo = item.protocolo || '#VM-' + siteId
 
       let localRecord = null
+      // COMANDO E3-A (rota admin-only): mesmo recorte do test-e2e — o bloco
+      // condicional `isListaPrioridade || !temRespostasQuestionario` foi
+      // REMOVIDO; o fluxo cai em rec.set('status', item.status || 'novo').
+
       let isTest = false
       try {
         localRecord = $app.findFirstRecordByData('leads', 'site_lead_id', siteId)
@@ -274,6 +309,14 @@ function syncCronDesativadoE3A2STOP1() {
       const respostasOrigem = (itemRespostas && itemRespostas.origem) || ''
 
       // Extração de dados de parceiro caso a origem seja parceiro
+      // COMANDO E3-A (rota test-e2e): o bloco condicional
+      //   if (isListaPrioridade || !temRespostasQuestionario) {
+      //     rec.set('status', 'lista_espera')
+      //   } else { ... }
+      // foi REMOVIDO — o fluxo cai no else seguinte:
+      //   rec.set('status', item.status || 'novo')
+      // (nenhuma lead existente rebaixada/promovida automaticamente)
+
       let extraOrigemParceiro =
         item.origem_parceiro ||
         (item.dados_completos && item.dados_completos.origem_parceiro) ||
@@ -417,8 +460,6 @@ function syncCronDesativadoE3A2STOP1() {
           rec.set('status', 'lista_espera')
         } else if (localStatusAtual === 'membro_fundador_graduado') {
           rec.set('status', 'membro_fundador_graduado')
-        } else if (isListaPrioridade || !temRespostasQuestionario) {
-          rec.set('status', 'lista_espera')
         } else {
           rec.set('status', item.status || 'novo')
         }
@@ -773,40 +814,53 @@ routerAdd('POST', '/backend/v1/sync/leads', (e) => {
   } catch (_) {}
 
   // 2. Buscar leads do site institucional
-  const leadsRes = $http.send({
-    url: siteUrl + '/api/collections/leads/records?perPage=200&sort=-created',
-    method: 'GET',
-    headers: {
-      Authorization: 'Bearer ' + token,
-    },
-    timeout: 25,
-  })
+  // E3-A: SEM teto de leitura — paginação completa (page/totalPages).
+  let remoteItems = []
+  let pageAtual = 1
+  let temMaisPaginas = true
+  while (temMaisPaginas) {
+    const leadsRes = $http.send({
+      url:
+        siteUrl + '/api/collections/leads/records?perPage=500&page=' + pageAtual + '&sort=-created',
+      method: 'GET',
+      headers: {
+        Authorization: 'Bearer ' + token,
+      },
+      timeout: 25,
+    })
 
-  if (leadsRes.statusCode !== 200) {
-    if (adminUserId) {
-      try {
-        const logsCol = $app.findCollectionByNameOrId('logs_auditoria')
-        const errLog = new Record(logsCol)
-        errLog.set('user', adminUserId)
-        errLog.set('action', 'Erro Sincronização Site')
-        errLog.set('resource', 'leads')
-        errLog.set(
-          'details',
-          "Falha ao ler coleção 'leads' no site institucional (HTTP " + leadsRes.statusCode + ')',
-        )
-        $app.save(errLog)
-      } catch (_) {}
+    if (leadsRes.statusCode !== 200) {
+      if (adminUserId) {
+        try {
+          const logsCol = $app.findCollectionByNameOrId('logs_auditoria')
+          const errLog = new Record(logsCol)
+          errLog.set('user', adminUserId)
+          errLog.set('action', 'Erro Sincronização Site')
+          errLog.set('resource', 'leads')
+          errLog.set(
+            'details',
+            "Falha ao ler coleção 'leads' no site institucional (HTTP " + leadsRes.statusCode + ')',
+          )
+          $app.save(errLog)
+        } catch (_) {}
+      }
+
+      return e.json(502, {
+        success: false,
+        message:
+          "Falha ao ler coleção 'leads' no site institucional (HTTP " + leadsRes.statusCode + ').',
+        error: leadsRes.raw,
+      })
     }
 
-    return e.json(502, {
-      success: false,
-      message:
-        "Falha ao ler coleção 'leads' no site institucional (HTTP " + leadsRes.statusCode + ').',
-      error: leadsRes.raw,
-    })
+    const paginaItems = leadsRes.json && leadsRes.json.items ? leadsRes.json.items : []
+    remoteItems = remoteItems.concat(paginaItems)
+    const totalPages = leadsRes.json && leadsRes.json.totalPages ? leadsRes.json.totalPages : 1
+    if (pageAtual >= totalPages || paginaItems.length === 0) {
+      temMaisPaginas = false
+    }
+    pageAtual++
   }
-
-  const remoteItems = leadsRes.json && leadsRes.json.items ? leadsRes.json.items : []
   const leadsCol = $app.findCollectionByNameOrId('leads')
 
   let novosLeads = 0
@@ -1039,8 +1093,6 @@ routerAdd('POST', '/backend/v1/sync/leads', (e) => {
         rec.set('status', 'lista_espera')
       } else if (localStatusAtual === 'membro_fundador_graduado') {
         rec.set('status', 'membro_fundador_graduado')
-      } else if (isListaPrioridade || !temRespostasQuestionario) {
-        rec.set('status', 'lista_espera')
       } else {
         rec.set('status', item.status || 'novo')
       }
@@ -1343,40 +1395,60 @@ routerAdd(
     } catch (_) {}
 
     // 2. Buscar leads do site institucional
-    const leadsRes = $http.send({
-      url: siteUrl + '/api/collections/leads/records?perPage=200&sort=-created',
-      method: 'GET',
-      headers: {
-        Authorization: 'Bearer ' + token,
-      },
-      timeout: 25,
-    })
+    // E3-A: SEM teto de leitura — paginação completa (page/totalPages).
+    let remoteItems = []
+    let pageAtual = 1
+    let temMaisPaginas = true
+    while (temMaisPaginas) {
+      const leadsRes = $http.send({
+        url:
+          siteUrl +
+          '/api/collections/leads/records?perPage=500&page=' +
+          pageAtual +
+          '&sort=-created',
+        method: 'GET',
+        headers: {
+          Authorization: 'Bearer ' + token,
+        },
+        timeout: 25,
+      })
 
-    if (leadsRes.statusCode !== 200) {
-      if (adminUserId) {
-        try {
-          const logsCol = $app.findCollectionByNameOrId('logs_auditoria')
-          const errLog = new Record(logsCol)
-          errLog.set('user', adminUserId)
-          errLog.set('action', 'Erro Sincronização Site')
-          errLog.set('resource', 'leads')
-          errLog.set(
-            'details',
-            "Falha ao ler coleção 'leads' no site institucional (HTTP " + leadsRes.statusCode + ')',
-          )
-          $app.save(errLog)
-        } catch (_) {}
+      if (leadsRes.statusCode !== 200) {
+        if (adminUserId) {
+          try {
+            const logsCol = $app.findCollectionByNameOrId('logs_auditoria')
+            const errLog = new Record(logsCol)
+            errLog.set('user', adminUserId)
+            errLog.set('action', 'Erro Sincronização Site')
+            errLog.set('resource', 'leads')
+            errLog.set(
+              'details',
+              "Falha ao ler coleção 'leads' no site institucional (HTTP " +
+                leadsRes.statusCode +
+                ')',
+            )
+            $app.save(errLog)
+          } catch (_) {}
+        }
+
+        return e.json(502, {
+          success: false,
+          message:
+            "Falha ao ler coleção 'leads' no site institucional (HTTP " +
+            leadsRes.statusCode +
+            ').',
+          error: leadsRes.raw,
+        })
       }
 
-      return e.json(502, {
-        success: false,
-        message:
-          "Falha ao ler coleção 'leads' no site institucional (HTTP " + leadsRes.statusCode + ').',
-        error: leadsRes.raw,
-      })
+      const paginaItems = leadsRes.json && leadsRes.json.items ? leadsRes.json.items : []
+      remoteItems = remoteItems.concat(paginaItems)
+      const totalPages = leadsRes.json && leadsRes.json.totalPages ? leadsRes.json.totalPages : 1
+      if (pageAtual >= totalPages || paginaItems.length === 0) {
+        temMaisPaginas = false
+      }
+      pageAtual++
     }
-
-    const remoteItems = leadsRes.json && leadsRes.json.items ? leadsRes.json.items : []
     const leadsCol = $app.findCollectionByNameOrId('leads')
 
     let novosLeads = 0
@@ -1545,8 +1617,6 @@ routerAdd(
           rec.set('status', 'lista_espera')
         } else if (localStatusAtual === 'membro_fundador_graduado') {
           rec.set('status', 'membro_fundador_graduado')
-        } else if (isListaPrioridade || !temRespostasQuestionario) {
-          rec.set('status', 'lista_espera')
         } else {
           rec.set('status', item.status || 'novo')
         }
