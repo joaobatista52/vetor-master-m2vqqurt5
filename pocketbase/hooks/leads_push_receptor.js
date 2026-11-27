@@ -1,78 +1,46 @@
 /**
- * RECEPTOR DE PUSH — E3-A (26/11/2026, rev.3)
+ * RECEPTOR DE PUSH — E3-A (27/11/2026, rev.4)
  * Rota: POST /backend/v1/leads/push
- * Recebe, por iniciativa do Site, o questionário respondido no momento em que é
- * respondido. O App é passivo — não questiona nenhuma lead.
+ * Recebe, por iniciativa do Site, o questionário respondido. O App é passivo.
  *
- * CORREÇÃO rev.3 (26/11/2026, estado de referência v0.0.252, 45a9f84):
- *   REGRA DO ESPELHO substituída. Na rev.2, o espelho (dados_completos) só era
- *   reescrito quando o conteúdo mudava (guarda na linha antiga 421). No caso
- *   concreto da lead de Indústria (site_lead_id 1i96jjru3fwzv2o), o campo
- *   respostas não mudou desde a gravação original → o receptor responderia
- *   duplicado:true sem escrever, deixando dados_completos no estado inválido
- *   anterior (Formato 1 imprestável que a ponte aprovaria por idempotência).
- *   Regra nova:
- *     (a) dados_completos é sempre reescrito com o payload bruto recebido, em
- *         TODA recepção, independentemente de respostas ter mudado ou não;
- *     (b) idempotência por comparação de conteúdo passa a valer APENAS para a
- *         criação de versão (dossie_versoes_helper): reenvio com respostas
- *         idênticas não cria versão nova, mas ATUALIZA o espelho;
- *     (c) a resposta continua distinguindo criado/atualizado/duplicado;
- *         "duplicado" significa "nenhuma versão nova criada", não "nada escrito";
- *     (d) em atualização de lead existente, o status permanece preservado;
- *     (e) a operação não executa montagem e não consome crédito de IA.
+ * CORREÇÕES rev.4 (27/11/2026):
+ *   C1 — gravação condicional COMPLETA: campo ausente no corpo não altera o valor
+ *        existente (gravarSePresente aplicado também a faturamento_mensal,
+ *        plano_interesse, responsavel_envio, site_created, site_updated).
+ *   C2 — versionamento INLINE em dossies_versoes (sem require entre hooks). Falha
+ *        de versionamento ABORTA a gravação (falha fechada: nada se sobrescreve sem
+ *        cópia da versão anterior).
+ *   C3 — PONTE INLINE: após montar o estado do push, quando status == 'novo' e a
+ *        lead NÃO tem Formato 1 válido, a conversão site→Formato 1 roda no próprio
+ *        receptor e é gravada no MESMO save do espelho (um único $app.save, sem save
+ *        extra e sem chamada a qualquer montagem). Falha da ponte: espelho bruto é
+ *        gravado mesmo assim, com código de erro na resposta (nunca reverte o espelho).
+ *        Lead com Formato 1 válido (≥20 seções _n_n) = espelho PROTEGIDO: dados_completos
+ *        e respostas NÃO são reescritos e a ponte NÃO é chamada (proteção da Aurora).
+ *   Callbacks de rota rodam em VM re-vinculada: require e globalThis não são herdados,
+ *   por isso a conversão é réplica inline (a lógica da ponte da migration 0123 /
+ *   leads_ponte_formato1_e3a2.js NÃO foi alterada).
  *
- * PROTEÇÃO DA AURORA TRADING (t8zia1qyovt9cof) — INVIOLÁVEL:
- *   Aurora já possui Formato 1 VÁLIDO (dados_completos com as quatro chaves
- *   dossie/cliente/secoes/anexos e seções reais do questionário). A alínea (a)
- *   aplicada sem exceção a atingiria num reenvio dela: reescrever o espelho com
- *   o payload bruto do Site a colocaria fora do caminho de idempotência e
- *   destruiria o Formato 1 válido. Portanto, o espelho NÃO é reescrito quando a
- *   lead já possui Formato 1 VÁLIDO — critério: QUATRO chaves canônicas E as
- *   seções contêm chaves no padrão de pergunta /_\d+_\d+/ EM NÚMERO SUFICIENTE
- *   (>= 20). O limiar de 20 acompanha o recorte provado do conversor
- *   (beatekteste2026 59 chaves, Aurora Trading 71 chaves, ambas acima de 20) e
- *   fica BEM ACIMA do que o despejo bruto produz (secoes.respostas é UMA chave
- *   de controle, não vinte chaves de pergunta) — por isso a lead de Indústria
- *   (6e8y7ju5owgfpsl), cujo Formato 1 é INVÁLIDO (despejo bruto com o
- *   questionário um nível abaixo em secoes.respostas), NÃO é protegida e o
- *   espelho dela é reescrito normalmente na rodada seguinte.
+ * PROTEÇÃO DA AURORA TRADING (t8zia1qyovt9cof) — INVIOLÁVEL: Formato 1 válido
+ *   (4 chaves + ≥20 seções _n_n) → espelho protegido (ver acima).
  *
- * CORREÇÃO DA RODADA ANTERIOR (QA): `$os.requestInfo` NÃO existe na JSVM do
- * PocketBase v0.23+ (TypeError engolido por try/catch virava corpo vazio).
- * O corpo é lido por `e.requestInfo().body` — padrão provado em produção em
- * atualizar_respostas.js, consultor_digital_onda2.js, pacote_v2.js etc.
- * Nenhum membro JSVM inexistente permanece no arquivo (revisão integral).
- *
- * DECISÕES DO TITULAR ATENDIDAS (rev.2, mantidas na rev.3 salvo rev.3(a)):
- *  (a) SEM filtro de status: persiste o questionário sem rebaixar nenhuma lead
- *      (a regra `!temRespostasQuestionario` NÃO existe aqui);
- *  (b) NÃO executa montagem e NÃO consome crédito de IA (receber ≠ montar);
- *  (c) criação: grava o status enviado pelo Site, padrão 'novo' quando ausente;
- *  (d) atualização: PRESERVA o status atual — grava apenas campos de conteúdo;
- *  (e) grava o payload bruto RECEBIDO em dados_completos com respostas como
- *      OBJETO (nunca texto serializado) — a ponte o reconhece na transição
- *      para status 'novo';
- *  (f) idempotência por site id (site_lead_id): rev.2 dizia "conteúdo igual não
- *      escreve nada"; rev.3 corrige — conteúdo igual não CRIA VERSÃO nova, mas
- *      ATUALIZA o espelho (dados_completos e demais campos de conteúdo).
- *
- * ANEXOS: o corpo carrega apenas NOMES de arquivo; o receptor NÃO baixa
- * binários nesta rodada (re-hospedagem futura, mesma disciplina do coletor —
- * um push não pode depender de rede do Site para gravar o questionário).
- *
- * CREDENCIAIS: SITE_PUSH_TOKEN via $os.getenv (com fallback $secrets.get);
- * sem valor ou divergente → 401 sem processar o corpo (FALHA FECHADA — o
- * endpoint não aceita nenhuma requisição quando o token não está configurado).
+ * CREDENCIAIS: SITE_PUSH_TOKEN via $os.getenv (fallback $secrets.get); sem valor ou
+ * divergente → 401 antes de ler o corpo (falha fechada).
  */
 
-// FALHA FECHADA — TOKEN DE PUSH:
-// A variável de ambiente é 'SITE_PUSH_TOKEN'. Quando ausente ou vazia, o
-// endpoint responde 401 em TODA requisição SEM processar o corpo (a validação
-// de token acontece ANTES de qualquer leitura de corpo, e o corpo vazio não é
-// aceito — a rota devolve 400 sem sequer chegar à lógica de gravar).
-routerAdd('POST', '/backend/v1/leads/push', (e) => {
+function executarReceptorPush(e) {
   const inicioMs = new Date().getTime()
+  const PADRAO_PERGUNTA = /_\d+_\d+/
+  const MIN_PERGUNTAS_FORMATO1_VALIDO = 20
+  const CHAVES_FORMATO1 = ['dossie', 'cliente', 'secoes', 'anexos']
+  const GRUPOS_ANEXOS = [
+    'certificacoes',
+    'contrato_social',
+    'documentacao_adicional',
+    'demonstrativos',
+    'relatorios',
+    'complementares',
+  ]
 
   // ---------- AUTENTICAÇÃO (401 antes de ler o corpo) ----------
   let tokenEsperado = $os.getenv('SITE_PUSH_TOKEN') || ''
@@ -86,8 +54,6 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
     return e.json(401, { success: false, message: 'credencial_ausente' })
   }
 
-  // Padrão do projeto (worker_leads_onda2.js): headers como objeto indexado.
-  // e.request.header.get() é PascalCase e lança 'Object has no member'.
   let authHeader = ''
   try {
     const hs = e.request.headers
@@ -99,7 +65,6 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
         (hs['X-Site-Token'] || hs['x-site-token'] || '')
     }
   } catch (_) {}
-  // Complemento: token por query (?token=) — disciplina das rotas de prova.
   try {
     const info = e.requestInfo()
     if (info && info.query) {
@@ -121,7 +86,7 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
     return e.json(401, { success: false, message: 'credencial_invalida' })
   }
 
-  // ---------- CORPO (padrão provado: e.requestInfo().body) ----------
+  // ---------- CORPO ----------
   let corpo = null
   try {
     const info = e.requestInfo()
@@ -151,6 +116,141 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
     })
   }
 
+  // ---------- LEITURA DE CAMPO JSON (string, bytes ou objeto) ----------
+  // Falha lança exceção; o chamador decide (falha fechada).
+  const ehBytesJson = (v) => {
+    if (typeof v.length === 'number') return true
+    const chaves = Object.keys(v)
+    if (chaves.length === 0) return false
+    for (let i = 0; i < chaves.length; i++) {
+      if (chaves[i] !== String(i)) return false
+      const x = v[chaves[i]]
+      if (typeof x !== 'number' || Math.floor(x) !== x || x < 0 || x > 255) return false
+    }
+    return true
+  }
+  const decodificarBytesJson = (v) => {
+    const n = typeof v.length === 'number' ? v.length : Object.keys(v).length
+    if (n < 1) throw new Error('bytes_vazios')
+    let hex = ''
+    for (let i = 0; i < n; i++) {
+      const b = v[i]
+      if (typeof b !== 'number' || Math.floor(b) !== b || b < 0 || b > 255) {
+        throw new Error('byte_invalido')
+      }
+      const h = b.toString(16)
+      hex += h.length < 2 ? '0' + h : h
+    }
+    return JSON.parse(decodeURIComponent(hex.replace(/(.{2})/g, '%$1')))
+  }
+  const lerJsonCampo = (rec, nome) => {
+    const v = rec.get(nome)
+    if (v === null || v === undefined || v === '') return null
+    if (typeof v === 'string') return JSON.parse(v)
+    if (typeof v !== 'object') throw new Error('tipo_inesperado:' + typeof v)
+    if (ehBytesJson(v)) return decodificarBytesJson(v)
+    return v
+  }
+
+  // Aurora: Formato 1 válido = 4 chaves + ≥20 seções no padrão _n_n.
+  const secoesFormato1Validas = (fc) => {
+    if (!fc || typeof fc !== 'object' || Array.isArray(fc)) return false
+    for (let i = 0; i < CHAVES_FORMATO1.length; i++) {
+      if (!(CHAVES_FORMATO1[i] in fc)) return false
+    }
+    if (!fc.secoes || typeof fc.secoes !== 'object' || Array.isArray(fc.secoes)) return false
+    const chavesSecoes = Object.keys(fc.secoes)
+    let perguntas = 0
+    for (let j = 0; j < chavesSecoes.length; j++) {
+      if (PADRAO_PERGUNTA.test(chavesSecoes[j])) perguntas++
+    }
+    return perguntas >= MIN_PERGUNTAS_FORMATO1_VALIDO
+  }
+
+  // ---------- CONVERSÃO site → Formato 1 (réplica inline da ponte; sem gravação) ----------
+  const converterPushParaFormato1 = (p, ctx) => {
+    const str = (v) => (v === undefined || v === null || typeof v === 'object' ? '' : String(v))
+    const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {})
+    const meta = obj(p.metadados || p.meta)
+    const dossieId = str(p.id_dossie || meta.dossie_id || ctx.site_lead_id || ctx.lead_id)
+    if (!dossieId) {
+      return { ok: false, codigo_erro: 'DOSSIE_ID_AUSENTE', motivo: 'nenhuma fonte para dossie.id' }
+    }
+    // Seções = chaves de pergunta _n_n do questionário (respostas). Chaves de controle e
+    // cadastro NÃO viram seção (lista de exclusão cumprida por construção).
+    const secoes = {}
+    const resp = obj(p.respostas)
+    const chavesResp = Object.keys(resp)
+    for (let r = 0; r < chavesResp.length; r++) {
+      const k = chavesResp[r]
+      if (!PADRAO_PERGUNTA.test(k)) continue
+      if (resp[k] === undefined || resp[k] === null) continue
+      secoes[k] = { resposta: resp[k] }
+    }
+    if (Object.keys(secoes).length === 0) {
+      return {
+        ok: false,
+        codigo_erro: 'FORMATO1_SECOES_VAZIAS',
+        motivo: 'Payload sem nenhuma seção de pergunta no padrão _n_n.',
+      }
+    }
+    const anexos = { balanco_patrimonial: null, dre: null, fluxo_de_caixa: null }
+    const fora = []
+    for (let g = 0; g < GRUPOS_ANEXOS.length; g++) {
+      const arr = Array.isArray(p[GRUPOS_ANEXOS[g]]) ? p[GRUPOS_ANEXOS[g]] : []
+      for (let k = 0; k < arr.length; k++) {
+        const nome = arr[k]
+        if (typeof nome !== 'string' || !nome) continue
+        if (/balanco|balancete|balan_o/i.test(nome)) {
+          if (!anexos.balanco_patrimonial) anexos.balanco_patrimonial = []
+          anexos.balanco_patrimonial.push(nome)
+        } else if (/dre/i.test(nome)) {
+          if (!anexos.dre) anexos.dre = []
+          anexos.dre.push(nome)
+        } else if (/fluxo/i.test(nome)) {
+          if (!anexos.fluxo_de_caixa) anexos.fluxo_de_caixa = []
+          anexos.fluxo_de_caixa.push(nome)
+        } else {
+          fora.push(nome)
+        }
+      }
+    }
+    return {
+      ok: true,
+      formato1: {
+        dossie: {
+          id: dossieId,
+          protocolo: str(p.protocolo || meta.protocolo || ctx.protocolo),
+          criado_em:
+            str(
+              p.site_created ||
+                p.criado_em ||
+                p.created ||
+                ctx.site_created ||
+                ctx.created_registro,
+            ) || null,
+          formato_interesse: str(ctx.formato_interesse),
+        },
+        cliente: {
+          razao_social: str(ctx.razao_social),
+          cnpj: str(ctx.cnpj),
+          respondente: str(ctx.nome_completo),
+          cargo: str(ctx.cargo),
+          email: str(ctx.email),
+          whatsapp: str(ctx.whatsapp),
+          setor: str(ctx.setor),
+          segmento: str(ctx.segmento),
+          autorizacao_devolutiva: str(ctx.autorizacao_devolutiva),
+          formato_interesse: str(ctx.formato_interesse),
+          versao_questionario: str(meta.versao_questionario || 'V7.2'),
+        },
+        secoes: secoes,
+        anexos: anexos,
+      },
+      anexos_fora: fora,
+    }
+  }
+
   // ---------- IDEMPOTÊNCIA POR site id ----------
   let localRecord = null
   try {
@@ -160,115 +260,105 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
   }
   const isNew = !localRecord
 
-  if (!isNew && localRecord) {
-    // JSON fields may return raw strings in some JSVM paths — decode defensively.
-    const toObj = (v) => {
-      if (v === null || v === undefined) return null
-      if (typeof v === 'object') return v
-      try {
-        return JSON.parse(v)
-      } catch (_) {
-        return v
-      }
-    }
-    const atualRespostas = toObj(localRecord.get('respostas'))
-    const atualDados = toObj(localRecord.get('dados_completos'))
-
-    // ---------- PROTEÇÃO DA AURORA TRADING (t8zia1qyovt9cof) ----------
-    // Proteção mínima: a reescrita do espelho NÃO ocorre quando a lead já
-    // possui FORMATO 1 VÁLIDO — quatro chaves canônicas (dossie/cliente/
-    // secoes/anexos) E seções com chaves de pergunta no padrão /_\d+_\d+/ em
-    // número >= 20. Razão: reescrever o espelho da Aurora com o payload bruto
-    // do Site a colocaria fora do caminho de idempotência e destruiria o
-    // Formato 1 válido aprovado. O limiar 20 fica muito acima do que o despejo
-    // bruto produz (secoes.respostas é UMA chave de controle, não vinte de
-    // pergunta), por isso a lead de Indústria (6e8y7ju5owgfpsl), com Formato 1
-    // INVÁLIDO, NÃO é protegida — o espelho dela é reescrito normalmente.
-    const MIN_PERGUNTAS_FORMATO1_VALIDO = 20
-    const PADRAO_PERGUNTA_PROTECAO = /_\d+_\d+/
-    function secoesFormato1Validas(fc) {
-      if (!fc || typeof fc !== 'object' || Array.isArray(fc)) return false
-      const chavesObrigatorias = ['dossie', 'cliente', 'secoes', 'anexos']
-      for (let i = 0; i < chavesObrigatorias.length; i++) {
-        if (!(chavesObrigatorias[i] in fc)) return false
-      }
-      if (!fc.secoes || typeof fc.secoes !== 'object' || Array.isArray(fc.secoes)) return false
-      let contagemPerguntas = 0
-      const chavesSecoes = Object.keys(fc.secoes)
-      for (let j = 0; j < chavesSecoes.length; j++) {
-        if (PADRAO_PERGUNTA_PROTECAO.test(chavesSecoes[j])) contagemPerguntas++
-      }
-      return contagemPerguntas >= MIN_PERGUNTAS_FORMATO1_VALIDO
-    }
-    const formato1ValidoExistente = secoesFormato1Validas(atualDados)
-
-    // ---------- IDEMPOTÊNCIA APENAS PARA CRIAÇÃO DE VERSÃO (rev.3, alínea b) ----------
-    // Mesmo conteúdo → NÃO cria versão nova (nenhuma chamada ao
-    // dossie_versoes_helper). MAS o espelho ainda é reescrito mais abaixo
-    // (alínea a) — exceto quando a lead já está em Formato 1 válido (proteção
-    // da Aurora), caso em que nada é tocado e a resposta indica o fato.
-    const mesmoConteudo =
-      JSON.stringify(atualRespostas === undefined ? null : atualRespostas) ===
-        JSON.stringify(itemRespostas) &&
-      JSON.stringify(atualDados === undefined ? null : atualDados) ===
-        JSON.stringify(corpo.dados_completos === undefined ? null : corpo.dados_completos)
-
-    if (mesmoConteudo && formato1ValidoExistente) {
+  let atualRespostas = null
+  let atualDados = null
+  let protegido = false
+  if (!isNew) {
+    try {
+      atualRespostas = lerJsonCampo(localRecord, 'respostas')
+      atualDados = lerJsonCampo(localRecord, 'dados_completos')
+      protegido = secoesFormato1Validas(atualDados)
+    } catch (errLeitura) {
+      // Falha fechada: se o estado atual não pode ser lido, o espelho NÃO é tocado.
+      protegido = true
       console.log(
-        '[LEADS_PUSH] idempotente + Formato 1 válido (proteção Aurora): nada escrito — lead=' +
+        '[LEADS_PUSH] leitura do estado atual falhou — espelho protegido (falha fechada): lead=' +
           localRecord.id +
-          ' siteId=' +
-          siteId,
+          ' — ' +
+          ((errLeitura && errLeitura.message) || String(errLeitura)),
       )
-      return e.json(200, {
-        success: true,
-        duplicado: true,
-        criado: false,
-        atualizado: false,
-        leadId: localRecord.id,
-      })
     }
+  }
+  // Comparável com o que o receptor grava: payload dentro do espelho e respostas.
+  const dadosComparaveis =
+    atualDados && typeof atualDados === 'object' && atualDados.payload !== undefined
+      ? atualDados.payload
+      : null
+  const mesmoConteudo =
+    !isNew &&
+    JSON.stringify(atualRespostas === undefined ? null : atualRespostas) ===
+      JSON.stringify(itemRespostas) &&
+    JSON.stringify(dadosComparaveis) ===
+      JSON.stringify(corpo.dados_completos === undefined ? null : corpo.dados_completos)
 
-    // ---------- VERSIONAMENTO PRÉVIO (apenas quando o conteúdo MUDA) ----------
-    if (!mesmoConteudo) {
+  // PROTEÇÃO DA AURORA (rev.4): lead com Formato 1 válido NÃO recebe nenhuma escrita
+  // (nem espelho, nem campos de cadastro, nem versão, nem ponte).
+  if (!isNew && protegido) {
+    console.log(
+      '[LEADS_PUSH] Formato 1 válido (proteção Aurora): nada escrito — lead=' + localRecord.id,
+    )
+    return e.json(200, {
+      success: true,
+      duplicado: mesmoConteudo,
+      criado: false,
+      atualizado: false,
+      espelho_protegido: true,
+      gravado: false,
+      leadId: localRecord.id,
+    })
+  }
+
+  // ---------- C2 — VERSIONAMENTO INLINE (conteúdo muda, espelho não protegido) ----------
+  if (!isNew && !protegido && !mesmoConteudo) {
+    const snapshotPush = {}
+    if (atualRespostas !== null && atualRespostas !== undefined) {
+      snapshotPush.respostas = atualRespostas
+    }
+    if (atualDados !== null && atualDados !== undefined) {
+      snapshotPush.dados_completos = atualDados
+    }
+    try {
+      // findFirstRecordByFilter NÃO aceita sort na JSVM — findRecordsByFilter
+      // com '-versao', limit 1 (a chamada anterior podia quebrar o versionamento).
+      let ultimaVersaoPush = null
       try {
-        // CORREÇÃO 2 (rev.4): versionamento INLINE — sem require entre hooks
-        // (falhava na JSVM com 'Invalid module'). Mesma semântica do helper:
-        // snapshot do estado anterior em dossies_versoes, versão sequencial.
-        const snapshotPush = {}
-        if (atualRespostas !== null && atualRespostas !== undefined) {
-          snapshotPush.respostas = atualRespostas
-        }
-        if (atualDados !== null && atualDados !== undefined) {
-          snapshotPush.dados_completos = atualDados
-        }
-        let ultimaVersaoPush = null
-        try {
-          ultimaVersaoPush = $app.findFirstRecordByFilter(
-            'dossies_versoes',
-            'lead = {:lead}',
-            { lead: localRecord.id },
-            '-versao',
-          )
-        } catch (_) {}
-        const proximaVersaoPush = ultimaVersaoPush
-          ? Number(ultimaVersaoPush.getInt('versao') || 0) + 1
-          : 1
-        const colVersPush = $app.findCollectionByNameOrId('dossies_versoes')
-        const regVersPush = new Record(colVersPush)
-        regVersPush.set('lead', localRecord.id)
-        regVersPush.set('versao', proximaVersaoPush)
-        regVersPush.set('dados_entrada', snapshotPush)
-        regVersPush.set('motivo', 'push_site')
-        $app.save(regVersPush)
-        console.log('[LEADS_PUSH] versão prévia criada: ' + proximaVersaoPush)
-      } catch (errVers) {
-        console.log('[LEADS_PUSH] falha ao versionar antes de sobrescrever: ' + errVers.message)
-      }
+        const versoesAnteriores = $app.findRecordsByFilter(
+          'dossies_versoes',
+          'lead = {:lead}',
+          '-versao',
+          1,
+          0,
+          { lead: localRecord.id },
+        )
+        ultimaVersaoPush =
+          versoesAnteriores && versoesAnteriores.length > 0 ? versoesAnteriores[0] : null
+      } catch (_) {}
+      const proximaVersaoPush = ultimaVersaoPush
+        ? Number(ultimaVersaoPush.getInt('versao') || 0) + 1
+        : 1
+      const colVersPush = $app.findCollectionByNameOrId('dossies_versoes')
+      const regVersPush = new Record(colVersPush)
+      regVersPush.set('lead', localRecord.id)
+      regVersPush.set('versao', proximaVersaoPush)
+      regVersPush.set('dados_entrada', snapshotPush)
+      regVersPush.set('motivo', 'push_site')
+      $app.save(regVersPush)
+      console.log('[LEADS_PUSH] versão prévia criada: ' + proximaVersaoPush)
+    } catch (errVers) {
+      // C2 falha fechada: sem cópia da versão anterior, NÃO sobrescreve.
+      console.log(
+        '[LEADS_PUSH] falha ao versionar antes de sobrescrever (gravação abortada): ' +
+          ((errVers && errVers.message) || String(errVers)),
+      )
+      return e.json(500, {
+        success: false,
+        message: 'falha_ao_versionar',
+        detalhe: (errVers && errVers.message) || String(errVers),
+      })
     }
   }
 
-  // ---------- GRAVAÇÃO (ALÍNEA a — ESPELHO SEMPRE REESCRITO) ----------
+  // ---------- GRAVAÇÃO ----------
   const leadsCol = $app.findCollectionByNameOrId('leads')
   const rec = isNew ? new Record(leadsCol) : localRecord
   const cad = corpo.cadastro || {}
@@ -282,15 +372,11 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
       }
     : { protocolo: corpo.protocolo || '#VM-' + siteId, respostas: itemRespostas, via: 'push_site' }
 
-  rec.set('protocolo', corpo.protocolo || '#VM-' + siteId)
+  rec.set('site_lead_id', siteId)
   if (isNew) {
-    rec.set('site_lead_id', siteId)
-    // (c) status do Site, padrão 'novo' — SEM filtro nem rebaixamento
     rec.set('status', (corpo.status || 'novo').toString().toLowerCase())
   }
-  // (d) atualização: status atual PRESERVADO — só campos de conteúdo
-  // CORREÇÃO 1 (rev.4): campo AUSENTE no corpo não altera o valor existente.
-  // Gravação só ocorre na criação ou quando o campo vem no corpo (ou no cadastro).
+  // C1 — campo AUSENTE no corpo não altera o valor existente (na criação grava o que veio).
   const gravarSePresente = (campo, valor, presenteNoCorpo) => {
     if (isNew || presenteNoCorpo) rec.set(campo, valor)
   }
@@ -342,9 +428,21 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
   )
   gravarSePresente('setor', corpo.setor || '', corpo.setor !== undefined)
   gravarSePresente('segmento', corpo.segmento || '', corpo.segmento !== undefined)
-  rec.set('faturamento_mensal', corpo.faturamento_mensal || cad.faturamento || '')
-  rec.set('plano_interesse', corpo.plano_interesse || '')
-  rec.set('responsavel_envio', corpo.responsavel_envio || cad.nomeCompleto || '')
+  gravarSePresente(
+    'faturamento_mensal',
+    corpo.faturamento_mensal || cad.faturamento || '',
+    corpo.faturamento_mensal !== undefined || cad.faturamento !== undefined,
+  )
+  gravarSePresente(
+    'plano_interesse',
+    corpo.plano_interesse || '',
+    corpo.plano_interesse !== undefined,
+  )
+  gravarSePresente(
+    'responsavel_envio',
+    corpo.responsavel_envio || cad.nomeCompleto || '',
+    corpo.responsavel_envio !== undefined || cad.nomeCompleto !== undefined,
+  )
   if (corpo.membro_fundador !== undefined) {
     rec.set('membro_fundador', Boolean(corpo.membro_fundador))
   }
@@ -355,21 +453,84 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
     if (corpo.parceiro_email) rec.set('parceiro_email', corpo.parceiro_email)
   }
 
-  // (a) ALÍNEA a — ESPELHO SEMPRE REESCRITO: o payload bruto integral RECEBIDO
-  //     nesta requisição é gravado em dados_completos em TODA recepção,
-  //     independentemente de respostas ter mudado ou não. respostas como OBJETO
-  //     (nunca texto serializado) — a ponte recorta por /_\d+_\d+/ quando
-  //     necessário. Exceção ÚNICA: a proteção da Aurora (Formato 1 válido)
-  //     impede a reescrita — o caminho só chega aqui quando a lead NÃO está em
-  //     Formato 1 válido (ver bloco PROTEÇÃO DA AURORA acima).
-  rec.set('dados_completos', JSON.stringify(brutoRecebido))
-  rec.set('respostas', JSON.stringify(itemRespostas))
-  if (!isNew) {
-    rec.set('site_lead_id', siteId)
+  // ---------- C3 — PONTE INLINE (status 'novo' + sem Formato 1 válido + espelho não protegido) ----------
+  let dadosFinal = JSON.stringify(brutoRecebido)
+  let respostasFinal = JSON.stringify(itemRespostas)
+  let ponte = { executada: false }
+  if (!protegido && String(rec.get('status') || '') === 'novo') {
+    const tPonte = new Date().getTime()
+    ponte = { executada: true, ok: false }
+    try {
+      const dcCorpo =
+        corpo.dados_completos &&
+        typeof corpo.dados_completos === 'object' &&
+        !Array.isArray(corpo.dados_completos)
+          ? corpo.dados_completos
+          : {}
+      const pBody = Object.assign({}, dcCorpo, {
+        respostas: itemRespostas,
+        protocolo: corpo.protocolo || '#VM-' + siteId,
+      })
+      const ctxP = {
+        lead_id: rec.id,
+        site_lead_id: siteId,
+        protocolo: String(rec.get('protocolo') || ''),
+        site_created: String(rec.get('site_created') || corpo.created || ''),
+        created_registro: String(rec.get('created') || ''),
+        formato_interesse: String(rec.get('formato_interesse') || ''),
+        razao_social: String(rec.get('razao_social') || ''),
+        cnpj: String(rec.get('cnpj') || ''),
+        nome_completo: String(rec.get('nome_completo') || ''),
+        cargo: String(rec.get('cargo') || ''),
+        email: String(rec.get('email') || ''),
+        whatsapp: String(rec.get('whatsapp') || ''),
+        setor: String(rec.get('setor') || ''),
+        segmento: String(rec.get('segmento') || ''),
+        autorizacao_devolutiva: String(rec.get('autorizacao_devolutiva') || ''),
+      }
+      const conv = converterPushParaFormato1(pBody, ctxP)
+      if (conv.ok && secoesFormato1Validas(conv.formato1)) {
+        dadosFinal = JSON.stringify(conv.formato1)
+        // Bruto preservado em respostas.payload_original_site (mesma regra da ponte).
+        respostasFinal = JSON.stringify(
+          Object.assign({}, itemRespostas, { payload_original_site: brutoRecebido }),
+        )
+        rec.set('origem', 'convertido')
+        ponte.ok = true
+        ponte.secoes = Object.keys(conv.formato1.secoes).length
+        ponte.anexos_fora = conv.anexos_fora.length
+      } else {
+        ponte.codigo_erro = conv.codigo_erro || 'FORMATO1_INCOMPLETO'
+        ponte.motivo =
+          conv.motivo || 'Formato 1 não atingiu o critério de 4 chaves + ≥20 seções _n_n'
+      }
+    } catch (errPonte) {
+      // Falha da ponte NÃO reverte o espelho: grava-se o bruto e o erro vai na resposta.
+      ponte.codigo_erro = 'EXCECAO_PONTE'
+      ponte.motivo = (errPonte && errPonte.message) || String(errPonte)
+    }
+    ponte.duracao_ms = new Date().getTime() - tPonte
+    console.log(
+      '[E3A2_PONTE_F1] ponte inline no receptor: lead=' +
+        rec.id +
+        ' ok=' +
+        ponte.ok +
+        ' codigo=' +
+        (ponte.codigo_erro || '-') +
+        ' duracao_ms=' +
+        ponte.duracao_ms,
+    )
   }
-  rec.set('site_created', corpo.created || '')
-  rec.set('site_updated', corpo.updated || '')
-  rec.set('synced_at', new Date().toISOString())
+
+  // ---------- ESPELHO (não protegido) ----------
+  if (!protegido) {
+    rec.set('protocolo', corpo.protocolo || '#VM-' + siteId)
+    rec.set('dados_completos', dadosFinal)
+    rec.set('respostas', respostasFinal)
+    gravarSePresente('site_created', corpo.created || '', corpo.created !== undefined)
+    gravarSePresente('site_updated', corpo.updated || '', corpo.updated !== undefined)
+    rec.set('synced_at', new Date().toISOString())
+  }
 
   try {
     $app.save(rec)
@@ -386,6 +547,8 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
       rec.id +
       ' siteId=' +
       siteId +
+      ' protegido=' +
+      protegido +
       ' tempoMs=' +
       (fimMs - inicioMs),
   )
@@ -395,7 +558,25 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
     criado: isNew,
     atualizado: !isNew,
     duplicado: false,
+    espelho_protegido: protegido,
     leadId: rec.id,
     tempo_ms: fimMs - inicioMs,
+    ponte: ponte,
   })
+}
+
+// Registro em globalThis (padrão GUARD-1b): callbacks de rota rodam em VM
+// re-vinculada — a rota oficial e a rota temporária de prova leem o canal.
+;(function () {
+  const host = typeof globalThis !== 'undefined' ? globalThis : this
+  host.$leadsPushReceptorE3A = { executar: executarReceptorPush }
+  console.log('[LEADS_PUSH] receptor registrado em globalThis.$leadsPushReceptorE3A')
+})()
+
+routerAdd('POST', '/backend/v1/leads/push', (e) => {
+  const host = typeof globalThis !== 'undefined' ? globalThis : this
+  if (host && host.$leadsPushReceptorE3A && host.$leadsPushReceptorE3A.executar) {
+    return host.$leadsPushReceptorE3A.executar(e)
+  }
+  return e.json(500, { success: false, message: 'receptor_indisponivel' })
 })
