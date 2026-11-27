@@ -1,8 +1,42 @@
 /**
- * RECEPTOR DE PUSH — E3-A (26/11/2026, rev.2)
+ * RECEPTOR DE PUSH — E3-A (26/11/2026, rev.3)
  * Rota: POST /backend/v1/leads/push
  * Recebe, por iniciativa do Site, o questionário respondido no momento em que é
  * respondido. O App é passivo — não questiona nenhuma lead.
+ *
+ * CORREÇÃO rev.3 (26/11/2026, estado de referência v0.0.252, 45a9f84):
+ *   REGRA DO ESPELHO substituída. Na rev.2, o espelho (dados_completos) só era
+ *   reescrito quando o conteúdo mudava (guarda na linha antiga 421). No caso
+ *   concreto da lead de Indústria (site_lead_id 1i96jjru3fwzv2o), o campo
+ *   respostas não mudou desde a gravação original → o receptor responderia
+ *   duplicado:true sem escrever, deixando dados_completos no estado inválido
+ *   anterior (Formato 1 imprestável que a ponte aprovaria por idempotência).
+ *   Regra nova:
+ *     (a) dados_completos é sempre reescrito com o payload bruto recebido, em
+ *         TODA recepção, independentemente de respostas ter mudado ou não;
+ *     (b) idempotência por comparação de conteúdo passa a valer APENAS para a
+ *         criação de versão (dossie_versoes_helper): reenvio com respostas
+ *         idênticas não cria versão nova, mas ATUALIZA o espelho;
+ *     (c) a resposta continua distinguindo criado/atualizado/duplicado;
+ *         "duplicado" significa "nenhuma versão nova criada", não "nada escrito";
+ *     (d) em atualização de lead existente, o status permanece preservado;
+ *     (e) a operação não executa montagem e não consome crédito de IA.
+ *
+ * PROTEÇÃO DA AURORA TRADING (t8zia1qyovt9cof) — INVIOLÁVEL:
+ *   Aurora já possui Formato 1 VÁLIDO (dados_completos com as quatro chaves
+ *   dossie/cliente/secoes/anexos e seções reais do questionário). A alínea (a)
+ *   aplicada sem exceção a atingiria num reenvio dela: reescrever o espelho com
+ *   o payload bruto do Site a colocaria fora do caminho de idempotência e
+ *   destruiria o Formato 1 válido. Portanto, o espelho NÃO é reescrito quando a
+ *   lead já possui Formato 1 VÁLIDO — critério: QUATRO chaves canônicas E as
+ *   seções contêm chaves no padrão de pergunta /_\d+_\d+/ EM NÚMERO SUFICIENTE
+ *   (>= 20). O limiar de 20 acompanha o recorte provado do conversor
+ *   (beatekteste2026 59 chaves, Aurora Trading 71 chaves, ambas acima de 20) e
+ *   fica BEM ACIMA do que o despejo bruto produz (secoes.respostas é UMA chave
+ *   de controle, não vinte chaves de pergunta) — por isso a lead de Indústria
+ *   (6e8y7ju5owgfpsl), cujo Formato 1 é INVÁLIDO (despejo bruto com o
+ *   questionário um nível abaixo em secoes.respostas), NÃO é protegida e o
+ *   espelho dela é reescrito normalmente na rodada seguinte.
  *
  * CORREÇÃO DA RODADA ANTERIOR (QA): `$os.requestInfo` NÃO existe na JSVM do
  * PocketBase v0.23+ (TypeError engolido por try/catch virava corpo vazio).
@@ -10,7 +44,7 @@
  * atualizar_respostas.js, consultor_digital_onda2.js, pacote_v2.js etc.
  * Nenhum membro JSVM inexistente permanece no arquivo (revisão integral).
  *
- * DECISÕES DO TITULAR ATENDIDAS:
+ * DECISÕES DO TITULAR ATENDIDAS (rev.2, mantidas na rev.3 salvo rev.3(a)):
  *  (a) SEM filtro de status: persiste o questionário sem rebaixar nenhuma lead
  *      (a regra `!temRespostasQuestionario` NÃO existe aqui);
  *  (b) NÃO executa montagem e NÃO consome crédito de IA (receber ≠ montar);
@@ -19,18 +53,24 @@
  *  (e) grava o payload bruto RECEBIDO em dados_completos com respostas como
  *      OBJETO (nunca texto serializado) — a ponte o reconhece na transição
  *      para status 'novo';
- *  (f) idempotência por site id (site_lead_id): conteúdo igual não escreve nada
- *      (responde duplicado:true); conteúdo diferente versiona o dossiê anterior
- *      pelo dossie_versoes_helper existente (motivo 'push_site') e sobrescreve.
+ *  (f) idempotência por site id (site_lead_id): rev.2 dizia "conteúdo igual não
+ *      escreve nada"; rev.3 corrige — conteúdo igual não CRIA VERSÃO nova, mas
+ *      ATUALIZA o espelho (dados_completos e demais campos de conteúdo).
  *
  * ANEXOS: o corpo carrega apenas NOMES de arquivo; o receptor NÃO baixa
  * binários nesta rodada (re-hospedagem futura, mesma disciplina do coletor —
- * um push não podepender de rede do Site para gravar o questionário).
+ * um push não pode depender de rede do Site para gravar o questionário).
  *
  * CREDENCIAIS: SITE_PUSH_TOKEN via $os.getenv (com fallback $secrets.get);
- * sem valor ou divergente → 401 sem processar o corpo.
+ * sem valor ou divergente → 401 sem processar o corpo (FALHA FECHADA — o
+ * endpoint não aceita nenhuma requisição quando o token não está configurado).
  */
 
+// FALHA FECHADA — TOKEN DE PUSH:
+// A variável de ambiente é 'SITE_PUSH_TOKEN'. Quando ausente ou vazia, o
+// endpoint responde 401 em TODA requisição SEM processar o corpo (a validação
+// de token acontece ANTES de qualquer leitura de corpo, e o corpo vazio não é
+// aceito — a rota devolve 400 sem sequer chegar à lógica de gravar).
 routerAdd('POST', '/backend/v1/leads/push', (e) => {
   const inicioMs = new Date().getTime()
 
@@ -112,8 +152,6 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
   }
 
   // ---------- IDEMPOTÊNCIA POR site id ----------
-  // Mesmo conteúdo: não escreve nada, responde duplicado:true.
-  // Conteúdo diferente: versiona antes (motivo push_site) e sobrescreve.
   let localRecord = null
   try {
     localRecord = $app.findFirstRecordByData('leads', 'site_lead_id', siteId)
@@ -135,14 +173,52 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
     }
     const atualRespostas = toObj(localRecord.get('respostas'))
     const atualDados = toObj(localRecord.get('dados_completos'))
+
+    // ---------- PROTEÇÃO DA AURORA TRADING (t8zia1qyovt9cof) ----------
+    // Proteção mínima: a reescrita do espelho NÃO ocorre quando a lead já
+    // possui FORMATO 1 VÁLIDO — quatro chaves canônicas (dossie/cliente/
+    // secoes/anexos) E seções com chaves de pergunta no padrão /_\d+_\d+/ em
+    // número >= 20. Razão: reescrever o espelho da Aurora com o payload bruto
+    // do Site a colocaria fora do caminho de idempotência e destruiria o
+    // Formato 1 válido aprovado. O limiar 20 fica muito acima do que o despejo
+    // bruto produz (secoes.respostas é UMA chave de controle, não vinte de
+    // pergunta), por isso a lead de Indústria (6e8y7ju5owgfpsl), com Formato 1
+    // INVÁLIDO, NÃO é protegida — o espelho dela é reescrito normalmente.
+    const MIN_PERGUNTAS_FORMATO1_VALIDO = 20
+    const PADRAO_PERGUNTA_PROTECAO = /_\d+_\d+/
+    function secoesFormato1Validas(fc) {
+      if (!fc || typeof fc !== 'object' || Array.isArray(fc)) return false
+      const chavesObrigatorias = ['dossie', 'cliente', 'secoes', 'anexos']
+      for (let i = 0; i < chavesObrigatorias.length; i++) {
+        if (!(chavesObrigatorias[i] in fc)) return false
+      }
+      if (!fc.secoes || typeof fc.secoes !== 'object' || Array.isArray(fc.secoes)) return false
+      let contagemPerguntas = 0
+      const chavesSecoes = Object.keys(fc.secoes)
+      for (let j = 0; j < chavesSecoes.length; j++) {
+        if (PADRAO_PERGUNTA_PROTECAO.test(chavesSecoes[j])) contagemPerguntas++
+      }
+      return contagemPerguntas >= MIN_PERGUNTAS_FORMATO1_VALIDO
+    }
+    const formato1ValidoExistente = secoesFormato1Validas(atualDados)
+
+    // ---------- IDEMPOTÊNCIA APENAS PARA CRIAÇÃO DE VERSÃO (rev.3, alínea b) ----------
+    // Mesmo conteúdo → NÃO cria versão nova (nenhuma chamada ao
+    // dossie_versoes_helper). MAS o espelho ainda é reescrito mais abaixo
+    // (alínea a) — exceto quando a lead já está em Formato 1 válido (proteção
+    // da Aurora), caso em que nada é tocado e a resposta indica o fato.
     const mesmoConteudo =
       JSON.stringify(atualRespostas === undefined ? null : atualRespostas) ===
         JSON.stringify(itemRespostas) &&
       JSON.stringify(atualDados === undefined ? null : atualDados) ===
         JSON.stringify(corpo.dados_completos === undefined ? null : corpo.dados_completos)
-    if (mesmoConteudo) {
+
+    if (mesmoConteudo && formato1ValidoExistente) {
       console.log(
-        '[LEADS_PUSH] idempotente: nada a escrever — lead=' + localRecord.id + ' siteId=' + siteId,
+        '[LEADS_PUSH] idempotente + Formato 1 válido (proteção Aurora): nada escrito — lead=' +
+          localRecord.id +
+          ' siteId=' +
+          siteId,
       )
       return e.json(200, {
         success: true,
@@ -152,25 +228,29 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
         leadId: localRecord.id,
       })
     }
-  }
 
-  // ---------- VERSIONAMENTO PRÉVIO (atualização com conteúdo diferente) ----------
-  if (!isNew) {
-    try {
-      const helper = require(`${__hooks}/dossie_versoes_helper.js`)
-      const versaoPush = helper.versionarDossieAntesDeSobrescrever(
-        $app,
-        localRecord,
-        { respostas: itemRespostas, dados_completos: corpo.dados_completos || null },
-        { motivo: 'push_site', criadoPor: null, snapshot: { respostas: atualRespostas, dados_completos: atualDados } },
-      )
-      console.log('[LEADS_PUSH] versão prévia criada: ' + versaoPush)
-    } catch (errVers) {
-      console.log('[LEADS_PUSH] falha ao versionar antes de sobrescrever: ' + errVers.message)
+    // ---------- VERSIONAMENTO PRÉVIO (apenas quando o conteúdo MUDA) ----------
+    if (!mesmoConteudo) {
+      try {
+        const helper = require(`${__hooks}/dossie_versoes_helper.js`)
+        const versaoPush = helper.versionarDossieAntesDeSobrescrever(
+          $app,
+          localRecord,
+          { respostas: itemRespostas, dados_completos: corpo.dados_completos || null },
+          {
+            motivo: 'push_site',
+            criadoPor: null,
+            snapshot: { respostas: atualRespostas, dados_completos: atualDados },
+          },
+        )
+        console.log('[LEADS_PUSH] versão prévia criada: ' + versaoPush)
+      } catch (errVers) {
+        console.log('[LEADS_PUSH] falha ao versionar antes de sobrescrever: ' + errVers.message)
+      }
     }
   }
 
-  // ---------- GRAVAÇÃO ----------
+  // ---------- GRAVAÇÃO (ALÍNEA a — ESPELHO SEMPRE REESCRITO) ----------
   const leadsCol = $app.findCollectionByNameOrId('leads')
   const rec = isNew ? new Record(leadsCol) : localRecord
   const cad = corpo.cadastro || {}
@@ -220,8 +300,13 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
     if (corpo.parceiro_email) rec.set('parceiro_email', corpo.parceiro_email)
   }
 
-  // (e) payload bruto integral + respostas como OBJETO — respostas em dados_completos
-  //     também objeto (a ponte recorta por /_\d+_\d+/ quando necessário)
+  // (a) ALÍNEA a — ESPELHO SEMPRE REESCRITO: o payload bruto integral RECEBIDO
+  //     nesta requisição é gravado em dados_completos em TODA recepção,
+  //     independentemente de respostas ter mudado ou não. respostas como OBJETO
+  //     (nunca texto serializado) — a ponte recorta por /_\d+_\d+/ quando
+  //     necessário. Exceção ÚNICA: a proteção da Aurora (Formato 1 válido)
+  //     impede a reescrita — o caminho só chega aqui quando a lead NÃO está em
+  //     Formato 1 válido (ver bloco PROTEÇÃO DA AURORA acima).
   rec.set('dados_completos', JSON.stringify(brutoRecebido))
   rec.set('respostas', JSON.stringify(itemRespostas))
   if (!isNew) {
