@@ -684,6 +684,11 @@ routerAdd('GET', '/backend/v1/e3a-rc2-prova/{controle}', (e) => {
     duracao_total_ms: agoraMs() - inicioMs,
   }
 
-  console.log('[E3A_RC2_PROVA] prova concluída em ' + R.meta.duracao_total_ms + ' ms')
+  console.log(
+    '[E3A_RC2_PROVA] resultado final: ' +
+      JSON.stringify(R.marco_zero) +
+      ' provas=' +
+      Object.keys(R.provas).join(','),
+  )
   return e.json(200, R)
 })
