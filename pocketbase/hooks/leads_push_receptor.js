@@ -3,7 +3,11 @@
  * Rota: POST /backend/v1/leads/push
  * Recebe, por iniciativa do Site, o questionário respondido. O App é passivo.
  *
- * CORREÇÕES rev.4 (27/11/2026):
+ * CORREÇÕES rev.5 (27/11/2026):
+ *   C1b — 'protocolo' entra na regra C1 (gravarSePresente): ausente no corpo não
+ *        sobrescreve o protocolo existente na lead (antes: set incondicional l.527).
+ *   C4 — rota temporária de prova e3a_prova_r257_temp REMOVIDA do projeto (resquício
+ *        único declarado na ETAPA 1d; nenhum routerAdd de prova resta).
  *   C1 — gravação condicional COMPLETA: campo ausente no corpo não altera o valor
  *        existente (gravarSePresente aplicado também a faturamento_mensal,
  *        plano_interesse, responsavel_envio, site_created, site_updated).
@@ -524,7 +528,8 @@ function executarReceptorPush(e) {
 
   // ---------- ESPELHO (não protegido) ----------
   if (!protegido) {
-    rec.set('protocolo', corpo.protocolo || '#VM-' + siteId)
+    // C1b — protocolo ausente no corpo NÃO sobrescreve o protocolo existente.
+    gravarSePresente('protocolo', corpo.protocolo || '#VM-' + siteId, corpo.protocolo !== undefined)
     rec.set('dados_completos', dadosFinal)
     rec.set('respostas', respostasFinal)
     gravarSePresente('site_created', corpo.created || '', corpo.created !== undefined)
