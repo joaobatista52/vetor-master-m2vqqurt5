@@ -64,26 +64,67 @@ routerAdd('GET', '/backend/v1/prova-e3a-x7k9q2m5v8', (e) => {
     out.lead_id = lead.id
     out.status_atual = String(lead.get('status') || '')
 
-    // (d) leitura do campo respostas DO REGISTRO (string JSON → objeto)
+    // (d) leitura do campo respostas DO REGISTRO — MÉTODO CORRIGIDO (rodada 2).
+    // DIAGNÓSTICO: na JSVM (goja), um campo JSON do schema lido via
+    // Record.get() pode voltar como BYTE ARRAY (objeto com .length numérico,
+    // nem string nem objeto puro) — padrão já provado neste projeto em
+    // e3a2_fixlead_close8f_temp.js (prova CLOSE-8F), que decodifica
+    // bytes→hex→UTF-8→JSON. A leitura anterior só tratava string e objeto
+    // puro; o byte array caía no ramo final e virava o erro falso
+    // "campo respostas vazio ou nao-objeto" — o registro estava populado.
     let respBruto = null
+    let respTipo = 'null'
     try {
       respBruto = lead.get('respostas')
     } catch (errGet) {
       out.erro = 'falha ao ler campo respostas: ' + ((errGet && errGet.message) || String(errGet))
       return e.json(500, out)
     }
-    let respObj = null
-    if (typeof respBruto === 'string' && respBruto.length > 0) {
-      try {
-        respObj = JSON.parse(respBruto)
-      } catch (errParse) {
-        out.erro =
-          'respostas nao e JSON valido: ' + ((errParse && errParse.message) || String(errParse))
-        return e.json(500, out)
+    respTipo = respBruto === null || respBruto === undefined ? 'null' : typeof respBruto
+    out.tipo_leitura_respostas = respTipo
+    function decodificarCampoJson(bruto) {
+      // 1) string JSON direta
+      if (typeof bruto === 'string' && bruto.length > 0) {
+        try {
+          return { obj: JSON.parse(bruto), via: 'string_json' }
+        } catch (errS) {
+          return { erro: 'string nao parseou: ' + errS.message }
+        }
       }
-    } else if (respBruto && typeof respBruto === 'object' && !Array.isArray(respBruto)) {
-      respObj = respBruto
+      // 2) BYTE ARRAY da JSVM (objeto com length numérico) → hex → UTF-8 → JSON
+      if (
+        bruto &&
+        typeof bruto === 'object' &&
+        typeof bruto.length === 'number' &&
+        bruto.length > 1
+      ) {
+        let hex = ''
+        for (let j = 0; j < bruto.length; j++) {
+          const h = (bruto[j] & 0xff).toString(16)
+          hex += h.length < 2 ? '0' + h : h
+        }
+        try {
+          return {
+            obj: JSON.parse(decodeURIComponent(hex.replace(/(.{2})/g, '%$1'))),
+            via: 'byte_array_utf8',
+          }
+        } catch (errB) {
+          return { erro: 'bytes nao decodificaram: ' + errB.message }
+        }
+      }
+      // 3) objeto decodificado nativamente pela JSVM
+      if (bruto && typeof bruto === 'object' && !Array.isArray(bruto)) {
+        return { obj: bruto, via: 'objeto_nativo' }
+      }
+      return { erro: 'valor vazio ou tipo nao tratado: ' + typeof bruto }
     }
+    const decResp = decodificarCampoJson(respBruto)
+    if (decResp.erro) {
+      out.erro = 'campo respostas ilegivel: ' + decResp.erro + ' — reenvio NAO executado'
+      return e.json(500, out)
+    }
+    const respObj = decResp.obj
+    out.via_leitura_respostas = decResp.via
     if (!respObj || typeof respObj !== 'object' || Array.isArray(respObj)) {
       out.erro = 'campo respostas vazio ou nao-objeto — reenvio NAO executado'
       return e.json(500, out)
@@ -402,15 +443,16 @@ routerAdd('GET', '/backend/v1/prova-e3a-x7k9q2m5v8', (e) => {
     out.contagem_chaves_respostas_depois = null
     try {
       const leadDepois = $app.findRecordById('leads', '6e8y7ju5owgfpsl')
-      const respDepois = leadDepois.get('respostas')
-      let objDepois = null
-      if (typeof respDepois === 'string') objDepois = JSON.parse(respDepois)
-      else if (respDepois && typeof respDepois === 'object') objDepois = respDepois
+      // mesmo método corrigido de leitura (byte array da JSVM coberto)
+      const decDepois = decodificarCampoJson(leadDepois.get('respostas'))
+      const objDepois = decDepois.erro ? null : decDepois.obj
+      out.via_leitura_respostas_depois = decDepois.via || decDepois.erro || null
       out.contagem_chaves_respostas_depois = objDepois ? Object.keys(objDepois).length : null
       out.status_depois = String(leadDepois.get('status') || '')
-      const dcDepois = leadDepois.get('dados_completos')
-      out.tamanho_dados_completos_depois =
-        typeof dcDepois === 'string' ? dcDepois.length : JSON.stringify(dcDepois || '').length
+      const dcDecDepois = decodificarCampoJson(leadDepois.get('dados_completos'))
+      out.tamanho_dados_completos_depois = dcDecDepois.obj
+        ? JSON.stringify(dcDecDepois.obj).length
+        : null
     } catch (errPos) {
       out.erro_leitura_pos = String((errPos && errPos.message) || errPos)
     }
