@@ -232,18 +232,36 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
     // ---------- VERSIONAMENTO PRÉVIO (apenas quando o conteúdo MUDA) ----------
     if (!mesmoConteudo) {
       try {
-        const helper = require(`${__hooks}/dossie_versoes_helper.js`)
-        const versaoPush = helper.versionarDossieAntesDeSobrescrever(
-          $app,
-          localRecord,
-          { respostas: itemRespostas, dados_completos: corpo.dados_completos || null },
-          {
-            motivo: 'push_site',
-            criadoPor: null,
-            snapshot: { respostas: atualRespostas, dados_completos: atualDados },
-          },
-        )
-        console.log('[LEADS_PUSH] versão prévia criada: ' + versaoPush)
+        // CORREÇÃO 2 (rev.4): versionamento INLINE — sem require entre hooks
+        // (falhava na JSVM com 'Invalid module'). Mesma semântica do helper:
+        // snapshot do estado anterior em dossies_versoes, versão sequencial.
+        const snapshotPush = {}
+        if (atualRespostas !== null && atualRespostas !== undefined) {
+          snapshotPush.respostas = atualRespostas
+        }
+        if (atualDados !== null && atualDados !== undefined) {
+          snapshotPush.dados_completos = atualDados
+        }
+        let ultimaVersaoPush = null
+        try {
+          ultimaVersaoPush = $app.findFirstRecordByFilter(
+            'dossies_versoes',
+            'lead = {:lead}',
+            { lead: localRecord.id },
+            '-versao',
+          )
+        } catch (_) {}
+        const proximaVersaoPush = ultimaVersaoPush
+          ? Number(ultimaVersaoPush.getInt('versao') || 0) + 1
+          : 1
+        const colVersPush = $app.findCollectionByNameOrId('dossies_versoes')
+        const regVersPush = new Record(colVersPush)
+        regVersPush.set('lead', localRecord.id)
+        regVersPush.set('versao', proximaVersaoPush)
+        regVersPush.set('dados_entrada', snapshotPush)
+        regVersPush.set('motivo', 'push_site')
+        $app.save(regVersPush)
+        console.log('[LEADS_PUSH] versão prévia criada: ' + proximaVersaoPush)
       } catch (errVers) {
         console.log('[LEADS_PUSH] falha ao versionar antes de sobrescrever: ' + errVers.message)
       }
@@ -271,22 +289,59 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
     rec.set('status', (corpo.status || 'novo').toString().toLowerCase())
   }
   // (d) atualização: status atual PRESERVADO — só campos de conteúdo
-  rec.set('autorizacao_devolutiva', corpo.autorizacao_devolutiva || '')
-  rec.set('formato_interesse', corpo.formato_interesse || '')
-  rec.set(
+  // CORREÇÃO 1 (rev.4): campo AUSENTE no corpo não altera o valor existente.
+  // Gravação só ocorre na criação ou quando o campo vem no corpo (ou no cadastro).
+  const gravarSePresente = (campo, valor, presenteNoCorpo) => {
+    if (isNew || presenteNoCorpo) rec.set(campo, valor)
+  }
+  gravarSePresente(
+    'autorizacao_devolutiva',
+    corpo.autorizacao_devolutiva || '',
+    corpo.autorizacao_devolutiva !== undefined,
+  )
+  gravarSePresente(
+    'formato_interesse',
+    corpo.formato_interesse || '',
+    corpo.formato_interesse !== undefined,
+  )
+  gravarSePresente(
     'nome_completo',
     corpo.nome_completo || corpo.respondente || cad.nomeCompleto || cad.nome || '',
+    corpo.nome_completo !== undefined ||
+      corpo.respondente !== undefined ||
+      cad.nomeCompleto !== undefined ||
+      cad.nome !== undefined,
   )
-  rec.set('razao_social', corpo.razao_social || cad.empresa || cad.razao_social || '')
-  rec.set('cnpj', corpo.cnpj || cad.cnpj || '')
-  rec.set('cargo', corpo.cargo || cad.cargo || '')
-  rec.set(
+  gravarSePresente(
+    'razao_social',
+    corpo.razao_social || cad.empresa || cad.razao_social || '',
+    corpo.razao_social !== undefined || cad.empresa !== undefined || cad.razao_social !== undefined,
+  )
+  gravarSePresente(
+    'cnpj',
+    corpo.cnpj || cad.cnpj || '',
+    corpo.cnpj !== undefined || cad.cnpj !== undefined,
+  )
+  gravarSePresente(
+    'cargo',
+    corpo.cargo || cad.cargo || '',
+    corpo.cargo !== undefined || cad.cargo !== undefined,
+  )
+  gravarSePresente(
     'email',
     corpo.email || corpo.email_corporativo || cad.email || cad.emailCorporativo || '',
+    corpo.email !== undefined ||
+      corpo.email_corporativo !== undefined ||
+      cad.email !== undefined ||
+      cad.emailCorporativo !== undefined,
   )
-  rec.set('whatsapp', corpo.whatsapp || cad.whatsapp || cad.telefone || '')
-  rec.set('setor', corpo.setor || '')
-  rec.set('segmento', corpo.segmento || '')
+  gravarSePresente(
+    'whatsapp',
+    corpo.whatsapp || cad.whatsapp || cad.telefone || '',
+    corpo.whatsapp !== undefined || cad.whatsapp !== undefined || cad.telefone !== undefined,
+  )
+  gravarSePresente('setor', corpo.setor || '', corpo.setor !== undefined)
+  gravarSePresente('segmento', corpo.segmento || '', corpo.segmento !== undefined)
   rec.set('faturamento_mensal', corpo.faturamento_mensal || cad.faturamento || '')
   rec.set('plano_interesse', corpo.plano_interesse || '')
   rec.set('responsavel_envio', corpo.responsavel_envio || cad.nomeCompleto || '')
