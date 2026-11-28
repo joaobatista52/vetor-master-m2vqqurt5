@@ -59,6 +59,14 @@
  *       ponte.codigo_erro/ponte.motivo, confirmação 'espelho_gravado: true' e marca
  *       de log '[LEADS_PUSH] resultado_c_gravacao_concluida_falha_conversao'.
  *
+ * RODADA R-H rev2 (27/11/2026) — CORREÇÕES 1 E 2 NESTE ARQUIVO (fonte de anexos
+ * e titularidade por atribuição), bloco marcado "R-H rev2" dentro do callback.
+ * A classificação de anexos funde o PAYLOAD com os CAMPOS DE ARQUIVO do registro
+ * (contrato_social, certificacoes, documentacao_adicional) e atribui titularidade
+ * declarada por arquivo (critério objetivo + sinal transcrito); documento de
+ * empresa do grupo (Teksoar) vai para anexos.outras_empresas, nunca descartado.
+ * Ver docs/REGISTRO_OPERACIONAL.md (seção R-H).
+ *
  * PROTEÇÃO DA AURORA TRADING (t8zia1qyovt9cof) — INVIOLÁVEL.
  */
 
@@ -72,14 +80,6 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
     const PADRAO_PERGUNTA = /_\d+_\d+/
     const MIN_PERGUNTAS_FORMATO1_VALIDO = 20
     const CHAVES_FORMATO1 = ['dossie', 'cliente', 'secoes', 'anexos']
-    const GRUPOS_ANEXOS = [
-      'certificacoes',
-      'contrato_social',
-      'documentacao_adicional',
-      'demonstrativos',
-      'relatorios',
-      'complementares',
-    ]
 
     // ---------- CORREÇÃO 1 — funções auxiliares AGORA DENTRO DO CALLBACK ----------
     const limparTexto = (s) => (s || '').toString().trim()
@@ -134,6 +134,341 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
       }
       return perguntas >= MIN_PERGUNTAS_FORMATO1_VALIDO
     }
+
+    // ---------- R-H rev2 (27/11/2026) — FONTES FUNDIDAS + TITULARIDADE POR ATRIBUIÇÃO ----------
+    // CORREÇÃO 1 — FONTE DE ANEXOS: a classificação funde DUAS fontes:
+    //   (a) grupos do payload (certificacoes, contrato_social, documentacao_adicional,
+    //       demonstrativos, relatorios, complementares);
+    //   (b) campos de arquivo do REGISTRO (contrato_social, certificacoes,
+    //       documentacao_adicional) — nomes normalizados por listaNomesArquivoRH.
+    //   Causa-raiz dos três slots nulos na lead de Indústria (6e8y7ju5owgfpsl): as
+    //   rotinas varriam SOMENTE (a); os 11 arquivos reais viviam em (b).
+    // CORREÇÃO 2 — TITULARIDADE POR ATRIBUIÇÃO (revoga a regra de exclusão): todo
+    //   arquivo recebe titularidade declarada (anexos.titularidade) com critério
+    //   objetivo + sinal TRANSCRITO; NENHUM arquivo é descartado; documento de uma
+    //   empresa NUNCA preenche slot de dossiê de outra. Critérios:
+    //     S1 — nome contém token da razao_social da lead → titular = lead;
+    //     S2 — nome contém token de OUTRA empresa (≥4 letras, fora dos termos
+    //          contábeis/societários e fora dos tokens da razao_social) → titular =
+    //          essa empresa; NÃO entra em slot; vai para anexos.outras_empresas com
+    //          vínculo declarado (Teksoar — empresa do mesmo grupo com participação
+    //          de sócio, confirmado pelo titular em 27/11/2026);
+    //     S3 — nome SEM sinal de empresa (ex.: "Balanço ECD 2025", "DRE ECD 2025")
+    //          vindo de campo de arquivo do registro → titular = lead POR
+    //          CO-PRESENÇA: está no MESMO campo (contrato_social) que os demais
+    //          documentos cujo nome carrega a empresa da lead. Critério declarado
+    //          aqui e no Registro Operacional (seção R-H);
+    //     S4 — nome sem sinal de empresa vindo do payload do próprio push →
+    //          titular = lead (o payload pertence à própria lead).
+    //   Regras permanentes preservadas: vedado preencher slot vazio com documento
+    //   análogo/substituto; vedado descartar documento por pertencer ao grupo.
+    const TERMOS_CONTABEIS_SOCIETARIOS_RH = [
+      'ltda',
+      'limitada',
+      'eireli',
+      'epps',
+      'sociedade',
+      'anonima',
+      'companhia',
+      'empresa',
+      'balanco',
+      'balancos',
+      'balancete',
+      'balancetes',
+      'balan',
+      'dre',
+      'ecd',
+      'ecf',
+      'efd',
+      'sped',
+      'dctf',
+      'demonstracao',
+      'demonstracoes',
+      'demonstrativo',
+      'demonstrativos',
+      'financeiro',
+      'financeira',
+      'financeiros',
+      'financeiras',
+      'contabil',
+      'contabeis',
+      'contabilidade',
+      'contrato',
+      'contratual',
+      'social',
+      'consolidado',
+      'consolidada',
+      'consolidados',
+      'consolidadas',
+      'condensado',
+      'condensada',
+      'condensados',
+      'condensadas',
+      'certificacao',
+      'certificacoes',
+      'certificado',
+      'certificados',
+      'digital',
+      'digitais',
+      'documentacao',
+      'adicional',
+      'complementar',
+      'complementares',
+      'societario',
+      'societaria',
+      'alteracao',
+      'alteracoes',
+      'registro',
+      'junta',
+      'comercial',
+      'receita',
+      'federal',
+      'anual',
+      'exercicio',
+      'relatorio',
+      'relatorios',
+      'gerencial',
+      'gerenciais',
+      'gestao',
+      'tributario',
+      'tributarios',
+      'guia',
+      'guias',
+      'darf',
+      'simples',
+      'nacional',
+      'nota',
+      'notas',
+      'fiscal',
+      'fiscais',
+      'faturamento',
+      'folha',
+      'pagamento',
+      'ponto',
+      'atestado',
+      'capacidade',
+      'tecnica',
+      'tecnicas',
+      'socio',
+      'socios',
+      'participacao',
+      'participacoes',
+      'cotas',
+      'acoes',
+      'capital',
+      'subscricao',
+      'pessoa',
+      'juridica',
+      'cnae',
+      'inscricao',
+      'estadual',
+      'municipal',
+      'ficha',
+      'cadastral',
+      'modelo',
+      'mensal',
+      'mensais',
+      'trimestral',
+      'patrimonial',
+      'patrimonio',
+      'resultado',
+      'atos',
+      'assembleia',
+      'diretoria',
+      'procuracao',
+      'qualificacao',
+      'responsabilidade',
+      'administrador',
+      'administradores',
+      'consultoria',
+      'assessoria',
+      'engenharia',
+      'servicos',
+      'comercio',
+      'industria',
+      'distribuidora',
+      'transportes',
+      'construtora',
+      'fluxo',
+      'caixa',
+      'conciliacao',
+      'bancaria',
+      'bancarias',
+      'extrato',
+      'extratos',
+      'banco',
+      'cnpj',
+      'cpf',
+      'comprovante',
+      'declaracao',
+      'declaracoes',
+      'irpj',
+      'irpf',
+      'resumo',
+      'planilha',
+      'controle',
+      'lancamento',
+      'lancamentos',
+      'lev levantamento',
+      'levantamento',
+      'encerramento',
+      'pdf',
+      'xlsx',
+      'xls',
+      'docx',
+      'doc',
+      'odt',
+      'txt',
+      'csv',
+      'ods',
+      'zip',
+      'rar',
+      'ofx',
+      'xml',
+      'jpg',
+      'jpeg',
+      'png',
+    ]
+    const tokensDeTextoRH = (texto) =>
+      String(texto || '')
+        .toLowerCase()
+        .replace(/\.[a-z0-9]{2,5}$/, '')
+        .split(/[^a-zà-ú0-9]+/)
+    const tokenSignificativoRH = (t) =>
+      t && t.length >= 4 && !/^[0-9]+$/.test(t) && TERMOS_CONTABEIS_SOCIETARIOS_RH.indexOf(t) === -1
+    const listaNomesArquivoRH = (v) => {
+      if (v === null || v === undefined || v === '') return []
+      if (Array.isArray(v)) {
+        const out = []
+        for (let i = 0; i < v.length; i++) {
+          const s = v[i]
+          if (typeof s === 'string' && s.trim()) out.push(s.trim())
+        }
+        return out
+      }
+      if (typeof v === 'string') {
+        const t = v.trim()
+        if (!t) return []
+        if (t.charAt(0) === '[') {
+          try {
+            const j = JSON.parse(t)
+            if (Array.isArray(j)) return listaNomesArquivoRH(j)
+          } catch (_) {}
+        }
+        return [t]
+      }
+      return []
+    }
+    const classificarAnexosFusionadoRH = (p, ctx) => {
+      const anexos = {
+        balanco_patrimonial: null,
+        dre: null,
+        fluxo_de_caixa: null,
+        outras_empresas: null,
+        titularidade: {},
+      }
+      const fora = []
+      const vistos = {}
+      const ctxObj = ctx && typeof ctx === 'object' ? ctx : {}
+      const razaoTokens = []
+      const toksRazao = tokensDeTextoRH(ctxObj.razao_social)
+      for (let i = 0; i < toksRazao.length; i++) {
+        const t = toksRazao[i]
+        if (tokenSignificativoRH(t) && razaoTokens.indexOf(t) === -1) razaoTokens.push(t)
+      }
+      const atribuir = (nome, campoFonte) => {
+        if (typeof nome !== 'string' || !nome || vistos[nome]) return
+        vistos[nome] = true
+        const toksNome = tokensDeTextoRH(nome)
+        let outroToken = null
+        let tokenProprio = false
+        for (let i = 0; i < toksNome.length; i++) {
+          const t = toksNome[i]
+          if (!tokenSignificativoRH(t)) continue
+          if (razaoTokens.indexOf(t) !== -1) {
+            tokenProprio = true
+            continue
+          }
+          outroToken = t
+          break
+        }
+        const sinal =
+          'arquivo="' +
+          nome +
+          '"; campo=' +
+          campoFonte +
+          '; tokens_razao_social=[' +
+          razaoTokens.join(', ') +
+          ']'
+        if (outroToken) {
+          anexos.titularidade[nome] = {
+            titular: outroToken,
+            outra_empresa: true,
+            criterio: 'S2_nome_contem_token_de_outra_empresa',
+            sinal: sinal + '; token_nao_vinculado="' + outroToken + '"',
+            slot: null,
+            vinculo:
+              'empresa do mesmo grupo — participação de sócio (declarado pelo titular, 27/11/2026); arquivo PRESERVADO em área própria (anexos.outras_empresas); vedado usar em slot do dossiê da lead',
+          }
+          if (!anexos.outras_empresas) anexos.outras_empresas = []
+          anexos.outras_empresas.push({
+            arquivo: nome,
+            empresa: outroToken,
+            campo_fonte: campoFonte,
+            criterio: 'S2_nome_contem_token_de_outra_empresa',
+            sinal: sinal + '; token_nao_vinculado="' + outroToken + '"',
+            vinculo: 'mesmo grupo — participação de sócio (declarado pelo titular)',
+          })
+          return
+        }
+        const criterio =
+          campoFonte.indexOf('registro:') === 0
+            ? tokenProprio
+              ? 'S1_nome_contem_token_da_razao_social'
+              : 'S3_copresenca_no_campo_do_registro'
+            : tokenProprio
+              ? 'S1_nome_contem_token_da_razao_social'
+              : 'S4_payload_da_propria_lead'
+        let slot = null
+        if (/balanco|balancete|balan_o/i.test(nome)) slot = 'balanco_patrimonial'
+        else if (/dre/i.test(nome)) slot = 'dre'
+        else if (/fluxo/i.test(nome)) slot = 'fluxo_de_caixa'
+        anexos.titularidade[nome] = {
+          titular: 'lead',
+          outra_empresa: false,
+          criterio: criterio,
+          sinal: sinal,
+          slot: slot || 'sem_slot_canonico',
+        }
+        if (slot) {
+          if (!anexos[slot]) anexos[slot] = []
+          anexos[slot].push(nome)
+        } else {
+          fora.push(nome)
+        }
+      }
+      const grupos = [
+        'certificacoes',
+        'contrato_social',
+        'documentacao_adicional',
+        'demonstrativos',
+        'relatorios',
+        'complementares',
+      ]
+      for (let g = 0; g < grupos.length; g++) {
+        const arr = Array.isArray(p[grupos[g]]) ? p[grupos[g]] : []
+        for (let k = 0; k < arr.length; k++) atribuir(arr[k], 'payload:' + grupos[g])
+      }
+      const camposArquivo = ['contrato_social', 'certificacoes', 'documentacao_adicional']
+      for (let c = 0; c < camposArquivo.length; c++) {
+        const nomes = listaNomesArquivoRH(ctxObj[camposArquivo[c]])
+        for (let k = 0; k < nomes.length; k++) atribuir(nomes[k], 'registro:' + camposArquivo[c])
+      }
+      return { anexos: anexos, fora: fora }
+    }
+    // Compatibilidade de assinatura (payload apenas) — usada quando não há campos
+    // de arquivo no contexto (mesma semântica da ponte).
+    const classificarAnexosDoPayload = (p) => classificarAnexosFusionadoRH(p, {})
 
     // ---------- CÓPIA DA ROTINA DE CONVERSÃO (CORREÇÃO 3 — R-C rev5, autorização expressa do titular) ----------
     // CÓPIA de pocketbase/hooks/leads_ponte_formato1_e3a2.js — converterSiteParaFormato1
@@ -236,28 +571,12 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
             '.',
         }
       }
-      // (v) ETAPA 4 — anexos a partir do PAYLOAD DECODIFICADO (schema canônico).
-      const anexos = { balanco_patrimonial: null, dre: null, fluxo_de_caixa: null }
-      const fora = []
-      for (let g = 0; g < GRUPOS_ANEXOS.length; g++) {
-        const arr = Array.isArray(p[GRUPOS_ANEXOS[g]]) ? p[GRUPOS_ANEXOS[g]] : []
-        for (let k = 0; k < arr.length; k++) {
-          const nome = arr[k]
-          if (typeof nome !== 'string' || !nome) continue
-          if (/balanco|balancete|balan_o/i.test(nome)) {
-            if (!anexos.balanco_patrimonial) anexos.balanco_patrimonial = []
-            anexos.balanco_patrimonial.push(nome)
-          } else if (/dre/i.test(nome)) {
-            if (!anexos.dre) anexos.dre = []
-            anexos.dre.push(nome)
-          } else if (/fluxo/i.test(nome)) {
-            if (!anexos.fluxo_de_caixa) anexos.fluxo_de_caixa = []
-            anexos.fluxo_de_caixa.push(nome)
-          } else {
-            fora.push(nome)
-          }
-        }
-      }
+      // (v) ETAPA 4 — anexos FUSÃO R-H rev2: payload + campos de arquivo do
+      // registro (ctx carrega contrato_social, certificacoes e
+      // documentacao_adicional lidos do registro gravado). Ver bloco R-H acima.
+      const classificacaoRH = classificarAnexosFusionadoRH(p, ctx)
+      const anexos = classificacaoRH.anexos
+      const fora = classificacaoRH.fora
       return {
         ok: true,
         formato1: {
@@ -612,6 +931,10 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
           setor: String(rec.get('setor') || ''),
           segmento: String(rec.get('segmento') || ''),
           autorizacao_devolutiva: String(rec.get('autorizacao_devolutiva') || ''),
+          // R-H rev2 — campos de arquivo do registro como FONTE de anexos.
+          contrato_social: rec.get('contrato_social'),
+          certificacoes: rec.get('certificacoes'),
+          documentacao_adicional: rec.get('documentacao_adicional'),
         }
         const conv = converterPushParaFormato1(pBody, ctxP)
         if (conv.ok && secoesFormato1Validas(conv.formato1)) {
