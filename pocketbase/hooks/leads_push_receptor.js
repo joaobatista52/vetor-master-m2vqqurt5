@@ -71,6 +71,15 @@
  */
 
 // ================= INICIO DO ARQUIVO — nenhuma declaração de topo usada pelo handler =================
+
+// R-I (28/11/2026) — MARCA DE BOOT, PROVA DE DEPLOY (instrumentação de prova,
+// não lógica de negócio): console.log em NÍVEL DE TOPO do arquivo — executa no
+// boot da VM de carregamento, FORA de callback (permitido; callbacks de rota
+// rodam em VM re-vinculada e não leem o topo — Fato 5 do Registro Operacional).
+// A versão anterior (v0.0.271) NÃO tinha esta marca: se ela aparecer em execução
+// após o deploy, prova que a versão nova está em execução.
+console.log('[LEADS_PUSH_RECEPTOR] carregado - versao R-I v0.0.272')
+
 routerAdd('POST', '/backend/v1/leads/push', (e) => {
   // ===== INICIO DO CALLBACK (autossuficiente; nada fora dele é referenciado) =====
   try {

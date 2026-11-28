@@ -115,10 +115,32 @@
  * onRecordAfterUpdateSuccess — gatilho de montagem por evento). Este arquivo NÃO
  * o substitui: evento AFTER de modelo ≠ hook de requisição BEFORE — papéis
  * distintos, sem sobreposição.
+ *
+ * RODADA R-I (28/11/2026, ref. v0.0.272) — ESTE ARQUIVO (duas ações, nenhuma
+ * alteração de dado, nenhuma reconversão, nenhuma rota):
+ *   AÇÃO 1 — MARCA DE BOOT, PROVA DE DEPLOY: console.log em NÍVEL DE TOPO do
+ *     arquivo (executa no boot da VM de carregamento, FORA de callback —
+ *     permitido; callbacks rodam em VM re-vinculada e não leem o topo — Fato 5
+ *     do Registro Operacional). A versão anterior NÃO tinha esta marca.
+ *   AÇÃO 2 — ALINHAMENTO AO RECEPTOR (leads_push_receptor.js, bloco "R-H rev2"):
+ *     a classificação de anexos do callback funde DUAS FONTES — grupos do
+ *     payload PRIMEIRO e campos de arquivo do REGISTRO (contrato_social,
+ *     certificacoes, documentacao_adicional) como segunda origem — com as
+ *     MESMAS QUATRO REGRAS de titularidade (S1 nome↔razão social; S2 token de
+ *     outra empresa → anexos.outras_empresas, nunca em slot da lead; S3
+ *     co-presença no campo do registro; S4 payload da própria lead) e a mesma
+ *     vedação de preencher slot vazio com documento análogo. FUSÃO ADITIVA: a
+ *     rotina original por payload (`classificarAnexosDoPayload`, espelho e
+ *     callback) PERMANECE definida e funciona para quem já a usa. Código novo
+ *     escrito DENTRO do callback (inline = dentro do callback, Fato 5).
  */
 
 // ---------- Bloco de atribuição inicial MANTIDO (ver cabeçalho, Etapa 1c): ----------
 // espelho documental da versão rev.2; o callback abaixo não o usa.
+
+// R-I (28/11/2026) — MARCA DE BOOT, PROVA DE DEPLOY (instrumentação de prova,
+// não lógica de negócio). Ver cabeçalho, AÇÃO 1.
+console.log('[LEADS_PONTE_FORMATO1] carregado - versao R-I v0.0.272')
 
 globalThis.PONTE_FORMATO1_E3A2_VERSAO = 'E3A2-PONTE-1.1-REV2'
 
@@ -503,6 +525,14 @@ globalThis.$ponteFormato1E3A2 = (function () {
     }
 
     // ETAPA 4 — anexos a partir do PAYLOAD DECODIFICADO (schema canônico).
+    // NOTA R-I (28/11/2026): este espelho documental NÃO é usado por nenhum
+    // callback (grep: nada lê $ponteFormato1E3A2 — cabeçalho, Etapa 1c) e NÃO
+    // recebe a fusão R-I: a rotina classificarAnexosFusionadoRI vive DENTRO do
+    // callback (abaixo, bloco R-I l.774-1105), porque callback roda em VM
+    // re-vinculada e não lê este escopo (Fato 5). Referência sem definição aqui
+    // reproduziria o defeito da rev.3 (ReferenceError). A cópia OPERANTE do
+    // conversor, dentro do callback, chama classificarAnexosFusionadoRI(p, ctx)
+    // — réplica do receptor (l.583-588), com as mesmas 4 regras S1-S4.
     const classificacao = classificarAnexosDoPayload(p)
 
     return {
@@ -749,6 +779,329 @@ onRecordUpdateRequest((e) => {
     return secoes
   }
 
+  // ===================== R-I (28/11/2026) — FUSÃO DE FONTES + ATRIBUIÇÃO S1-S4 (INLINE NO CALLBACK) =====================
+  // MARCA DE ORIGEM: lógica replicada do RECEPTOR (pocketbase/hooks/leads_push_receptor.js),
+  // bloco "R-H rev2 (27/11/2026)" — o receptor é a FONTE DA VERDADE deste comportamento.
+  // Correspondência de trechos (ponte → receptor):
+  //   TERMOS_CONTABEIS_SOCIETARIOS_RI ........... receptor l.174-340 (TERMOS_CONTABEIS_SOCIETARIOS_RH)
+  //   tokensDeTextoRI / tokenSignificativoRI .... receptor l.341-347 (tokensDeTextoRH / tokenSignificativoRH)
+  //   listaNomesArquivoRI ....................... receptor l.348-370 (listaNomesArquivoRH)
+  //   classificarAnexosFusionadoRI .............. receptor l.371-477 (classificarAnexosFusionadoRH)
+  //   chamada na conversão ...................... receptor l.583-588 (converterPushParaFormato1, ETAPA 4)
+  // FUSÃO ADITIVA: classificarAnexosDoPayload (ABAIXO) permanece definida e funcionando
+  // para quem já a usa; a conversão (converterSiteParaFormato1, abaixo) passa a usar a
+  // rotina fundida — grupos do payload PRIMEIRO e campos de arquivo do REGISTRO
+  // (contrato_social, certificacoes, documentacao_adicional) como segunda origem — com as
+  // MESMAS QUATRO REGRAS de titularidade do receptor e o MESMO destino de documento de
+  // empresa do grupo (anexos.outras_empresas, JAMAIS em slot da lead). Arquivo sem nenhum
+  // sinal (sem token no nome e sem âncora de co-presença no campo) fica NÃO IDENTIFICADO,
+  // fora de slot (criterio S4/sem_slot).
+  const TERMOS_CONTABEIS_SOCIETARIOS_RI = [
+    'ltda',
+    'limitada',
+    'eireli',
+    'epps',
+    'sociedade',
+    'anonima',
+    'companhia',
+    'empresa',
+    'balanco',
+    'balancos',
+    'balancete',
+    'balancetes',
+    'balan',
+    'dre',
+    'ecd',
+    'ecf',
+    'efd',
+    'sped',
+    'dctf',
+    'demonstracao',
+    'demonstracoes',
+    'demonstrativo',
+    'demonstrativos',
+    'financeiro',
+    'financeira',
+    'financeiros',
+    'financeiras',
+    'contabil',
+    'contabeis',
+    'contabilidade',
+    'contrato',
+    'contratual',
+    'social',
+    'consolidado',
+    'consolidada',
+    'consolidados',
+    'consolidadas',
+    'condensado',
+    'condensada',
+    'condensados',
+    'condensadas',
+    'certificacao',
+    'certificacoes',
+    'certificado',
+    'certificados',
+    'digital',
+    'digitais',
+    'documentacao',
+    'adicional',
+    'complementar',
+    'complementares',
+    'societario',
+    'societaria',
+    'alteracao',
+    'alteracoes',
+    'registro',
+    'junta',
+    'comercial',
+    'receita',
+    'federal',
+    'anual',
+    'exercicio',
+    'relatorio',
+    'relatorios',
+    'gerencial',
+    'gerenciais',
+    'gestao',
+    'tributario',
+    'tributarios',
+    'guia',
+    'guias',
+    'darf',
+    'simples',
+    'nacional',
+    'nota',
+    'notas',
+    'fiscal',
+    'fiscais',
+    'faturamento',
+    'folha',
+    'pagamento',
+    'ponto',
+    'atestado',
+    'capacidade',
+    'tecnica',
+    'tecnicas',
+    'socio',
+    'socios',
+    'participacao',
+    'participacoes',
+    'cotas',
+    'acoes',
+    'capital',
+    'subscricao',
+    'pessoa',
+    'juridica',
+    'cnae',
+    'inscricao',
+    'estadual',
+    'municipal',
+    'ficha',
+    'cadastral',
+    'modelo',
+    'mensal',
+    'mensais',
+    'trimestral',
+    'patrimonial',
+    'patrimonio',
+    'resultado',
+    'atos',
+    'assembleia',
+    'diretoria',
+    'procuracao',
+    'qualificacao',
+    'responsabilidade',
+    'administrador',
+    'administradores',
+    'consultoria',
+    'assessoria',
+    'engenharia',
+    'servicos',
+    'comercio',
+    'industria',
+    'distribuidora',
+    'transportes',
+    'construtora',
+    'fluxo',
+    'caixa',
+    'conciliacao',
+    'bancaria',
+    'bancarias',
+    'extrato',
+    'extratos',
+    'banco',
+    'cnpj',
+    'cpf',
+    'comprovante',
+    'declaracao',
+    'declaracoes',
+    'irpj',
+    'irpf',
+    'resumo',
+    'planilha',
+    'controle',
+    'lancamento',
+    'lancamentos',
+    'lev levantamento',
+    'levantamento',
+    'encerramento',
+    'pdf',
+    'xlsx',
+    'xls',
+    'docx',
+    'doc',
+    'odt',
+    'txt',
+    'csv',
+    'ods',
+    'zip',
+    'rar',
+    'ofx',
+    'xml',
+    'jpg',
+    'jpeg',
+    'png',
+  ]
+  const tokensDeTextoRI = (texto) =>
+    String(texto || '')
+      .toLowerCase()
+      .replace(/\.[a-z0-9]{2,5}$/, '')
+      .split(/[^a-zà-ú0-9]+/)
+  const tokenSignificativoRI = (t) =>
+    t && t.length >= 4 && !/^[0-9]+$/.test(t) && TERMOS_CONTABEIS_SOCIETARIOS_RI.indexOf(t) === -1
+  const listaNomesArquivoRI = (v) => {
+    if (v === null || v === undefined || v === '') return []
+    if (Array.isArray(v)) {
+      const out = []
+      for (let i = 0; i < v.length; i++) {
+        const s = v[i]
+        if (typeof s === 'string' && s.trim()) out.push(s.trim())
+      }
+      return out
+    }
+    if (typeof v === 'string') {
+      const t = v.trim()
+      if (!t) return []
+      if (t.charAt(0) === '[') {
+        try {
+          const j = JSON.parse(t)
+          if (Array.isArray(j)) return listaNomesArquivoRI(j)
+        } catch (_) {}
+      }
+      return [t]
+    }
+    return []
+  }
+  const classificarAnexosFusionadoRI = (p, ctx) => {
+    const anexos = {
+      balanco_patrimonial: null,
+      dre: null,
+      fluxo_de_caixa: null,
+      outras_empresas: null,
+      titularidade: {},
+    }
+    const fora = []
+    const vistos = {}
+    const ctxObj = ctx && typeof ctx === 'object' ? ctx : {}
+    const razaoTokens = []
+    const toksRazao = tokensDeTextoRI(ctxObj.razao_social)
+    for (let i = 0; i < toksRazao.length; i++) {
+      const t = toksRazao[i]
+      if (tokenSignificativoRI(t) && razaoTokens.indexOf(t) === -1) razaoTokens.push(t)
+    }
+    const atribuir = (nome, campoFonte) => {
+      if (typeof nome !== 'string' || !nome || vistos[nome]) return
+      vistos[nome] = true
+      const toksNome = tokensDeTextoRI(nome)
+      let outroToken = null
+      let tokenProprio = false
+      for (let i = 0; i < toksNome.length; i++) {
+        const t = toksNome[i]
+        if (!tokenSignificativoRI(t)) continue
+        if (razaoTokens.indexOf(t) !== -1) {
+          tokenProprio = true
+          continue
+        }
+        outroToken = t
+        break
+      }
+      const sinal =
+        'arquivo="' +
+        nome +
+        '"; campo=' +
+        campoFonte +
+        '; tokens_razao_social=[' +
+        razaoTokens.join(', ') +
+        ']'
+      if (outroToken) {
+        anexos.titularidade[nome] = {
+          titular: outroToken,
+          outra_empresa: true,
+          criterio: 'S2_nome_contem_token_de_outra_empresa',
+          sinal: sinal + '; token_nao_vinculado="' + outroToken + '"',
+          slot: null,
+          vinculo:
+            'empresa do mesmo grupo — participação de sócio (declarado pelo titular, 27/11/2026); arquivo PRESERVADO em área própria (anexos.outras_empresas); vedado usar em slot do dossiê da lead',
+        }
+        if (!anexos.outras_empresas) anexos.outras_empresas = []
+        anexos.outras_empresas.push({
+          arquivo: nome,
+          empresa: outroToken,
+          campo_fonte: campoFonte,
+          criterio: 'S2_nome_contem_token_de_outra_empresa',
+          sinal: sinal + '; token_nao_vinculado="' + outroToken + '"',
+          vinculo: 'mesmo grupo — participação de sócio (declarado pelo titular)',
+        })
+        return
+      }
+      const criterio =
+        campoFonte.indexOf('registro:') === 0
+          ? tokenProprio
+            ? 'S1_nome_contem_token_da_razao_social'
+            : 'S3_copresenca_no_campo_do_registro'
+          : tokenProprio
+            ? 'S1_nome_contem_token_da_razao_social'
+            : 'S4_payload_da_propria_lead'
+      let slot = null
+      if (/balanco|balancete|balan_o/i.test(nome)) slot = 'balanco_patrimonial'
+      else if (/dre/i.test(nome)) slot = 'dre'
+      else if (/fluxo/i.test(nome)) slot = 'fluxo_de_caixa'
+      anexos.titularidade[nome] = {
+        titular: 'lead',
+        outra_empresa: false,
+        criterio: criterio,
+        sinal: sinal,
+        slot: slot || 'sem_slot_canonico',
+      }
+      if (slot) {
+        if (!anexos[slot]) anexos[slot] = []
+        anexos[slot].push(nome)
+      } else {
+        fora.push(nome)
+      }
+    }
+    const grupos = [
+      'certificacoes',
+      'contrato_social',
+      'documentacao_adicional',
+      'demonstrativos',
+      'relatorios',
+      'complementares',
+    ]
+    for (let g = 0; g < grupos.length; g++) {
+      const arr = Array.isArray(p[grupos[g]]) ? p[grupos[g]] : []
+      for (let k = 0; k < arr.length; k++) atribuir(arr[k], 'payload:' + grupos[g])
+    }
+    const camposArquivo = ['contrato_social', 'certificacoes', 'documentacao_adicional']
+    for (let c = 0; c < camposArquivo.length; c++) {
+      const nomes = listaNomesArquivoRI(ctxObj[camposArquivo[c]])
+      for (let k = 0; k < nomes.length; k++) atribuir(nomes[k], 'registro:' + camposArquivo[c])
+    }
+    return { anexos: anexos, fora: fora }
+  }
+  // ===================== FIM DO BLOCO R-I — FUSÃO DE FONTES + ATRIBUIÇÃO S1-S4 =====================
+
   // ---------- ETAPA 4 — ANEXOS A PARTIR DO PAYLOAD DECODIFICADO ----------
   function classificarAnexosDoPayload(p) {
     const anexos = { balanco_patrimonial: null, dre: null, fluxo_de_caixa: null }
@@ -909,8 +1262,18 @@ onRecordUpdateRequest((e) => {
       }
     }
 
-    // ETAPA 4 — anexos a partir do PAYLOAD DECODIFICADO (schema canônico).
-    const classificacao = classificarAnexosDoPayload(p)
+    // ETAPA 4 — anexos FUSÃO R-I (28/11/2026): payload PRIMEIRO + campos de
+    // arquivo do REGISTRO como segunda origem. MARCA DE ORIGEM: réplica do
+    // RECEPTOR pocketbase/hooks/leads_push_receptor.js, l.583-588
+    // (converterPushParaFormato1: `const classificacaoRH =
+    // classificarAnexosFusionadoRH(p, ctx)`), com a rotina
+    // classificarAnexosFusionadoRI deste arquivo (acima, l.774-1095)
+    // correspondendo ao classificarAnexosFusionadoRH do receptor (l.371-477).
+    // Mesmas 4 regras (S1/S2/S3/S4), mesmo destino anexos.outras_empresas,
+    // mesma vedação de slot da lead para documento de outra empresa.
+    // FUSÃO ADITIVA: classificarAnexosDoPayload (abaixo) segue definida e
+    // funcionando para quem já a usa — apenas o ponto de chamada muda.
+    const classificacao = classificarAnexosFusionadoRI(p, ctx)
 
     return {
       ok: true,

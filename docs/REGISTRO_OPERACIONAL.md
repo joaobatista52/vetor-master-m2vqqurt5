@@ -344,3 +344,106 @@ A lista existente (Dívidas 1, 2 e 3, acima) permanece **SEM ALTERAÇÃO**. Item
   (seção 4 desta rodada) — a lead de Indústria tem 1, e é o pré-existente de 22/10,
   inalterado.
 - **IA:** `ia_consumo` permanece 0 registros — zero crédito consumido na R-G.
+
+---
+
+## RODADA R-I (28/11/2026) — DEPLOY PROVADO, PONTE ALINHADA AO RECEPTOR, AUDITORIA DA ATRIBUIÇÃO
+
+**Natureza:** duas ações de código (marca de boot no receptor e na ponte + alinhamento da
+ponte ao receptor), QA, commit e **DEPLOY BACKEND EXPLÍCITO EXECUTADO**. Nenhuma operação
+sobre leads (nenhuma escrita, nenhuma reconversão), nenhuma rota temporária, nenhuma
+chamada de IA, nenhuma montagem. Estado de referência: v0.0.271 (3b12581, commitado com
+QA verde mas deploy NÃO provado); versão viva declarada desta rodada: **v0.0.272**.
+
+### 1. Prova de deploy (Ação 1)
+
+- Marca de carregamento em NÍVEL DE TOPO (executa no boot da VM, fora de callback —
+  permitido; callback roda em VM re-vinculada e não lê o topo — Fato 5):
+  - `pocketbase/hooks/leads_push_receptor.js` l.81:
+    `console.log('[LEADS_PUSH_RECEPTOR] carregado - versao R-I v0.0.272')`
+  - `pocketbase/hooks/leads_ponte_formato1_e3a2.js` l.143:
+    `console.log('[LEADS_PONTE_FORMATO1] carregado - versao R-I v0.0.272')`
+- A versão anterior (v0.0.271) NÃO tinha nenhuma das duas marcas. A leitura dos logs de
+  hooks pós-deploy (list_logs, source=hooks) mostrando as duas marcas é a prova de que a
+  versão nova está em execução. A presença de rota NÃO foi usada como prova (rota já
+  existia antes da correção).
+
+### 2. Alinhamento da ponte ao receptor (Ação 2) — dívida "duas cópias divergem" ENCERRADA (28/11/2026)
+
+A ponte (`leads_ponte_formato1_e3a2.js`) recebeu, DENTRO do callback (inline = dentro do
+callback, Fato 5), a rotina de fusão e atribuição já existente no receptor:
+
+| Ponte (callback)                                         | Receptor (fonte da verdade)                                 |
+| -------------------------------------------------------- | ----------------------------------------------------------- |
+| `TERMOS_CONTABEIS_SOCIETARIOS_RI`                        | `TERMOS_CONTABEIS_SOCIETARIOS_RH` (l.174-340)               |
+| `tokensDeTextoRI` / `tokenSignificativoRI`               | `tokensDeTextoRH` / `tokenSignificativoRH` (l.341-347)      |
+| `listaNomesArquivoRI`                                    | `listaNomesArquivoRH` (l.348-370)                           |
+| `classificarAnexosFusionadoRI` (l.996-1102)              | `classificarAnexosFusionadoRH` (l.371-477)                  |
+| chamada em `converterSiteParaFormato1`, ETAPA 4 (l.1278) | chamada em `converterPushParaFormato1`, ETAPA 4 (l.583-588) |
+
+- **FUSÃO ADITIVA:** a rotina original por payload (`classificarAnexosDoPayload`) permanece
+  definida e funcionando para quem já a usa (espelho l.368 e callback l.1106); apenas o
+  ponto de chamada da conversão passou a usar a rotina fundida. O espelho documental do
+  topo (IIFE, não usado por callback nenhum — cabeçalho Etapa 1c) NÃO recebeu a fusão:
+  referência sem definição lá reproduziria o defeito da rev.3 (ReferenceError no boot).
+- **Regra de atribuição com as QUATRO hipóteses (mesma do receptor):**
+  - **S1** — nome do arquivo contém token da razão social da lead → titular = lead.
+  - **S2** — nome contém token de outra empresa (p.ex. Teksoar) → arquivo PRESERVADO em
+    `anexos.outras_empresas`; VEDADO em slot do dossiê da lead.
+  - **S3** — co-presença no campo de arquivo do registro (sem sinal próprio no nome, mas
+    sem token estranho) → titular = lead, quando o campo carrega âncora de co-presença.
+  - **S4** — arquivo veio no payload da própria lead → titular = lead.
+  - Arquivo sem NENHUM sinal (sem token no nome e sem âncora de co-presença) fica
+    **NÃO IDENTIFICADO, fora de slot**.
+  - Regra permanente mantida (R-G): VEDADO preencher slot vazio com documento análogo ou
+    substituto, inclusive de empresa do grupo.
+
+### 3. Auditoria da atribuição — lead de Indústria 6e8y7ju5owgfpsl, arquivo por arquivo
+
+**11 arquivos reais** nos campos de anexo do registro. Atribuição declarada:
+
+| #     | Arquivo                                              | Campo                  | Regra aplicada                          | Destino                    |
+| ----- | ---------------------------------------------------- | ---------------------- | --------------------------------------- | -------------------------- |
+| 1     | `balancete_beatek_01_a_06_4tx3u1syqo_hea3mjy5rm.pdf` | contrato_social        | **S1** (token "beatek" = razão social)  | slot `balanco_patrimonial` |
+| 2     | `balan_o_ecd_2025_dw554mgjga_ro70s97awn.pdf`         | contrato_social        | **S3** (co-presença; sem sinal próprio) | slot `balanco_patrimonial` |
+| 3     | `dre_ecd_2025_lsaec4me4r_7x76ezn4f8.pdf`             | contrato_social        | **S3** (co-presença; sem sinal próprio) | slot `dre`                 |
+| 4     | `recibo_ecd_2026_2025_beatek_...pdf`                 | contrato_social        | **S1** + sem slot canônico (recibo)     | `fora` (declarado)         |
+| 5     | `recibo retificadora...pdf`                          | contrato_social        | **S3** + sem slot canônico              | `fora` (declarado)         |
+| 6-7   | `emprestimo_1_...`, `emprestimo_2_...`               | certificacoes          | **nenhum sinal** → NÃO IDENTIFICADOS    | `fora` (declarado)         |
+| 8-9   | `beatek_cnpj_...` (2)                                | documentacao_adicional | **S1** + sem slot canônico              | `fora` (declarado)         |
+| 10-11 | `beatek_contrato_social_2024_...` (2)                | documentacao_adicional | **S1** + sem slot canônico              | `fora` (declarado)         |
+
+**Contagem declarada (conforme comando):** 11 arquivos — **7 ao titular** (5 por nome
+próprio/S1: balancete*beatek, recibo_ecd_2026_2025_beatek, 2 beatek_cnpj,
+beatek_contrato_social_2024; 2 por co-presença sem sinal próprio/S3:
+`balan_o_ecd_2025_dw554mgjga_ro70s97awn.pdf` e `dre_ecd_2025_lsaec4me4r_7x76ezn4f8.pdf`);
+**2 Teksoar para `anexos.outras_empresas`** (S2); \*\*2 `emprestimo*\*` não identificados\*\*
+(sem nenhum sinal).
+
+**Arquivos atribuídos por co-presença apenas (S3, sem sinal próprio):** exatamente os 2
+nomeados acima. Consequência declarada: entram em slot do titular porque o campo que os
+carrega (`contrato_social`) é âncora de co-presença com 5 arquivos majoritariamente
+nominais à lead — o campo pertence ao dossiê da lead. **Risco declarado e aceito:** um
+arquivo de outra empresa no mesmo campo seria atribuído ao titular por co-presença; NÃO
+ocorre neste caso porque os 2 únicos arquivos de empresa do grupo (Teksoar) carregam o
+token "teksoar" no nome e são capturados ANTES pela regra S2 (checada primeiro em cada
+arquivo), nunca chegando à co-presença.
+
+### 4. Veredito do critério 7 — permanece PENDENTE
+
+O veredito binário do critério 7 NÃO é emitido nesta rodada: permanece **PENDENTE até a
+reconversão autorizada** da lead de Indústria (que não executou nesta rodada — vedação
+expressa). A auditoria da seção 3 é a base transcrita exigida para a reconversão.
+
+### 5. Estado da rodada
+
+- Versão viva: **v0.0.272** — deploy de hooks executado EXPLICITAMENTE (deploy_backend)
+  e provado pelas marcas de boot nos logs (seção 1).
+- Nenhuma lead alterada: Indústria (6e8y7ju5owgfpsl) e Aurora (t8zia1qyovt9cof) com
+  `updated` idêntico ao pré-rodada (verificação por leitura pós-deploy).
+- `dossies_versoes` da Indústria: **1 versão** (idempotência preservada — nenhuma
+  reconversão executou).
+- Zero rotas de prova/temp vivas (lista real de hooks pós-deploy — regra da limpeza).
+- Zero chamadas de IA, zero montagem, cron de sincronização segue DESLIGADO (STOP-1).
+- Dívida "duas cópias divergem" (Dívida 1, fonte de anexos): **ENCERRADA em 28/11/2026**
+  — as duas cópias produzem o mesmo resultado para o mesmo arquivo, com as mesmas 4 regras.
