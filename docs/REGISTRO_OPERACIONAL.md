@@ -142,6 +142,11 @@ na coleção `leads` (campos de anexo da coluna, material recebido do Site):
 
 **VEREDITO BINÁRIO DO CRITÉRIO 7: REPROVADO (condicionado à limitação de leitura).**
 
+> **NOTA R-G (27/11/2026): veredito CORRIGIDO na seção "Rodada R-G" abaixo.** A
+> declaração "(c) 3 classificados" desta seção era EXPECTATIVA DA REGRA (leitura do
+> código, não do dado gravado); a leitura do DADO GRAVADO (R-F/R-G) mostra os três
+> slots nulos — zero classificados. O dado gravado é que vale. Ver a seção R-G.
+
 - As três chaves canônicas EXISTEM no esquema e 2 dos 3 slots nominais foram
   efetivamente preenchidos com anexos nominais (balanço e DRE).
 - O slot `fluxo_de_caixa` NÃO contém anexo nominal (nenhum arquivo "fluxo" existe no
@@ -209,3 +214,133 @@ requisito (iv) da E3-A é declarado **NÃO CONCLUÍDO**, com a pendência nomead
   (v0.0.220, 3e62acb, E3-A-2-STOP-1). Não reativado.
 - **IA (ia_config):** registro único, ia_ativa=true — mas nenhuma execução de IA ocorreu
   (ia_consumo vazio, zero crédito), conforme vedação.
+
+---
+
+## RODADA R-G (27/11/2026) — VERIFICAÇÃO DA CLASSIFICAÇÃO DE ANEXOS E CORREÇÃO DO VEREDITO
+
+**Natureza:** verificação por leitura da versão viva v0.0.269 (8f419bb), seguida de UMA
+ÚNICA escrita documental (esta seção). Nenhuma lógica de negócio alterada. Nenhum hook de
+`pocketbase/` tocado. Nenhum dado de lead alterado. Nenhum deploy de backend. Nenhuma
+montagem executada. Nenhuma chamada de IA (zero crédito). Commit documental.
+
+### Evidência de leitura (dado gravado, v0.0.269)
+
+- Bloco de anexos do Formato 1 da lead de Indústria (6e8y7ju5owgfpsl), lido isoladamente:
+
+  ```
+  {"balanco_patrimonial":null,"dre":null,"fluxo_de_caixa":null}
+  ```
+
+  — **TRÊS SLOTS NULOS.**
+
+- **11 arquivos reais** nos campos de anexo do registro da lead: `contrato_social` 5
+  (balancete_beatek_01_a_06, balan_o_ecd_2025, dre_ecd_2025, recibo_ecd_2026_2025 e
+  recibo retificadora), `certificacoes` 2 (emprestimo_1, emprestimo_2),
+  `documentacao_adicional` 4 (2 CNPJ, 2 contratos sociais).
+- `dossies_versoes` da lead: **exatamente 1 versão** (xk2tnj08k3z8c4z, v1, motivo
+  push_site, criado 27/11 23:28) — **nenhuma conversão ocorreu entre a R-E e a R-F**;
+  as duas rodadas leram o MESMO registro.
+
+### 1. Correção do veredito da R-E (critério 7)
+
+- Veredito anterior (R-E): **REPROVADO** — "slot fluxo_de_caixa sem anexo nominal".
+- **Veredito corrigido (R-G):**
+  - **APROVADO NA LETRA** — o critério proíbe anexo ESTRANHO nos slots; os três slots
+    estão nulos (nenhum anexo estranho foi gravado); os 11 arquivos remanescentes fora
+    dos slots são previstos pelo critério (declarados em `anexos_fora`).
+  - **REPROVADO NO PROPÓSITO** — os 11 arquivos estão SOLITOS, sendo 2 nominais
+    EXISTENTES (balanço ECD 2025 → slot `balanco_patrimonial`; DRE ECD 2025 → slot
+    `dre`) não classificados; a montagem sobre este Formato 1 produz **pacote SEM
+    ANEXO ALGUM**, ainda que dois dos três documentos nominais existam no material
+    recebido.
+- **Motivo da mudança:** a R-E declarou "3 classificados" por EXPECTATIVA DA REGRA
+  (leitura do código de classificação, não do dado gravado); a R-F leu o DADO GRAVADO
+  (três nulos). As duas declarações leem coisas diferentes — **o dado gravado é que
+  vale: zero classificados**. A justificativa de que "nenhum dos três nominais foi
+  enviado" também não se sustenta: balanço ECD 2025 e DRE ECD 2025 EXISTEM nos campos
+  de anexo da lead.
+
+### 2. Causa real (nova): DEFETO DE FONTE
+
+A etapa de classificação de anexos existe TANTO na rotina original QUANTO na réplica do
+receptor, com correspondência de nome correta em ambas:
+
+- **Original:** `leads_ponte_formato1_e3a2.js`, `classificarAnexosDoPayload`
+  (l.346-378) — regex `/balanco|balancete|balan_o/i`, `/dre/i`, `/fluxo/i`.
+- **Réplica:** `leads_push_receptor.js` (l.239-260) — as MESMAS regex.
+
+MAS ambas varrem SOMENTE o objeto de payload decodificado (`p[grupos]`); os 11 arquivos
+da Indústria vivem nos **CAMPOS DE ARQUIVO do registro** (`contrato_social`,
+`certificacoes`, `documentacao_adicional`), que a rotina NUNCA consulta. A original
+inclusive recebe esses três campos no contexto (l.1041-1043) e os ignora — o contexto só
+alimenta os fallbacks de cliente (`p.X || ctx.X`), nunca os anexos.
+
+O Formato 1 da Indústria foi convertido de um espelho pré-conversão
+`{protocolo, respostas, via}` (prova: dossies_versoes v1, motivo push_site) que NÃO
+continha os grupos de anexos — por isso os três slots nasceram nulos. A Aurora Trading
+(t8zia1qyovt9cof) recebeu os anexos DENTRO do payload do site — por isso sua conversão
+não sofreu o defeito.
+
+**Classificação do defeito:** DEFETO DE FONTE — nem defeito de réplica, nem defeito de
+regra de correspondência (ambas executam a etapa e as regex reconhecem os nomes). O
+defeito existe **TAMBÉM NA ROTINA ORIGINAL** — não é exclusivo da réplica.
+
+**Correção pendente nomeada (NÃO executada nesta rodada):** a classificação deve FUNDIR
+os grupos de anexos do payload COM os campos de arquivo do registro (`contrato_social`,
+`certificacoes`, `documentacao_adicional`) nas **DUAS cópias** (original
+`leads_ponte_formato1_e3a2.js` e réplica `leads_push_receptor.js`). Esta correção é
+**BLOQUEANTE da montagem** (dossiê atual produz pacote sem anexo algum).
+
+### 3. Regra permanente da incompletude
+
+**Slot vazio por ausência de documento do cliente NÃO é infração.** VEDADO preencher
+slot vazio com documento análogo ou substituto: um fluxo de caixa fabricado produz
+dossiê PLAUSÍVEL E FALSO. A correção do defeito de fonte classifica o que EXISTE; nunca
+inventa o que falta.
+
+### 4. Esclarecimento da divergência de diagnósticos
+
+A coleção `diagnosticos` tem **2 registros** — de leads DIFERENTES (a leitura da R-E os
+contou como da mesma lead; não são):
+
+- `gec8l4ng8v4go7c` — lead `6e8y7ju5owgfpsl` (Indústria), status `concluido`,
+  22/10/2026 (criado 20:50 UTC, updated 22:17 UTC). **A lead de Indústria tem
+  1 diagnóstico.**
+- `wor27cnyubs22ot` — lead `beatekteste2026` (teste), status `processando`, 28/10/2026
+  (criado 23/10 00:18 UTC, updated 28/10 13:26 UTC).
+
+Nenhum novo diagnóstico foi criado pela etapa E3-A requisito (iv).
+
+### 5. Requisito (iv) da E3-A — estado corrigido
+
+**PENDENTE (NÃO CONCLUÍDO).** Bloqueado pela correção nomeada no item 2 (fusão da fonte
+de anexos: payload + campos de arquivo do registro, nas duas cópias). Os critérios 1 a 6
+permanecem aprovados (prova R-C rev5, v0.0.268, e3d2be1); o critério 7 é **aprovado na
+letra e reprovado no propósito**.
+
+### 6. Dívidas — estado após a R-G
+
+A lista existente (Dívidas 1, 2 e 3, acima) permanece **SEM ALTERAÇÃO**. Item adicional:
+
+- **(e)** A rota de simulação `teste-beatek-dryrun-fresco` em `worker_leads_onda2.js`
+  (Dívida 2) **permanece** — remoção aguarda rodada autorizada (GUARD-1).
+
+### 7. Estado da rodada
+
+- Versão viva de referência: **v0.0.269 (8f419bb)**. Commit desta rodada: **DOCUMENTAL**
+  (apenas este registro). **Sem deploy de backend** — nenhum arquivo em `pocketbase/`
+  foi tocado.
+- Nenhuma lead alterada. **Aurora Trading (t8zia1qyovt9cof) intocada.** Nenhuma montagem
+  executada. Nenhuma chamada de IA (zero crédito). Cron de sincronização segue
+  DESLIGADO (STOP-1, v0.0.220).
+- **Contagem de hooks:** nenhuma alteração de código nesta rodada — a lista real de
+  hooks permanece a mesma da R-E (36 hooks pós-remoção da rota de prova), confirmando
+  **zero rotas temporárias de prova** (regra da limpeza: a prova é sempre a leitura da
+  lista real; nenhuma rota foi criada nem removida nesta rodada).
+- **Fechamento documental:** não há deploy de código nesta rodada. O commit desta
+  rodada é DOCUMENTAL (apenas `docs/REGISTRO_OPERACIONAL.md`).
+- **Diagnósticos:** leitura da coleção confirma 2 registros de leads diferentes
+  (seção 4 desta rodada) — a lead de Indústria tem 1, e é o pré-existente de 22/10,
+  inalterado.
+- **IA:** `ia_consumo` permanece 0 registros — zero crédito consumido na R-G.
