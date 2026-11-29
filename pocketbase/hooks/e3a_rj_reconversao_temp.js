@@ -1,26 +1,33 @@
 /// <reference path="../pb_data/types.d.ts" />
 
 /**
- * R-J — PROVA DE RECONVERSÃO CONTROLADA (ROTA TEMPORÁRIA — será apagada após a prova)
+ * R-L — PROVA DE RECONVERSÃO CONTROLADA (ROTA TEMPORÁRIA — será apagada após a prova)
  * Rota: GET /backend/v1/e3a-rj-reconversao/{token}
  *
  * ESCOPO (comando do titular): UMA lead (6e8y7ju5owgfpsl, site 1i96jjru3fwzv2o), uma prova.
- *   1. SNAPSHOT ANTES: versão prévia em dossies_versoes (motivo 'pre_reconversao_rj'), id devolvido.
+ *   1. LEITURA PRÉ: espelho atual da lead (SEM criar versão — o snapshot v4
+ *      9qwnqpughhkaaxe, motivo 'pre_reconversao_rj', já gravado, é o ponto de retorno).
  *   2. RECONVERSÃO: push interno fiel ao espelho pré-conversão via $http.send ao receptor
  *      (POST /backend/v1/leads/push), com respostas SEM payload_original_site e
  *      dados_completos = payload original do site (preservado em respostas.payload_original_site.payload).
+ *      Autenticação: SITE_PUSH_TOKEN lido do AMBIENTE do backend (header Authorization: Bearer).
  *   3. LER DEPOIS: bloco dados_completos.anexos (3 slots) antes/depois + updated antes/depois.
- *   4. DIFF campo a campo entre snapshot e estado pós; nada além do bloco anexos → destaque.
- *   5. Se o receptor recusar (espelho_protegido=true), a recusa é REPORTADA — nada é forçado.
+ *   4. DIFF campo a campo entre estado pré e pós; nada além do bloco anexos → destaque.
+ *   5. CONSULTA (sem gravar): contagem de versões da lead com motivo 'pre_reconversao_rj'
+ *      devolvida em snapshots_pre_reconversao_existentes.
+ *   6. Se o receptor recusar (espelho_protegido=true), a recusa é REPORTADA — nada é forçado.
+ *   UMA execução por invocação, sem laço.
  *
  * NOTA JSVM (Fato 5 do Registro Operacional): TUDO dentro do callback (nenhuma declaração
  * de topo referenciada dentro do callback; sem require; métodos camelCase;
  * e.request.pathValue('token'); findRecordsByFilter/findRecordById; JSON de campo lido como
  * bytes → decodificação UTF-8 aqui inline).
  *
- * PROTEÇÕES: token LITERAL 'RJ-PROVA-2026' no próprio arquivo (R-J rev2; env removida);
- * lead id FIXA no código; vedações — só a Indústria, sem montagem, sem IA,
- * Aurora (t8zia1qyovt9cof) apenas lida. NÃO invocar com token nesta rodada.
+ * PROTEÇÕES: portão externo com token LITERAL 'RJ2-PROVA-2026' (R-L; definido na conversa —
+ * a conversa não lê segredos de ambiente; a rota será removida ao fim da rodada);
+ * push interno usa SITE_PUSH_TOKEN do ambiente; lead id FIXA no código; vedações —
+ * só a Indústria, sem montagem, sem IA, sem snapshot novo, Aurora (t8zia1qyovt9cof)
+ * apenas lida. NÃO invocar com token nesta rodada (invocação é do titular, pós-deploy).
  */
 
 routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
@@ -30,8 +37,8 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
     const SITE_LEAD_ID = '1i96jjru3fwzv2o'
     const HOST_INTERNO = 'https://saas-pme-estrategico-10019.shrd03.internal.goskip.dev'
 
-    // ---------- 0. TOKEN (LITERAL NO ARQUIVO — R-J rev2; dependência de env removida) ----------
-    const TOKEN_LITERAL = 'RJ-PROVA-2026'
+    // ---------- 0. TOKEN DO PORTÃO EXTERNO (LITERAL NO ARQUIVO — R-L) ----------
+    const TOKEN_LITERAL = 'RJ2-PROVA-2026'
     const tokenRecebido = (e.request.pathValue('token') || '').toString().trim()
     if (!TOKEN_LITERAL || !tokenRecebido || tokenRecebido !== TOKEN_LITERAL) {
       return e.json(403, { sucesso: false, erro: 'token_invalido' })
@@ -109,7 +116,6 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
         detalhe: (errResp && errResp.message) || String(errResp),
       })
     }
-    let tSnapMs = 0
     let tPushMs = 0
     let tLeituraMs = 0
 
@@ -128,56 +134,28 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
     }
     const slotsAntes = extrairSlotsAnexos(dadosAtuais)
 
-    // ---------- 2. SNAPSHOT ANTES (dossies_versoes, motivo pre_reconversao_rj) ----------
-    const tSnap0 = Date.now()
-    const snapshotPush = {}
-    if (respostasAtuais) snapshotPush.respostas = respostasAtuais
-    if (dadosAtuais) snapshotPush.dados_completos = dadosAtuais
-    let idDaVersao = null
-    let numeroVersao = null
+    // ---------- 1b. CONSULTA (SEM GRAVAR): snapshots pre_reconversao_rj existentes ----------
+    // O v4 (9qwnqpughhkaaxe) é o ponto de retorno — NENHUM snapshot novo é criado aqui.
+    let snapshotsPreExistentes = 0
+    let erroConsultaSnapshots = null
     try {
-      let ultimaVersao = null
-      try {
-        const versoesAnteriores = $app.findRecordsByFilter(
-          'dossies_versoes',
-          'lead = {:lead}',
-          '-versao',
-          1,
-          0,
-          { lead: LEAD_ID_FIXA },
-        )
-        ultimaVersao =
-          versoesAnteriores && versoesAnteriores.length > 0 ? versoesAnteriores[0] : null
-      } catch (_) {}
-      const proxima = ultimaVersao ? Number(ultimaVersao.getInt('versao') || 0) + 1 : 1
-      const colVers = $app.findCollectionByNameOrId('dossies_versoes')
-      const regVers = new Record(colVers)
-      regVers.set('lead', LEAD_ID_FIXA)
-      regVers.set('versao', proxima)
-      regVers.set('dados_entrada', snapshotPush)
-      regVers.set('motivo', 'pre_reconversao_rj')
-      $app.save(regVers)
-      idDaVersao = regVers.id
-      numeroVersao = proxima
-      tSnapMs = Date.now() - tSnap0
-      console.log(
-        '[E3A_RJ_TEMP] snapshot pre_reconversao_rj criado: id=' +
-          idDaVersao +
-          ' versao=' +
-          numeroVersao +
-          ' lead=' +
-          LEAD_ID_FIXA,
+      const versoesPre = $app.findRecordsByFilter(
+        'dossies_versoes',
+        "lead = {:lead} && motivo = 'pre_reconversao_rj'",
+        '-versao',
+        0,
+        0,
+        { lead: LEAD_ID_FIXA },
       )
-    } catch (errVers) {
-      // Falha fechada: sem snapshot, NÃO reconverte.
-      return e.json(500, {
-        sucesso: false,
-        erro: 'falha_ao_versionar',
-        detalhe: (errVers && errVers.message) || String(errVers),
-      })
+      snapshotsPreExistentes = versoesPre ? versoesPre.length : 0
+    } catch (errSnap) {
+      erroConsultaSnapshots = (errSnap && errSnap.message) || String(errSnap)
+      console.log(
+        '[E3A_RL_TEMP] erro ao consultar snapshots pre_reconversao_rj: ' + erroConsultaSnapshots,
+      )
     }
 
-    // ---------- 3. MONTAR CORPO DO PUSH FIEL AO ESPELHO PRÉ-CONVERSÃO ----------
+    // ---------- 2. MONTAR CORPO DO PUSH FIEL AO ESPELHO PRÉ-CONVERSÃO ----------
     const originalSite =
       respostasAtuais && respostasAtuais.payload_original_site
         ? respostasAtuais.payload_original_site
@@ -203,9 +181,7 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
         sucesso: false,
         erro: 'payload_original_ausente',
         detalhe:
-          'respostas.payload_original_site não contém o payload original do site — reconversão abortada, snapshot mantido (' +
-          idDaVersao +
-          ')',
+          'respostas.payload_original_site não contém o payload original do site — reconversão abortada',
       })
     }
 
@@ -232,38 +208,50 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
       criado_em: String(leadAntes.get('created') || ''),
     }
 
-    // ---------- 4. PUSH INTERNO AO RECEPTOR ----------
+    // ---------- 3. PUSH INTERNO AO RECEPTOR (SITE_PUSH_TOKEN DO AMBIENTE) ----------
     let statusHttp = 0
     let corpoLiteral = null
     let erroPush = null
+    let pushTokenInfo = ''
     const tPush0 = Date.now()
     try {
-      const resHttp = $http.send({
-        url: HOST_INTERNO + '/backend/v1/leads/push',
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization:
-            'Bearer ' + ($os.getenv('SITE_PUSH_TOKEN') || $secrets.get('SITE_PUSH_TOKEN') || ''),
-        },
-        body: JSON.stringify(corpoPush),
-        timeout: 10,
-      })
-      statusHttp = resHttp ? resHttp.statusCode : 0
-      if (resHttp && resHttp.raw) {
+      let tokenPush = $os.getenv('SITE_PUSH_TOKEN') || ''
+      if (!tokenPush) {
         try {
-          corpoLiteral = JSON.parse(resHttp.raw)
-        } catch (_) {
-          corpoLiteral = String(resHttp.raw)
+          tokenPush = $secrets.get('SITE_PUSH_TOKEN') || ''
+        } catch (_) {}
+      }
+      pushTokenInfo = tokenPush ? 'presente_no_ambiente' : 'AUSENTE_NO_AMBIENTE'
+      if (!tokenPush) {
+        erroPush = 'SITE_PUSH_TOKEN ausente no ambiente do backend'
+        console.log('[E3A_RL_TEMP] ' + erroPush)
+      } else {
+        const resHttp = $http.send({
+          url: HOST_INTERNO + '/backend/v1/leads/push',
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + tokenPush,
+          },
+          body: JSON.stringify(corpoPush),
+          timeout: 10,
+        })
+        statusHttp = resHttp ? resHttp.statusCode : 0
+        if (resHttp && resHttp.raw) {
+          try {
+            corpoLiteral = JSON.parse(resHttp.raw)
+          } catch (_) {
+            corpoLiteral = String(resHttp.raw)
+          }
         }
       }
     } catch (errHttp) {
       erroPush = (errHttp && errHttp.message) || String(errHttp)
-      console.log('[E3A_RJ_TEMP] erro no push interno: ' + erroPush)
+      console.log('[E3A_RL_TEMP] erro no push interno: ' + erroPush)
     }
     tPushMs = Date.now() - tPush0
 
-    // ---------- 5. LER DEPOIS ----------
+    // ---------- 4. LER DEPOIS ----------
     const tLeitura0 = Date.now()
     let leadDepois = null
     try {
@@ -283,7 +271,7 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
 
     const recusaDoReceptor = !!(corpoLiteral && corpoLiteral.espelho_protegido === true)
 
-    // ---------- 6. DIFF CAMPO A CAMPO (estado pré-push vs pós-push) ----------
+    // ---------- 5. DIFF CAMPO A CAMPO (estado pré-push vs pós-push) ----------
     const mudancas = []
     try {
       const respostasDepois = leadDepois ? lerJsonCampo(leadDepois, 'respostas') : null
@@ -369,18 +357,18 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
       })
     }
 
-    // ---------- 7. MARCAS DE LOG COM A RESPOSTA CAPTURADA ----------
+    // ---------- 6. MARCAS DE LOG COM A RESPOSTA CAPTURADA ----------
     console.log(
-      '[E3A_RJ_TEMP] versao=' +
-        numeroVersao +
-        ' id_versao=' +
-        idDaVersao +
-        ' http_status=' +
+      '[E3A_RL_TEMP] http_status=' +
         statusHttp +
         ' recusa=' +
         recusaDoReceptor +
         ' erro_push=' +
         (erroPush || '-') +
+        ' token_push=' +
+        pushTokenInfo +
+        ' snapshots_pre_existentes=' +
+        snapshotsPreExistentes +
         ' resposta_literal=' +
         JSON.stringify(corpoLiteral),
     )
@@ -389,11 +377,12 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
       sucesso: true,
       lead_id: LEAD_ID_FIXA,
       site_lead_id: SITE_LEAD_ID,
-      id_da_versao: idDaVersao,
-      numero_da_versao: numeroVersao,
-      motivo_versao: 'pre_reconversao_rj',
+      referencia_do_snapshot: '9qwnqpughhkaaxe',
+      snapshots_pre_reconversao_existentes: snapshotsPreExistentes,
+      erro_consulta_snapshots: erroConsultaSnapshots,
+      motivo_snapshot: 'pre_reconversao_rj',
+      token_push_ambiente: pushTokenInfo,
       tempos_ms: {
-        snapshot_pre: tSnapMs,
         push_interno_receptor: tPushMs,
         leitura_pos: tLeituraMs,
         total_callback: Date.now() - t0,
@@ -409,7 +398,7 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
       diff: mudancas,
     })
   } catch (err) {
-    console.log('[E3A_RJ_TEMP] falha geral: ' + ((err && err.message) || String(err)))
+    console.log('[E3A_RL_TEMP] falha geral: ' + ((err && err.message) || String(err)))
     return e.json(500, {
       sucesso: false,
       erro: 'falha_geral',
