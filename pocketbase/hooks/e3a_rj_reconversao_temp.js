@@ -18,8 +18,9 @@
  * e.request.pathValue('token'); findRecordsByFilter/findRecordById; JSON de campo lido como
  * bytes → decodificação UTF-8 aqui inline).
  *
- * PROTEÇÕES: token via $secrets.get/$os.getenv (403 se divergir); lead id FIXA no código;
- * vedações — só a Indústria, sem montagem, sem IA, Aurora (t8zia1qyovt9cof) apenas lida.
+ * PROTEÇÕES: token LITERAL 'RJ-PROVA-2026' no próprio arquivo (R-J rev2; env removida);
+ * lead id FIXA no código; vedações — só a Indústria, sem montagem, sem IA,
+ * Aurora (t8zia1qyovt9cof) apenas lida. NÃO invocar com token nesta rodada.
  */
 
 routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
@@ -29,18 +30,10 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
     const SITE_LEAD_ID = '1i96jjru3fwzv2o'
     const HOST_INTERNO = 'https://saas-pme-estrategico-10019.shrd03.internal.goskip.dev'
 
-    // ---------- 0. TOKEN ----------
-    let tokenEsperado = ''
-    try {
-      tokenEsperado = $secrets.get('E3A_RJ_PROVA_TOKEN') || ''
-    } catch (_) {}
-    if (!tokenEsperado) {
-      try {
-        tokenEsperado = $os.getenv('E3A_RJ_PROVA_TOKEN') || ''
-      } catch (_) {}
-    }
+    // ---------- 0. TOKEN (LITERAL NO ARQUIVO — R-J rev2; dependência de env removida) ----------
+    const TOKEN_LITERAL = 'RJ-PROVA-2026'
     const tokenRecebido = (e.request.pathValue('token') || '').toString().trim()
-    if (!tokenEsperado || !tokenRecebido || tokenRecebido !== tokenEsperado) {
+    if (!TOKEN_LITERAL || !tokenRecebido || tokenRecebido !== TOKEN_LITERAL) {
       return e.json(403, { sucesso: false, erro: 'token_invalido' })
     }
 
@@ -91,9 +84,11 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
       return v
     }
 
-    const respostasAtuais = lerJsonCampo(leadAntes, 'respostas') || {}
-    const dadosAtuais = lerJsonCampo(leadAntes, 'dados_completos')
     const updatedAntes = String(leadAntes.get('updated') || '')
+    const t0 = Date.now()
+    let tSnapMs = 0
+    let tPushMs = 0
+    let tLeituraMs = 0
 
     // Slots ANTES (dados_completos.anexos — Formato 1 gravado).
     const extrairSlotsAnexos = (fc) => {
@@ -111,6 +106,7 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
     const slotsAntes = extrairSlotsAnexos(dadosAtuais)
 
     // ---------- 2. SNAPSHOT ANTES (dossies_versoes, motivo pre_reconversao_rj) ----------
+    const tSnap0 = Date.now()
     const snapshotPush = {}
     if (respostasAtuais) snapshotPush.respostas = respostasAtuais
     if (dadosAtuais) snapshotPush.dados_completos = dadosAtuais
@@ -140,6 +136,7 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
       $app.save(regVers)
       idDaVersao = regVers.id
       numeroVersao = proxima
+      tSnapMs = Date.now() - tSnap0
       console.log(
         '[E3A_RJ_TEMP] snapshot pre_reconversao_rj criado: id=' +
           idDaVersao +
@@ -216,6 +213,7 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
     let statusHttp = 0
     let corpoLiteral = null
     let erroPush = null
+    const tPush0 = Date.now()
     try {
       const resHttp = $http.send({
         url: HOST_INTERNO + '/backend/v1/leads/push',
@@ -240,8 +238,10 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
       erroPush = (errHttp && errHttp.message) || String(errHttp)
       console.log('[E3A_RJ_TEMP] erro no push interno: ' + erroPush)
     }
+    tPushMs = Date.now() - tPush0
 
     // ---------- 5. LER DEPOIS ----------
+    const tLeitura0 = Date.now()
     let leadDepois = null
     try {
       leadDepois = $app.findRecordById('leads', LEAD_ID_FIXA)
@@ -256,6 +256,7 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
       dadosDepois = null
     }
     const slotsDepois = extrairSlotsAnexos(dadosDepois)
+    tLeituraMs = Date.now() - tLeitura0
 
     const recusaDoReceptor = !!(corpoLiteral && corpoLiteral.espelho_protegido === true)
 
@@ -368,6 +369,12 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
       id_da_versao: idDaVersao,
       numero_da_versao: numeroVersao,
       motivo_versao: 'pre_reconversao_rj',
+      tempos_ms: {
+        snapshot_pre: tSnapMs,
+        push_interno_receptor: tPushMs,
+        leitura_pos: tLeituraMs,
+        total_callback: Date.now() - t0,
+      },
       http_status: statusHttp,
       erro_push: erroPush,
       resposta_literal: corpoLiteral,

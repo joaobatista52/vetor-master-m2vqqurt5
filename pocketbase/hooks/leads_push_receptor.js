@@ -733,7 +733,26 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
         JSON.stringify(corpo.dados_completos === undefined ? null : corpo.dados_completos)
 
     // ---------- CORREÇÃO 3 (iii) — PROTEÇÃO DE FORMATO 1 VÁLIDO (a conversão NÃO executa) ----------
-    if (!isNew && protegido) {
+    // DÍVIDA PARA E4 — EXCEÇÃO DE PROTEÇÃO TEMPORÁRIA (autorizada pelo titular na R-J rev2):
+    // a lead 6e8y7ju5owgfpsl (Indústria) segue para a reconversão normal APENAS se a condição
+    // DUPLA for satisfeita: id da lead IGUAL E os três slots de anexos do Formato 1 gravado
+    // (dados_completos.anexos.balanco_patrimonial, .dre, .fluxo_de_caixa) todos nulos.
+    // Qualquer outra lead, ou qualquer slot preenchido, mantém a recusa EXATAMENTE como está.
+    // A REMOVER INTEGRALMENTE em E4 (a proteção volta a ser absoluta).
+    const excecaoProtecaoRJ = (() => {
+      try {
+        if (localRecord.id !== '6e8y7ju5owgfpsl') return false
+        const anexos =
+          atualDados && typeof atualDados === 'object' && atualDados.anexos
+            ? atualDados.anexos
+            : null
+        if (!anexos) return false
+        return !anexos.balanco_patrimonial && !anexos.dre && !anexos.fluxo_de_caixa
+      } catch (_) {
+        return false
+      }
+    })()
+    if (!isNew && protegido && !excecaoProtecaoRJ) {
       console.log('[LEADS_PUSH] Formato 1 válido (proteção): nada escrito — lead=' + localRecord.id)
       return e.json(200, {
         success: true,
