@@ -447,3 +447,46 @@ expressa). A auditoria da seção 3 é a base transcrita exigida para a reconver
 - Zero chamadas de IA, zero montagem, cron de sincronização segue DESLIGADO (STOP-1).
 - Dívida "duas cópias divergem" (Dívida 1, fonte de anexos): **ENCERRADA em 28/11/2026**
   — as duas cópias produzem o mesmo resultado para o mesmo arquivo, com as mesmas 4 regras.
+
+---
+
+## RODADA R-M (29/11/2026) — RECONVERSÃO COM TOKEN POR QUERY (ROTA TEMPORÁRIA CRIADA — INVOCACÃO VEDADA)
+
+**Natureza:** recriação da rota temporária de prova `pocketbase/hooks/e3a_rj_reconversao_temp.js`
+(base R-L, commit a257208) com a correção da falha provada na R-L (commit ab5eb21): o push
+interno `$http.send` com token por HEADER chega ao receptor como 401 credencial_invalida —
+o header não atravessa a chamada interna; o receptor (leads_push_receptor.js, l.640-662)
+aceita o token também por QUERY (?token=...). QA, deploy backend e commit. Nada além.
+
+**Correções aplicadas à base R-L:**
+
+1. Push interno: token por QUERY (`?token=<SITE_PUSH_TOKEN do ambiente>`), SEM header
+   Authorization. Token lido com `$os.getenv('SITE_PUSH_TOKEN')` com fallback `$secrets.get`.
+2. Token literal "RJ-PROVA-2026" REMOVIDO do arquivo (grep zero ocorrências — verificado:
+   nenhuma ocorrência de RJ-PROVA-2026 nem RJ2-PROVA-2026).
+3. Portão externo da rota: token literal **"RJM-PROVA-2026"**, aceito por pathValue OU query;
+   403 token_invalido se errado.
+4. NENHUMA gravação de snapshot novo (nenhum save em dossies_versoes) — apenas CONSULTA
+   (findRecordsByFilter count, motivo='pre_reconversao_rj'). O snapshot v4
+   (9qwnqpughhkaaxe) permanece o ponto de retorno.
+5. Sequência em UMA execução, sem laço: (a) leitura pré (bloco anexos); (b) push interno com
+   token em query, capturando código HTTP e tempo em ms; (c) leitura pós (três slots com
+   nome literal do arquivo classificado); (d) diff campo a campo; (e) resposta JSON com
+   codigo_http_push, tempo_push_ms, tempo_total_ms, anexos_antes, anexos_depois, diff,
+   snapshots_pre_reconversao_existentes (count) e execucoes (contador da VM quente).
+   Callback 100% inline (Fato 5), métodos camelCase, findFirstRecordByFilter/findRecordById.
+6. Alvo do push: host interno do backend (shrd03.internal.goskip.dev) + /backend/v1/leads/push.
+7. Atribuição de anexos JÁ está no receptor (intocado): Teksoar nunca preenche slot (S2);
+   balan_o_ecd_2025 e dre_ecd_2025 à Beatek por co-presença no campo contrato_social (S3).
+
+**Vedações respeitadas:** só a lead 6e8y7ju5owgfpsl; Aurora apenas lida; sem montagem; sem IA;
+rota não sobrevive à rodada (remoção em passo posterior, por ordem do titular).
+
+**Prova de deploy (lista real de hooks, list_backend_functions pós-deploy_backend):**
+`e3a_rj_reconversao_temp: GET /backend/v1/e3a-rj-reconversao/{token}` — **37 hooks**.
+
+**NÃO invocada nesta rodada** — a invocação real com o token RJM-PROVA-2026 é do titular,
+pós-deploy. Critérios 2 e 3 do aceite (resposta com código HTTP/tempo; anexos mudando de
+três nulls para slots nominais) só se provam na invocação do titular.
+
+**Remoção da rota** (voltar a 36 hooks) será executada em passo posterior, por ordem do titular.

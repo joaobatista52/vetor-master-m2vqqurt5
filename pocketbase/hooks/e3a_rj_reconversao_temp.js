@@ -1,33 +1,40 @@
 /// <reference path="../pb_data/types.d.ts" />
 
 /**
- * R-L — PROVA DE RECONVERSÃO CONTROLADA (ROTA TEMPORÁRIA — será apagada após a prova)
+ * R-M — RECONVERSÃO CONTROLADA DA LEAD DE INDÚSTRIA (ROTA TEMPORÁRIA — não sobrevive à rodada)
  * Rota: GET /backend/v1/e3a-rj-reconversao/{token}
  *
- * ESCOPO (comando do titular): UMA lead (6e8y7ju5owgfpsl, site 1i96jjru3fwzv2o), uma prova.
- *   1. LEITURA PRÉ: espelho atual da lead (SEM criar versão — o snapshot v4
- *      9qwnqpughhkaaxe, motivo 'pre_reconversao_rj', já gravado, é o ponto de retorno).
- *   2. RECONVERSÃO: push interno fiel ao espelho pré-conversão via $http.send ao receptor
- *      (POST /backend/v1/leads/push), com respostas SEM payload_original_site e
- *      dados_completos = payload original do site (preservado em respostas.payload_original_site.payload).
- *      Autenticação: SITE_PUSH_TOKEN lido do AMBIENTE do backend (header Authorization: Bearer).
- *   3. LER DEPOIS: bloco dados_completos.anexos (3 slots) antes/depois + updated antes/depois.
- *   4. DIFF campo a campo entre estado pré e pós; nada além do bloco anexos → destaque.
- *   5. CONSULTA (sem gravar): contagem de versões da lead com motivo 'pre_reconversao_rj'
- *      devolvida em snapshots_pre_reconversao_existentes.
- *   6. Se o receptor recusar (espelho_protegido=true), a recusa é REPORTADA — nada é forçado.
- *   UMA execução por invocação, sem laço.
+ * CORREÇÃO R-M: o push interno envia o token por QUERY (?token=...), SEM header
+ * Authorization — R-L (commit ab5eb21) provou que o header não atravessa a chamada
+ * interna ($http.send) e chega ao receptor como 401 credencial_invalida. O receptor
+ * (leads_push_receptor.js, l.640-662) aceita o token também por query.
+ *
+ * SEQUÊNCIA (UMA execução por invocação, sem laço):
+ *   (a) leitura do estado atual da lead 6e8y7ju5owgfpsl (bloco anexos ANTES);
+ *   (b) push interno ao receptor deployado com token em QUERY — captura código HTTP e tempo;
+ *   (c) leitura PÓS-push do bloco anexos (três slots com nome literal do arquivo classificado);
+ *   (d) diff campo a campo entre o estado pré e pós;
+ *   (e) resposta JSON: codigo_http_push, tempo_push_ms, tempo_total_ms, anexos_antes,
+ *       anexos_depois, diff, snapshots_pre_reconversao_existentes (count), execucoes.
+ *
+ * NENHUMA gravação de snapshot novo (nenhum save em dossies_versoes) — apenas CONSULTA
+ * (findRecordsByFilter, count de versões motivo='pre_reconversao_rj'). O snapshot v4
+ * (9qwnqpughhkaaxe, motivo pre_reconversao_rj) é o ponto de retorno — a rota NÃO grava versão.
+ *
+ * Atribuição de anexos JÁ está no receptor (não mexer): Teksoar nunca preenche slot;
+ * balan_o_ecd_2025 e dre_ecd_2025 à Beatek por co-presença no campo contrato_social.
  *
  * NOTA JSVM (Fato 5 do Registro Operacional): TUDO dentro do callback (nenhuma declaração
  * de topo referenciada dentro do callback; sem require; métodos camelCase;
  * e.request.pathValue('token'); findRecordsByFilter/findRecordById; JSON de campo lido como
  * bytes → decodificação UTF-8 aqui inline).
  *
- * PROTEÇÕES: portão externo com token LITERAL 'RJ2-PROVA-2026' (R-L; definido na conversa —
- * a conversa não lê segredos de ambiente; a rota será removida ao fim da rodada);
- * push interno usa SITE_PUSH_TOKEN do ambiente; lead id FIXA no código; vedações —
- * só a Indústria, sem montagem, sem IA, sem snapshot novo, Aurora (t8zia1qyovt9cof)
- * apenas lida. NÃO invocar com token nesta rodada (invocação é do titular, pós-deploy).
+ * PROTEÇÕES: portão externo com token LITERAL 'RJM-PROVA-2026' (path OU query; 403
+ * token_invalido se errado); push interno usa SITE_PUSH_TOKEN do ambiente
+ * ($os.getenv com fallback $secrets.get); lead id FIXA no código; vedações —
+ * só a Indústria (6e8y7ju5owgfpsl), sem montagem, sem IA, sem snapshot novo,
+ * Aurora (t8zia1qyovt9cof) apenas lida. NÃO invocar com o token válido nesta rodada
+ * (a invocação real é do titular, pós-deploy).
  */
 
 routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
@@ -37,14 +44,42 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
     const SITE_LEAD_ID = '1i96jjru3fwzv2o'
     const HOST_INTERNO = 'https://saas-pme-estrategico-10019.shrd03.internal.goskip.dev'
 
-    // ---------- 0. TOKEN DO PORTÃO EXTERNO (LITERAL NO ARQUIVO — R-L) ----------
-    const TOKEN_LITERAL = 'RJ2-PROVA-2026'
-    const tokenRecebido = (e.request.pathValue('token') || '').toString().trim()
+    // Contador de execuções (memória da VM quente; em VM fria reinicia em 1).
+    let execucoes = 1
+    try {
+      if (globalThis && globalThis.E3A_RM_EXECUCOES) {
+        execucoes = Number(globalThis.E3A_RM_EXECUCOES) + 1
+      }
+      globalThis.E3A_RM_EXECUCOES = execucoes
+    } catch (_) {}
+
+    // ---------- 0. TOKEN DO PORTÃO EXTERNO (LITERAL NO ARQUIVO — R-M) ----------
+    // Aceito pelo pathValue OU pela query (?token=...). 403 token_invalido se errado.
+    const TOKEN_LITERAL = 'RJM-PROVA-2026'
+    let tokenRecebido = ''
+    try {
+      tokenRecebido = (e.request.pathValue('token') || '').toString().trim()
+    } catch (_) {}
+    if (!tokenRecebido) {
+      try {
+        const q = e.request.url().query()
+        if (q && q.get) tokenRecebido = String(q.get('token') || '').trim()
+      } catch (_) {}
+      if (!tokenRecebido) {
+        try {
+          const q2 = e.request.query ? e.request.query() : null
+          if (q2) {
+            const v = q2.get ? q2.get('token') : q2['token']
+            tokenRecebido = String(Array.isArray(v) ? v[0] : v || '').trim()
+          }
+        } catch (_) {}
+      }
+    }
     if (!TOKEN_LITERAL || !tokenRecebido || tokenRecebido !== TOKEN_LITERAL) {
-      return e.json(403, { sucesso: false, erro: 'token_invalido' })
+      return e.json(403, { sucesso: false, erro: 'token_invalido', execucoes: execucoes })
     }
 
-    // ---------- 1. LEITURA DA LEAD (ANTES) ----------
+    // ---------- 1. LEITURA DA LEAD (ANTES) — (a) ----------
     let leadAntes = null
     try {
       leadAntes = $app.findRecordById('leads', LEAD_ID_FIXA)
@@ -53,6 +88,7 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
         sucesso: false,
         erro: 'lead_nao_encontrada',
         detalhe: (errLead && errLead.message) || String(errLead),
+        execucoes: execucoes,
       })
     }
 
@@ -105,6 +141,7 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
         sucesso: false,
         erro: 'falha_ler_dados_completos',
         detalhe: (errDados && errDados.message) || String(errDados),
+        execucoes: execucoes,
       })
     }
     try {
@@ -114,10 +151,9 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
         sucesso: false,
         erro: 'falha_ler_respostas',
         detalhe: (errResp && errResp.message) || String(errResp),
+        execucoes: execucoes,
       })
     }
-    let tPushMs = 0
-    let tLeituraMs = 0
 
     // Slots ANTES (dados_completos.anexos — Formato 1 gravado).
     const extrairSlotsAnexos = (fc) => {
@@ -132,7 +168,7 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
       } catch (_) {}
       return out
     }
-    const slotsAntes = extrairSlotsAnexos(dadosAtuais)
+    const anexosAntes = extrairSlotsAnexos(dadosAtuais)
 
     // ---------- 1b. CONSULTA (SEM GRAVAR): snapshots pre_reconversao_rj existentes ----------
     // O v4 (9qwnqpughhkaaxe) é o ponto de retorno — NENHUM snapshot novo é criado aqui.
@@ -151,7 +187,7 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
     } catch (errSnap) {
       erroConsultaSnapshots = (errSnap && errSnap.message) || String(errSnap)
       console.log(
-        '[E3A_RL_TEMP] erro ao consultar snapshots pre_reconversao_rj: ' + erroConsultaSnapshots,
+        '[E3A_RM_TEMP] erro ao consultar snapshots pre_reconversao_rj: ' + erroConsultaSnapshots,
       )
     }
 
@@ -182,6 +218,7 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
         erro: 'payload_original_ausente',
         detalhe:
           'respostas.payload_original_site não contém o payload original do site — reconversão abortada',
+        execucoes: execucoes,
       })
     }
 
@@ -208,7 +245,10 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
       criado_em: String(leadAntes.get('created') || ''),
     }
 
-    // ---------- 3. PUSH INTERNO AO RECEPTOR (SITE_PUSH_TOKEN DO AMBIENTE) ----------
+    // ---------- 3. PUSH INTERNO AO RECEPTOR — TOKEN POR QUERY (CORREÇÃO R-M) ----------
+    // R-L provou: header Authorization NÃO atravessa o $http.send interno (401
+    // credencial_invalida). O receptor (l.640-662) aceita token por ?token=... —
+    // aqui vai por QUERY, SEM header Authorization.
     let statusHttp = 0
     let corpoLiteral = null
     let erroPush = null
@@ -224,14 +264,15 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
       pushTokenInfo = tokenPush ? 'presente_no_ambiente' : 'AUSENTE_NO_AMBIENTE'
       if (!tokenPush) {
         erroPush = 'SITE_PUSH_TOKEN ausente no ambiente do backend'
-        console.log('[E3A_RL_TEMP] ' + erroPush)
+        console.log('[E3A_RM_TEMP] ' + erroPush)
       } else {
+        const urlPush =
+          HOST_INTERNO + '/backend/v1/leads/push?token=' + encodeURIComponent(tokenPush)
         const resHttp = $http.send({
-          url: HOST_INTERNO + '/backend/v1/leads/push',
+          url: urlPush,
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: 'Bearer ' + tokenPush,
           },
           body: JSON.stringify(corpoPush),
           timeout: 10,
@@ -247,11 +288,11 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
       }
     } catch (errHttp) {
       erroPush = (errHttp && errHttp.message) || String(errHttp)
-      console.log('[E3A_RL_TEMP] erro no push interno: ' + erroPush)
+      console.log('[E3A_RM_TEMP] erro no push interno: ' + erroPush)
     }
-    tPushMs = Date.now() - tPush0
+    const tempoPushMs = Date.now() - tPush0
 
-    // ---------- 4. LER DEPOIS ----------
+    // ---------- 4. LEITURA PÓS-PUSH — (c) ----------
     const tLeitura0 = Date.now()
     let leadDepois = null
     try {
@@ -266,12 +307,12 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
     } catch (_) {
       dadosDepois = null
     }
-    const slotsDepois = extrairSlotsAnexos(dadosDepois)
-    tLeituraMs = Date.now() - tLeitura0
+    const anexosDepois = extrairSlotsAnexos(dadosDepois)
+    const tempoLeituraMs = Date.now() - tLeitura0
 
     const recusaDoReceptor = !!(corpoLiteral && corpoLiteral.espelho_protegido === true)
 
-    // ---------- 5. DIFF CAMPO A CAMPO (estado pré-push vs pós-push) ----------
+    // ---------- 5. DIFF CAMPO A CAMPO (estado pré-push vs pós-push) — (d) ----------
     const mudancas = []
     try {
       const respostasDepois = leadDepois ? lerJsonCampo(leadDepois, 'respostas') : null
@@ -326,18 +367,16 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
         })
       }
       if (jsonStr(dadosAtuais) !== jsonStr(dadosDepois)) {
-        const anexosA = dadosAtuais && dadosAtuais.anexos ? dadosAtuais.anexos : null
-        const anexosD = dadosDepois && dadosDepois.anexos ? dadosDepois.anexos : null
-        const semAnexosA = jsonStr(anexosA)
-        const semAnexosD = jsonStr(anexosD)
-        const semAnexosAmbos = semAnexosA !== semAnexosD
+        const semAnexosA = jsonStr(dadosAtuais && dadosAtuais.anexos ? dadosAtuais.anexos : null)
+        const semAnexosD = jsonStr(dadosDepois && dadosDepois.anexos ? dadosDepois.anexos : null)
+        const blocoAnexosMudou = semAnexosA !== semAnexosD
         const restoA = jsonStr(Object.assign({}, dadosAtuais || {}, { anexos: null }))
         const restoD = jsonStr(Object.assign({}, dadosDepois || {}, { anexos: null }))
         mudancas.push({
           campo: 'dados_completos',
           detalhe:
             'bloco_anexos_mudou=' +
-            semAnexosAmbos +
+            blocoAnexosMudou +
             '; resto_do_espelho_mudou=' +
             (restoA !== restoD),
           antes: restoA.substring(0, 300),
@@ -356,10 +395,13 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
         detalhe: (errDiff && errDiff.message) || String(errDiff),
       })
     }
+    const tempoTotalMs = Date.now() - t0
 
     // ---------- 6. MARCAS DE LOG COM A RESPOSTA CAPTURADA ----------
     console.log(
-      '[E3A_RL_TEMP] http_status=' +
+      '[E3A_RM_TEMP] execucoes=' +
+        execucoes +
+        ' http_status=' +
         statusHttp +
         ' recusa=' +
         recusaDoReceptor +
@@ -373,32 +415,37 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
         JSON.stringify(corpoLiteral),
     )
 
+    // ---------- 7. RESPOSTA JSON — (e) ----------
     return e.json(200, {
       sucesso: true,
       lead_id: LEAD_ID_FIXA,
       site_lead_id: SITE_LEAD_ID,
-      referencia_do_snapshot: '9qwnqpughhkaaxe',
+      codigo_http_push: statusHttp,
+      tempo_push_ms: tempoPushMs,
+      tempo_total_ms: tempoTotalMs,
+      anexos_antes: anexosAntes,
+      anexos_depois: anexosDepois,
+      diff: mudancas,
       snapshots_pre_reconversao_existentes: snapshotsPreExistentes,
-      erro_consulta_snapshots: erroConsultaSnapshots,
+      execucoes: execucoes,
+      // ---- complementos de prova ----
+      referencia_do_snapshot: '9qwnqpughhkaaxe',
       motivo_snapshot: 'pre_reconversao_rj',
+      erro_consulta_snapshots: erroConsultaSnapshots,
       token_push_ambiente: pushTokenInfo,
-      tempos_ms: {
-        push_interno_receptor: tPushMs,
-        leitura_pos: tLeituraMs,
-        total_callback: Date.now() - t0,
-      },
-      http_status: statusHttp,
+      recusa_do_receptor: recusaDoReceptor,
       erro_push: erroPush,
       resposta_literal: corpoLiteral,
-      recusa_do_receptor: recusaDoReceptor,
-      slots_anexos_antes: slotsAntes,
-      slots_anexos_depois: slotsDepois,
       updated_antes: updatedAntes,
       updated_depois: updatedDepois,
-      diff: mudancas,
+      tempos_ms: {
+        push_interno_receptor: tempoPushMs,
+        leitura_pos: tempoLeituraMs,
+        total_callback: tempoTotalMs,
+      },
     })
   } catch (err) {
-    console.log('[E3A_RL_TEMP] falha geral: ' + ((err && err.message) || String(err)))
+    console.log('[E3A_RM_TEMP] falha geral: ' + ((err && err.message) || String(err)))
     return e.json(500, {
       sucesso: false,
       erro: 'falha_geral',
