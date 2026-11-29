@@ -86,6 +86,29 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
 
     const updatedAntes = String(leadAntes.get('updated') || '')
     const t0 = Date.now()
+
+    // Espelho atual da lead (ANTES de qualquer escrita). OBRIGATÓRIO ter ambos:
+    // sem espelho legível, NÃO reconverte (falha fechada — Fato 5: tudo inline no callback).
+    let dadosAtuais = null
+    let respostasAtuais = null
+    try {
+      dadosAtuais = lerJsonCampo(leadAntes, 'dados_completos')
+    } catch (errDados) {
+      return e.json(500, {
+        sucesso: false,
+        erro: 'falha_ler_dados_completos',
+        detalhe: (errDados && errDados.message) || String(errDados),
+      })
+    }
+    try {
+      respostasAtuais = lerJsonCampo(leadAntes, 'respostas')
+    } catch (errResp) {
+      return e.json(500, {
+        sucesso: false,
+        erro: 'falha_ler_respostas',
+        detalhe: (errResp && errResp.message) || String(errResp),
+      })
+    }
     let tSnapMs = 0
     let tPushMs = 0
     let tLeituraMs = 0
@@ -221,7 +244,7 @@ routerAdd('GET', '/backend/v1/e3a-rj-reconversao/{token}', (e) => {
         headers: {
           'Content-Type': 'application/json',
           Authorization:
-            'Bearer ' + ($secrets.get('SITE_PUSH_TOKEN') || $os.getenv('SITE_PUSH_TOKEN') || ''),
+            'Bearer ' + ($os.getenv('SITE_PUSH_TOKEN') || $secrets.get('SITE_PUSH_TOKEN') || ''),
         },
         body: JSON.stringify(corpoPush),
         timeout: 10,
