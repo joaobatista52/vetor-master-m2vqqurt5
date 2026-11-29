@@ -490,3 +490,56 @@ pós-deploy. Critérios 2 e 3 do aceite (resposta com código HTTP/tempo; anexos
 três nulls para slots nominais) só se provam na invocação do titular.
 
 **Remoção da rota** (voltar a 36 hooks) será executada em passo posterior, por ordem do titular.
+
+---
+
+## RODADA R-N (29/11/2026) — REVERSÃO DA LEAD DE INDÚSTRIA AO SNAPSHOT v4 + REMOÇÃO DA ROTA TEMP + REVERSÃO DA EXCEÇÃO DO PORTÃO
+
+**Natureza:** desfazimento integral do estado deixado pela R-M, em três atos (ordem prescritiva
+do titular): (1) reversão da lead 6e8y7ju5owgfpsl ao snapshot v4 (9qwnqpughhkaaxe,
+dossies_versoes, motivo pre_reconversao_rj) via migração idempotente 0130; (2) remoção da
+rota temporária e3a_rj_reconversao_temp.js; (3) reversão da exceção do portão no receptor
+(leads_push_receptor.js). Sem investigação de causas (vedação respeitada — nada sobre
+anexos_fora=0 foi apurado nem registrado).
+
+**ATO 1 — migração 0130 (e3a_rn_reverter_lead_industria_snapshot_v4):** fontes únicas o
+snapshot v4 (dados_completos + respostas gravados nele); condições de segurança (só escreve
+se snapshot existir com versao=4, lead existir, três slots de anexos null e espelho atual
+divergir do snapshot); re-leitura pós-save (idempotência); down vazio deliberado (o estado
+da R-M não é restaurável — não há snapshot dele). O snapshot v4 NÃO é apagado (permanece
+como histórico). A coleção leads tem outros registros: só a lead 6e8y7ju5owgfpsl é escrita.
+
+- SEÇÕES DE dados_completos (definição: chaves de `dados_completos.secoes`):
+  - ANTES: **52** — espelho regravado pela conversão da R-M (payload bruto do site).
+  - DEPOIS: **59** — espelho Formato 1 original da conversão rev5, capturado no v4.
+- Slots de anexos (balanco_patrimonial, dre, fluxo_de_caixa): null antes e DEPOIS
+  (estado do v4 — idem).
+- synced_at: ANTES = 2026-11-29T03:04:13.924Z (data do push da R-M, 03:04:13.924Z no log
+  [LEADS_PUSH] resultado_a_sucesso). DEPOIS = vazio — o snapshot v4 NÃO contém synced_at
+  (comprovado nesta rodada por filtro de leitura em dados_entrada: nenhum match de
+  'synced_at'); o valor honesto é vazio (não sincronizado), vedado inventar data.
+- Idempotência: re-execução da migração é no-op (espelho idêntico ao snapshot).
+- Escrita via $app.save em migração não dispara hooks de EVENTO nem o
+  onRecordUpdateRequest (nenhum onRecordUpdate/onRecordCreate de leads existe — varredura).
+
+**ATO 2 — rota temporária removida:** arquivo e3a_rj_reconversao_temp.js apagado do disco;
+lista real de hooks pós-deploy (list_backend_functions): **36 hooks** (de 37), SEM a rota
+/backend/v1/e3a-rj-reconversao/{token}. Grep integral do projeto: o literal RJM-PROVA-2026
+NÃO existe em nenhum arquivo de código (restam apenas menções documentais/históricas neste
+registro e no histórico de commits git_revert_info.json — nenhum código).
+
+**ATO 3 — exceção do portão revertida:** condição dupla (lead 6e8y7ju5owgfpsl + três slots
+nulos), comentário "DÍVIDA PARA E4" e variável liberarReconversaoRJ REMOVIDOS do receptor;
+portão e ponte voltam ao comportamento original: push a lead existente com Formato 1 válido
+=> recusa (espelho_protegido:true, gravado:false) sem escrever; conversão e espelho apenas
+com !protegido. Grep: zero ocorrências de liberarReconversaoRJ, "DÍVIDA PARA E4" e do id
+6e8y7ju5owgfpsl no leads_push_receptor.js. Nenhuma outra alteração no receptor; nenhuma
+exceção nova; a proteção do Formato 1 volta a ser ABSOLUTA (dívida E4 encerrada aqui).
+
+**Vedações respeitadas:** só a lead 6e8y7ju5owgfpsl escrita (Aurora não tocada); sem
+montagem de dossiê; sem IA (nada em ia_consumo); causa de anexos_fora=0 NÃO investigada;
+nenhuma exceção nova no portão; snapshot v4 intacto em dossies_versoes.
+
+**Estado da rodada:** QA verde (lint, typecheck, build); deploy_backend executado
+explicitamente; versão viva **v0.0.280**; commit **R-N (v0.0.280)**. Snapshot v4
+(9qwnqpughhkaaxe) confirmado existente em dossies_versoes (leitura por id) após a reversão.

@@ -733,30 +733,10 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
         JSON.stringify(corpo.dados_completos === undefined ? null : corpo.dados_completos)
 
     // ---------- CORREÇÃO 3 (iii) — PROTEÇÃO DE FORMATO 1 VÁLIDO (a conversão NÃO executa) ----------
-    // DÍVIDA PARA E4 — EXCEÇÃO DE PROTEÇÃO TEMPORÁRIA (autorizada pelo titular na R-J rev2):
-    // a lead 6e8y7ju5owgfpsl (Indústria) segue para a reconversão normal APENAS se a condição
-    // DUPLA for satisfeita: id da lead IGUAL E os três slots de anexos do Formato 1 gravado
-    // (dados_completos.anexos.balanco_patrimonial, .dre, .fluxo_de_caixa) todos nulos.
-    // Qualquer outra lead, ou qualquer slot preenchido, mantém a recusa EXATAMENTE como está.
-    // A REMOVER INTEGRALMENTE em E4 (a proteção volta a ser absoluta).
-    const excecaoProtecaoRJ = (() => {
-      try {
-        if (localRecord.id !== '6e8y7ju5owgfpsl') return false
-        const anexos =
-          atualDados && typeof atualDados === 'object' && atualDados.anexos
-            ? atualDados.anexos
-            : null
-        if (!anexos) return false
-        return !anexos.balanco_patrimonial && !anexos.dre && !anexos.fluxo_de_caixa
-      } catch (_) {
-        return false
-      }
-    })()
-    // R-M parte 2 — liberação da reconversão APENAS para a lead da exceção:
-    // conversão inline (ponte) e espelho executam; versionamento continua vedado
-    // (nenhum snapshot novo — v4 9qwnqpughhkaaxe é o ponto de retorno).
-    const liberarReconversaoRJ = !isNew && excecaoProtecaoRJ
-    if (!isNew && protegido && !excecaoProtecaoRJ) {
+    // R-N (29/11/2026): a exceção de proteção temporária da R-J rev2 (condição dupla
+    // lead 6e8y7ju5owgfpsl + três slots de anexos nulos, dívida E4) foi REVERTIDA
+    // integralmente — a proteção do Formato 1 válido volta a ser ABSOLUTA.
+    if (!isNew && protegido) {
       console.log('[LEADS_PUSH] Formato 1 válido (proteção): nada escrito — lead=' + localRecord.id)
       return e.json(200, {
         success: true,
@@ -932,7 +912,7 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
     let dadosFinal = JSON.stringify(brutoRecebido)
     let respostasFinal = JSON.stringify(itemRespostas)
     let ponte = { executada: false }
-    if ((!protegido || liberarReconversaoRJ) && String(rec.get('status') || '') === 'novo') {
+    if (!protegido && String(rec.get('status') || '') === 'novo') {
       const tPonte = new Date().getTime()
       ponte = { executada: true, ok: false }
       try {
@@ -1004,8 +984,8 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
       )
     }
 
-    // ---------- ESPELHO (não protegido ou reconversão R-M liberada) ----------
-    if (!protegido || liberarReconversaoRJ) {
+    // ---------- ESPELHO (apenas quando o Formato 1 não é válido — proteção absoluta R-N) ----------
+    if (!protegido) {
       // C1b — protocolo ausente no corpo NÃO sobrescreve o protocolo existente.
       gravarSePresente(
         'protocolo',
