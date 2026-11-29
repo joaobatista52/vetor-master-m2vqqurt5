@@ -752,6 +752,10 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
         return false
       }
     })()
+    // R-M parte 2 — liberação da reconversão APENAS para a lead da exceção:
+    // conversão inline (ponte) e espelho executam; versionamento continua vedado
+    // (nenhum snapshot novo — v4 9qwnqpughhkaaxe é o ponto de retorno).
+    const liberarReconversaoRJ = !isNew && excecaoProtecaoRJ
     if (!isNew && protegido && !excecaoProtecaoRJ) {
       console.log('[LEADS_PUSH] Formato 1 válido (proteção): nada escrito — lead=' + localRecord.id)
       return e.json(200, {
@@ -928,7 +932,7 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
     let dadosFinal = JSON.stringify(brutoRecebido)
     let respostasFinal = JSON.stringify(itemRespostas)
     let ponte = { executada: false }
-    if (!protegido && String(rec.get('status') || '') === 'novo') {
+    if ((!protegido || liberarReconversaoRJ) && String(rec.get('status') || '') === 'novo') {
       const tPonte = new Date().getTime()
       ponte = { executada: true, ok: false }
       try {
@@ -1000,8 +1004,8 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
       )
     }
 
-    // ---------- ESPELHO (não protegido) ----------
-    if (!protegido) {
+    // ---------- ESPELHO (não protegido ou reconversão R-M liberada) ----------
+    if (!protegido || liberarReconversaoRJ) {
       // C1b — protocolo ausente no corpo NÃO sobrescreve o protocolo existente.
       gravarSePresente(
         'protocolo',
