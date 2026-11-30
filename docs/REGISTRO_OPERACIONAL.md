@@ -118,7 +118,7 @@ três chaves no registro gravado NÃO pôde ser transcrito integralmente nesta r
 (nenhuma rota nova pôde ser criada para leitura integral; vedação de rota temporária).
 
 **(b) Quantos arquivos reais existem no payload da lead** — leitura direta do registro
-na coleção `leads` (campos de anexo da coluna, material recebido do Site):
+vivo da coleção `leads` (campos de anexo da coluna, material recebido do Site):
 
 - `contrato_social`: 5 arquivos (balancete_beatek_01_a_06..., balan_o_ecd_2025...,
   dre_ecd_2025..., recibo_ecd_2026_2025_beatek..., +1 recibo truncado na leitura)
@@ -255,11 +255,10 @@ montagem executada. Nenhuma chamada de IA (zero crédito). Commit documental.
     ANEXO ALGUM**, ainda que dois dos três documentos nominais existam no material
     recebido.
 - **Motivo da mudança:** a R-E declarou "3 classificados" por EXPECTATIVA DA REGRA
-  (leitura do código de classificação, não do dado gravado); a R-F leu o DADO GRAVADO
-  (três nulos). As duas declarações leem coisas diferentes — **o dado gravado é que
-  vale: zero classificados**. A justificativa de que "nenhum dos três nominais foi
-  enviado" também não se sustenta: balanço ECD 2025 e DRE ECD 2025 EXISTEM nos campos
-  de anexo da lead.
+  (leitura do código, não do dado gravado); a R-F leu o DADO GRAVADO (três nulos). As
+  duas declarações leem coisas diferentes — **o dado gravado é que vale: zero
+  classificados**. A justificativa de que "nenhum dos três nominais foi enviado" também
+  não se sustenta: balanço ECD 2025 e DRE ECD 2025 EXISTEM nos campos de anexo da lead.
 
 ### 2. Causa real (nova): DEFETO DE FONTE
 
@@ -335,7 +334,7 @@ A lista existente (Dívidas 1, 2 e 3, acima) permanece **SEM ALTERAÇÃO**. Item
   executada. Nenhuma chamada de IA (zero crédito). Cron de sincronização segue
   DESLIGADO (STOP-1, v0.0.220).
 - **Contagem de hooks:** nenhuma alteração de código nesta rodada — a lista real de
-  hooks permanece a mesma da R-E (36 hooks pós-remoção da rota de prova), confirmando
+  hooks permanece a mesma da R-N (36 hooks pós-remoção da rota de prova), confirmando
   **zero rotas temporárias de prova** (regra da limpeza: a prova é sempre a leitura da
   lista real; nenhuma rota foi criada nem removida nesta rodada).
 - **Fechamento documental:** não há deploy de código nesta rodada. O commit desta
@@ -543,3 +542,76 @@ nenhuma exceção nova no portão; snapshot v4 intacto em dossies_versoes.
 **Estado da rodada:** QA verde (lint, typecheck, build); deploy_backend executado
 explicitamente; versão viva **v0.0.280**; commit **R-N (v0.0.280)**. Snapshot v4
 (9qwnqpughhkaaxe) confirmado existente em dossies_versoes (leitura por id) após a reversão.
+
+---
+
+## RODADA R-O (30/11/2026) — ANEXOS DA INDÚSTRIA POR ESCRITA DIRETA (ATRIBUIÇÃO POR CO-PRESENÇA)
+
+**Natureza:** UM item, UMA prova. Migração idempotente 0131
+(e3a_ro_atribuicao_copresenca_anexos_industria), restrita à lead 6e8y7ju5owgfpsl,
+preenche DOIS slots do bloco anexos do espelho Formato 1 (dados_completos) por escrita
+direta (atribuição por co-presença — regra S3 da auditoria R-I, decisão do titular).
+Nenhum hook tocado (receptor e ponte byte a byte iguais à R-N); nenhuma rota temporária;
+nenhum push; nenhuma montagem; nenhuma IA; nenhum snapshot novo (dossies_versoes
+intocado — o v4 9qwnqpughhkaaxe permanece o ponto de retorno).
+
+### 1. O que a migração gravou (exatamente o comando do titular)
+
+- `anexos.balanco_patrimonial` ← `balan_o_ecd_2025_dw554mgjga_ro70s97awn.pdf`
+- `anexos.dre` ← `dre_ecd_2025_lsaec4me4r_7x76ezn4f8.pdf`
+- `anexos.fluxo_de_caixa` ← permanece **null** (não enviado pelo cliente)
+- Em cada slot preenchido: `nome_arquivo` (literal acima), `origem:
+'atribuicao_por_copresenca'`, `nota: 'atribuído à Beatek por co-presença no campo
+contrato_social'`.
+- Notas legíveis do dossiê: chave `anexos.notas_atribuicao` (array de 2 strings, criada
+  por esta migração — o bloco anexos continha apenas as 3 chaves de slot):
+  1. "Documentos da Teksoar (empresa do grupo, participação de sócio — confirmado pelo
+     titular em 27/11/2026) preservados FORA dos slots do dossiê da Beatek."
+  2. "fluxo_de_caixa ausente: não enviado pelo cliente — registrado como INCOMPLETUDE
+     DE DOSSIÊ (regra permanente R-G: vedado preencher slot vazio com documento análogo
+     ou substituto)."
+
+### 2. Segurança e idempotência
+
+- RESTRITA à lead 6e8y7ju5owgfpsl (findRecordById do id fixo).
+- CONDIÇÃO POR SLOT: só grava o slot que ainda está null; um slot preenchido com valor
+  DIFERENTE do esperado = estado inesperado, a migração NÃO escreve nada.
+- NO-OP se executada de novo: todos os slots-alvo já exatamente como esperado +
+  notas gravadas => `acao: 'ja_aplicado'`, sem save.
+- Merge ADITIVO do bloco anexos: qualquer chave extra existente é preservada (nada
+  apagado).
+- NADA além do bloco anexos muda: respostas, seções, cliente, protocolo, synced_at
+  (permanece VAZIO — estado da R-N, o v4 não continha o campo) intocados.
+- Re-leitura pós-save (padrão comprovado da R-N 0130); log de execução [E3A_RO].
+- Down: no-op deliberado (o estado anterior é recuperável pelo snapshot v4).
+
+### 3. Prova por leitura pós-save (dado gravado, pós-deploy)
+
+Leitura do registro vivo em AMBOS os backends (preview e produção), id
+6e8y7ju5owgfpsl, campo dados_completos:
+
+```
+"anexos":{"balanco_patrimonial":{"nome_arquivo":"balan_o_ecd_2025_dw554mgjga_ro70s97awn.pdf","origem":"atribuicao_por_copresenca","nota":"atribuído à Beatek por co-presença no campo contrato_social"}, ...
+```
+
+- **SEÇÕES (antes e depois): 59 chaves** em `dados_completos.secoes` — INALTERADAS.
+- **SYNCED_AT: VAZIO** antes e depois — NÃO preenchido nesta rodada (o v4 não continha
+  o campo; comando do titular).
+- **RESPOSTAS:** idênticas antes e depois (mesmo payload de respostas do espelho
+  Formato 1 — nenhuma alteração fora do bloco anexos).
+- Versões em dossies_versoes: permanecem as 4 existentes (v1..v4) — NENHUMA versão
+  nova gravada (nenhum snapshot nesta rodada; o v4 9qwnqpughhkaaxe permanece intocado
+  como ponto de retorno).
+- Lista real de hooks pós-deploy (list_backend_functions): **36 hooks** — nenhuma rota
+  temporária criada ou removida nesta rodada (nenhuma alteração em pocketbase/hooks/).
+- Deploy backend executado explicitamente (deploy_backend); QA verde (lint, typecheck,
+  build); version bump automático no commit (0.0.280 → 0.0.281; versão viva declarada
+  pela plataforma no painel após o commit — o package.json é protegido e não pode ser
+  editado pelo agente).
+- Zero chamadas de IA (nada em ia_consumo); zero montagem; cron de sincronização segue
+  DESLIGADO (STOP-1).
+- Dívidas: permanecem as registradas (GUARD-1 — rota teste-beatek-dryrun-fresco em
+  worker_leads_onda2.js; nada novo).
+- Contagem final: 59 seções (antes e depois), 2 slots preenchidos
+  (balanco_patrimonial, dre), 1 slot null (fluxo_de_caixa), 1 chave nova legível
+  (anexos.notas_atribuicao com 2 notas) — nada além disso mudou na lead.
