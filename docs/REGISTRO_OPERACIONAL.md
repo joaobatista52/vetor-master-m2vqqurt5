@@ -615,3 +615,96 @@ Leitura do registro vivo em AMBOS os backends (preview e produção), id
 - Contagem final: 59 seções (antes e depois), 2 slots preenchidos
   (balanco_patrimonial, dre), 1 slot null (fluxo_de_caixa), 1 chave nova legível
   (anexos.notas_atribuicao com 2 notas) — nada além disso mudou na lead.
+
+---
+
+## RODADA R-P (30/11/2026) — REGISTRO DE ENCERRAMENTO DA LINHA DE ANEXOS
+
+**Natureza:** DOCUMENTAL. Nenhum dado tocado, nenhum hook tocado, nenhuma montagem
+executada, nenhuma chamada de IA (zero crédito), nenhuma investigação de causa
+(anexos_fora = 0 permanece sem apuração, conforme vedação). Única escrita: este
+registro. Commit documental.
+
+### 1. CRITÉRIO 7 — ATENDIDO
+
+Critério 7 da E3-A está **ATENDIDO**, com a seguinte evidência:
+
+- **Balanço patrimonial e DRE da Beatek ocupam seus slots** — `balanco_patrimonial`
+  e `dre` preenchidos no bloco anexos do dossiê, com **origem
+  "atribuicao_por_copresenca" declarada dentro do dossiê** (campo `origem` em cada
+  slot preenchido, registrado pela migração da R-O).
+- **Documentos da Teksoar preservados e nomeados fora dos slots** — os arquivos da
+  empresa do grupo não entraram em nenhum slot do dossiê da Beatek; preservação
+  declarada nas notas de atribuição do dossiê.
+- **Ausência de fluxo de caixa registrada como incompletude do cliente** — o slot
+  `fluxo_de_caixa` permanece vazio por não ter sido enviado pelo cliente; registrado
+  como INCOMPLETUDE DE DOSSIÊ (regra permanente R-G: vedado preencher slot vazio com
+  documento análogo ou substituto).
+- **59 seções preservadas** — nenhuma seção perdida ou alterada; **nenhum documento
+  estranho em slot** — nenhum arquivo de outra empresa ou sem sinal de titularidade
+  foi gravado em slot do dossiê.
+
+### 2. DÍVIDA BLOQUEANTE — A ESTEIRA DE ANEXOS NÃO FUNCIONA EM PRODUÇÃO
+
+**Dívida BLOQUEANTE registrada: a esteira de anexos não funciona em produção.**
+
+- Quando a conversão rodou pelo caminho real, produziu **52 seções** (contra as 59 do
+  dossiê da Indústria) e encontrou **ZERO dos 11 arquivos**.
+- **Efeito no negócio:** toda lead nova chega ao diagnóstico **sem demonstrativo**, e
+  a Validação Financeira roda em **modo parcial** — sem projeção, sem valuation, sem
+  conclusão de margem.
+- **O cliente recebe diagnóstico financeiro sem números.**
+- **Causa não apurada** (vedação permanente desta linha: anexos_fora = 0 permanece
+  sem apuração). **Vedado reabrir esta dívida sem decisão de desenho:** o Site nomear
+  os arquivos com CNPJ e empresa, **ou** a esteira mudar de fonte.
+- **Etapa de fechamento:** E4.
+
+### 3. DÍVIDA — CLASSIFICAÇÃO NUNCA EXERCITADA POR CONVERSÃO
+
+- A **regra de atribuição existe no código** (regras S1–S4 do receptor e da ponte) e
+  **não foi exercitada uma única vez** por conversão real.
+- O dossiê da Indústria foi **corrigido por escrita direta** (migração da R-O).
+- **Fica registrado: "corrigido por escrita direta" ≠ "esteira funcionando".** A
+  correção pontual do dossiê não valida a esteira de anexos em produção.
+
+### 4. LIÇÃO NOVA — INVOCACÃO ÚNICA NÃO É CONTROLÁVEL PELO COMANDO
+
+- A plataforma **deduplicou na exibição e executou três vezes no backend**,
+  comprovado por **três snapshots idênticos**.
+- **Lição permanente para o projeto:** qualquer prova futura que dependa de contagem
+  de execuções **não pode confiar em "invocar uma vez" escrito no comando** — a
+  deduplicação de exibição não garante execução única no backend.
+
+### 5. ESTADO FINAL
+
+- **Versão viva: v0.0.281 (0c14185).**
+- **36 hooks, zero rotas de prova** (prova: leitura real da lista de hooks,
+  list_backend_functions — regra permanente da limpeza).
+- **Exceção do portão revertida — não existe no código** (reversão integral executada
+  na R-N; a proteção do Formato 1 é absoluta).
+- **Snapshot v4 (9qwnqpughhkaaxe) como ponto de retorno** — permanece intacto em
+  dossies_versoes.
+- **Aurora Trading intocada.**
+
+### 6. DÍVIDAS ANTERIORES — CONFIRMADAS, SEM ALTERAÇÃO
+
+As dívidas anteriores **seguem registradas, sem alteração**:
+
+- **GUARD-1** — rota de simulação `teste-beatek-dryrun-fresco` em
+  `worker_leads_onda2.js` (Dívida 2, remanescente de E3-A-2-GUARD-1a).
+- **Duas cópias da lógica de conversão** (receptor e ponte — Dívida 1,
+  `leads_push_receptor.js` e `leads_ponte_formato1_e3a2.js`).
+
+Nenhuma dívida foi retirada, consolidada ou acrescentada nesta rodada.
+
+### Estado da rodada
+
+- Commit desta rodada: **DOCUMENTAL** (apenas `docs/REGISTRO_OPERACIONAL.md`).
+- **Nenhum arquivo em `pocketbase/` foi alterado** — diff vazio em `pocketbase/`.
+- Nenhuma lead alterada. **Aurora Trading intocada.** Nenhuma montagem executada.
+  Nenhuma chamada de IA (zero crédito). Causa da esteira (anexos_fora = 0) não
+  investigada, conforme vedação. Cron de sincronização segue DESLIGADO (STOP-1).
+- Versionamento automático do commit: a versão final do commit documental é
+  atribuída pela plataforma no painel (o package.json é protegido e não pode ser
+  editado pelo agente); referência declarada: versão viva v0.0.281 (0c14185) + este
+  commit documental.
