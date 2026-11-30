@@ -42,6 +42,20 @@
  *        ou fora da faixa 7–8. Faixa dentro → sem aviso.
  *      R6 = nao_trafega com 4 booleanos true;
  *      R7/R8/R9/bônus (okrs/hoshin/rituais) = contagens INFORMATIVAS.
+ *
+ * RODADA R-W (esta rodada):
+ *   R14 — tipo_pacote='cta' com projetos_e_planos preenchido → BLOQUEIA.
+ *   R15 — tipo_pacote='completo' exige nivel_profundidade definido e
+ *     contagens dentro da matriz de faixas por nível → BLOQUEIA fora da
+ *     faixa. NÃO se aplica a tipo_pacote='cta' nem a nivel_profundidade
+ *     'indefinido' (esses passam sem checagem de contagem). Pacote sem
+ *     tipo_pacote (legado/Aurora) segue sem R14/R15.
+ *   REFERENCIA_CONTAGENS deixa de ser só informativa: passa a ser a FONTE
+ *     ÚNICA de contagens da matriz (faixas derivadas por política de
+ *     multiplicadores por nível — sem segunda tabela de contagens). Quando
+ *     a contagem sai da faixa, o aviso "referência Aurora — informativo"
+ *     vira violação BLOQUEANTE. Níveis: profundo=Bespoke CaaS,
+ *     intermediario=MaaS Híbrido, essencial=SaaS Puro.
  *   4. MENSAGENS: cada erro/aviso carrega componente_validado (nome REAL
  *      V2.0 do campo), encontrado, esperado e status_regra
  *      (bloqueante | informativa). Códigos PACOTE_V2_* mantidos.
@@ -74,10 +88,11 @@
 routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
   // --------------------- Constantes locais do callback ---------------------
   // TABELA DE PARTIÇÃO DE REGRAS POR PARTE (E2-F 2.2 — declarada em código)
+  // R-W: R14 (CTA) e R15 (matriz por nível) entram na Parte B e AB.
   const PARTITION_TABLE = {
     A: ['R1', 'R2', 'R3', 'R4', 'R5', 'R6'],
-    B: ['R1', 'R7', 'R8', 'R9', 'R10', 'R11', 'BONUS'],
-    AB: ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'BONUS'],
+    B: ['R1', 'R7', 'R8', 'R9', 'R10', 'R11', 'R14', 'R15', 'BONUS'],
+    AB: ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R14', 'R15', 'BONUS'],
   }
   const CODIGOS = {
     JSON_INVALIDO: 'PACOTE_V2_JSON_INVALIDO_401',
@@ -96,10 +111,13 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
     PARTE_INDETERMINADA: 'PACOTE_V2_PARTE_INDETERMINADA_415',
     PARTE_INCOERENTE: 'PACOTE_V2_PARTE_INCOERENTE_416',
     AVISO_DRE: 'PACOTE_V2_DRE_AVISO_404A',
+    R14: 'PACOTE_V2_CTA_COM_PLANOS_417',
+    R15: 'PACOTE_V2_MATRIZ_NIVEL_418',
   }
   const CODIGO_INTERNO = 'PACOTE_V2_ERRO_INTERNO_500'
 
-  // Referências de contagem (Aurora) — INFORMATIVAS, não bloqueiam (E2-F 2.3)
+  // R-W — REFERENCIA_CONTAGENS: FONTE ÚNICA de contagens da matriz (antes
+  // era só informativa; agora alimenta as faixas bloqueantes de R15).
   const REFERENCIA_CONTAGENS = {
     projetos: 6,
     planos_acao: 12,
@@ -107,6 +125,121 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
     okrs: 7,
     hoshin: 7,
     rituais: 5,
+  }
+
+  // Normaliza o vocabulário do nivel_profundidade (montador: Bespoke CaaS /
+  // MaaS Híbrido / SaaS Puro; titular: profundo / intermediário / essencial).
+  // null → sem matriz: 'indefinido' ou não reconhecido passa SEM checagem
+  // de contagem (regra R15).
+  function chaveNivel(nivelStr) {
+    const s = String(nivelStr || '')
+      .trim()
+      .toLowerCase()
+    if (!s || s === 'indefinido') return null
+    if (s.indexOf('bespoke') !== -1 || s.indexOf('caas') !== -1 || s.indexOf('profundo') !== -1)
+      return 'profundo'
+    if (
+      s.indexOf('maas') !== -1 ||
+      s.indexOf('híbrido') !== -1 ||
+      s.indexOf('hibrido') !== -1 ||
+      s.indexOf('intermedi') !== -1
+    )
+      return 'intermediario'
+    if (s.indexOf('saas') !== -1 || s.indexOf('essencial') !== -1) return 'essencial'
+    return null
+  }
+
+  // MATRIZ DE FAIXAS por nível — derivada de REFERENCIA_CONTAGENS (fonte
+  // única de contagens; aqui vive apenas a POLÍTICA de faixa de cada nível).
+  function faixasDoNivel(chave) {
+    const r = REFERENCIA_CONTAGENS
+    if (chave === 'profundo') {
+      return {
+        projetos: { min: r.projetos, max: r.projetos },
+        planos_acao: { min: r.planos_acao - 4, max: r.planos_acao },
+        etapas: { min: Math.round(r.etapas * 0.3), max: Math.round(r.etapas * 1.2) },
+        okrs: { min: r.okrs, max: r.okrs },
+        hoshin: { min: r.hoshin, max: r.hoshin },
+        rituais: { min: r.rituais - 1, max: r.rituais + 1 },
+      }
+    }
+    if (chave === 'intermediario') {
+      return {
+        projetos: { min: Math.round(r.projetos * 0.5), max: Math.round(r.projetos * 0.83) },
+        planos_acao: {
+          min: Math.round(r.planos_acao * 0.5),
+          max: Math.round(r.planos_acao * 0.83),
+        },
+        etapas: { min: Math.round(r.etapas * 0.15), max: Math.round(r.etapas * 0.75) },
+        okrs: { min: Math.round(r.okrs * 0.57), max: Math.round(r.okrs * 1.15) },
+        hoshin: { min: 1, max: Math.round(r.hoshin * 0.86) },
+        rituais: { min: 1, max: r.rituais + 1 },
+      }
+    }
+    return {
+      projetos: { min: 1, max: Math.round(r.projetos * 0.58) },
+      planos_acao: { min: 1, max: Math.round(r.planos_acao * 0.5) },
+      etapas: { min: 1, max: Math.round(r.etapas * 0.45) },
+      okrs: { min: 1, max: Math.round(r.okrs * 0.58) },
+      hoshin: { min: 0, max: Math.round(r.hoshin * 0.58) },
+      rituais: { min: 1, max: r.rituais + 1 },
+    }
+  }
+
+  // R14 — tipo_pacote='cta' com projetos_e_planos preenchido: BLOQUEIA.
+  function validarR14(pacote, tipoPacote, erros) {
+    if (tipoPacote !== 'cta') return
+    const pep = pacote.projetos_e_planos
+    const preenchido =
+      pep !== undefined &&
+      pep !== null &&
+      ((typeof pep === 'object' && Object.keys(pep).length > 0) || typeof pep !== 'object')
+    if (preenchido) {
+      erros.push(
+        erro(
+          CODIGOS.R14,
+          'projetos_e_planos',
+          ehObjeto(pep) ? 'objeto (' + Object.keys(pep).length + ' chaves)' : typeof pep,
+          'projetos_e_planos ausente ou vazio em pacote CTA',
+          'R14: tipo_pacote=cta não pode vir com projetos_e_planos preenchido — pacote rejeitado.',
+        ),
+      )
+    }
+  }
+
+  // R15 — tipo_pacote='completo': exige nivel_profundidade definido; as
+  // contagens são checadas contra a matriz pelas regras R7/R8/R9/bônus
+  // quando recebem a chave do nível. 'cta' e 'indefinido' passam sem
+  // checagem de contagem. Devolve a chave do nível (ou null).
+  function validarR15(pacote, tipoPacote, erros, avisos) {
+    if (tipoPacote !== 'completo') return null
+    const nivelBruto =
+      typeof pacote.nivel_profundidade === 'string' ? pacote.nivel_profundidade.trim() : ''
+    if (!nivelBruto) {
+      erros.push(
+        erro(
+          CODIGOS.R15,
+          'nivel_profundidade',
+          null,
+          'nivel_profundidade definido para tipo_pacote=completo',
+          'R15: pacote completo sem nivel_profundidade — pacote rejeitado.',
+        ),
+      )
+      return null
+    }
+    const chave = chaveNivel(nivelBruto)
+    if (!chave) {
+      avisos.push(
+        aviso(
+          CODIGOS.R15,
+          'nivel_profundidade',
+          nivelBruto,
+          'nível reconhecido (profundo/intermediário/essencial) ou "indefinido"',
+          'nivel_profundidade não reconhecido — contagens seguem sem checagem de matriz (informativo).',
+        ),
+      )
+    }
+    return chave
   }
 
   // --------------------- Helpers locais (defensivos) ----------------------
@@ -753,8 +886,9 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
     }
   }
 
-  // R7 — projetos: array é ESTRUTURAL (bloqueante); contagem INFORMATIVA
-  function validarR7(norm, erros, avisos) {
+  // R7 — projetos: array é ESTRUTURAL (bloqueante); contagem: fora da faixa
+  // da matriz do nível (R-W/R15) BLOQUEIA; sem matriz → informativo (como antes)
+  function validarR7(norm, erros, avisos, nivelChave) {
     const prj = norm.projetos
     if (!Array.isArray(prj)) {
       erros.push(
@@ -798,21 +932,37 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
       }
     }
     if (prj.length !== REFERENCIA_CONTAGENS.projetos) {
-      avisos.push(
-        aviso(
-          CODIGOS.PRJ,
-          'projetos_e_planos.projetos',
-          prj.length,
-          REFERENCIA_CONTAGENS.projetos + ' (referência Aurora — informativo)',
-          'Quantidade de projetos (contagem informativa, não bloqueia).',
-        ),
-      )
+      if (nivelChave) {
+        const f = faixasDoNivel(nivelChave).projetos
+        if (prj.length < f.min || prj.length > f.max) {
+          erros.push(
+            erro(
+              CODIGOS.R15,
+              'projetos_e_planos.projetos',
+              prj.length,
+              'faixa da matriz (' + nivelChave + '): ' + f.min + '..' + f.max,
+              'R15: quantidade de projetos fora da faixa da matriz do nível — pacote rejeitado.',
+            ),
+          )
+        }
+      } else {
+        avisos.push(
+          aviso(
+            CODIGOS.PRJ,
+            'projetos_e_planos.projetos',
+            prj.length,
+            REFERENCIA_CONTAGENS.projetos + ' (referência Aurora — informativo)',
+            'Quantidade de projetos (contagem informativa, não bloqueia).',
+          ),
+        )
+      }
     }
   }
 
-  // R8 — planos_acao: array é ESTRUTURAL (bloqueante); contagem INFORMATIVA.
+  // R8 — planos_acao: array é ESTRUTURAL (bloqueante); contagem: fora da
+  // matriz (R-W/R15) BLOQUEIA; sem matriz → informativo (como antes).
   // E2-I: aceita pac_id OU plano_id (JSON real da Aurora usa plano_id).
-  function validarR8(norm, erros, avisos) {
+  function validarR8(norm, erros, avisos, nivelChave) {
     const pac = norm.planos_acao
     if (!Array.isArray(pac)) {
       erros.push(
@@ -843,20 +993,36 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
       }
     }
     if (pac.length !== REFERENCIA_CONTAGENS.planos_acao) {
-      avisos.push(
-        aviso(
-          CODIGOS.PAC,
-          'projetos_e_planos.planos_acao',
-          pac.length,
-          REFERENCIA_CONTAGENS.planos_acao + ' (referência Aurora — informativo)',
-          'Quantidade de planos de ação (contagem informativa, não bloqueia).',
-        ),
-      )
+      if (nivelChave) {
+        const f = faixasDoNivel(nivelChave).planos_acao
+        if (pac.length < f.min || pac.length > f.max) {
+          erros.push(
+            erro(
+              CODIGOS.R15,
+              'projetos_e_planos.planos_acao',
+              pac.length,
+              'faixa da matriz (' + nivelChave + '): ' + f.min + '..' + f.max,
+              'R15: quantidade de planos de ação fora da faixa da matriz do nível — pacote rejeitado.',
+            ),
+          )
+        }
+      } else {
+        avisos.push(
+          aviso(
+            CODIGOS.PAC,
+            'projetos_e_planos.planos_acao',
+            pac.length,
+            REFERENCIA_CONTAGENS.planos_acao + ' (referência Aurora — informativo)',
+            'Quantidade de planos de ação (contagem informativa, não bloqueia).',
+          ),
+        )
+      }
     }
   }
 
-  // R9 — soma de etapas: INFORMATIVA (reporta o total, não bloqueia)
-  function validarR9(norm, avisos) {
+  // R9 — soma de etapas: fora da matriz (R-W/R15) BLOQUEIA; sem matriz →
+  // informativa (reporta o total, não bloqueia) como antes.
+  function validarR9(norm, avisos, erros, nivelChave) {
     const pac = norm.planos_acao
     let totalEtapas = 0
     if (Array.isArray(pac)) {
@@ -866,15 +1032,30 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
       }
     }
     if (totalEtapas !== REFERENCIA_CONTAGENS.etapas) {
-      avisos.push(
-        aviso(
-          CODIGOS.ETAPAS,
-          'projetos_e_planos.planos_acao[].etapas',
-          totalEtapas,
-          REFERENCIA_CONTAGENS.etapas + ' (referência Aurora — informativo)',
-          'Total de etapas (soma dos planos de ação) — contagem informativa, não bloqueia.',
-        ),
-      )
+      if (nivelChave) {
+        const f = faixasDoNivel(nivelChave).etapas
+        if (totalEtapas < f.min || totalEtapas > f.max) {
+          erros.push(
+            erro(
+              CODIGOS.R15,
+              'projetos_e_planos.planos_acao[].etapas',
+              totalEtapas,
+              'faixa da matriz (' + nivelChave + '): ' + f.min + '..' + f.max,
+              'R15: total de etapas fora da faixa da matriz do nível — pacote rejeitado.',
+            ),
+          )
+        }
+      } else {
+        avisos.push(
+          aviso(
+            CODIGOS.ETAPAS,
+            'projetos_e_planos.planos_acao[].etapas',
+            totalEtapas,
+            REFERENCIA_CONTAGENS.etapas + ' (referência Aurora — informativo)',
+            'Total de etapas (soma dos planos de ação) — contagem informativa, não bloqueia.',
+          ),
+        )
+      }
     }
   }
 
@@ -1048,22 +1229,39 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
     }
   }
 
-  // Bônus — okrs/hoshin/rituais: contagens INFORMATIVAS (não bloqueiam)
-  function validarBonus(norm, avisos) {
+  // Bônus — okrs/hoshin/rituais: fora da matriz (R-W/R15) BLOQUEIA; sem
+  // matriz → contagens INFORMATIVAS (não bloqueiam) como antes.
+  function validarBonus(norm, avisos, erros, nivelChave) {
     const nOkrs = Array.isArray(norm.okrs) ? norm.okrs.length : null
     if (nOkrs !== REFERENCIA_CONTAGENS.okrs) {
-      avisos.push(
-        aviso(
-          CODIGOS.DESDOBRAMENTO,
-          'projetos_e_planos.okrs',
-          nOkrs,
-          REFERENCIA_CONTAGENS.okrs + ' (referência Aurora — informativo)',
-          'Quantidade de OKRs (contagem informativa, não bloqueia).',
-        ),
-      )
+      if (nivelChave) {
+        const f = faixasDoNivel(nivelChave).okrs
+        if (nOkrs === null || nOkrs < f.min || nOkrs > f.max) {
+          erros.push(
+            erro(
+              CODIGOS.R15,
+              'projetos_e_planos.okrs',
+              nOkrs,
+              'faixa da matriz (' + nivelChave + '): ' + f.min + '..' + f.max,
+              'R15: quantidade de OKRs fora da faixa da matriz do nível — pacote rejeitado.',
+            ),
+          )
+        }
+      } else {
+        avisos.push(
+          aviso(
+            CODIGOS.DESDOBRAMENTO,
+            'projetos_e_planos.okrs',
+            nOkrs,
+            REFERENCIA_CONTAGENS.okrs + ' (referência Aurora — informativo)',
+            'Quantidade de OKRs (contagem informativa, não bloqueia).',
+          ),
+        )
+      }
     }
     // E2-I: matriz_hoshin pode vir como ARRAY (JSON real da Aurora, 7 itens)
-    // ou objeto; contagem + tipo sempre INFORMATIVOS (não bloqueia).
+    // ou objeto; contagem + tipo reportados. Com matriz (R-W/R15): fora da
+    // faixa BLOQUEIA; sem matriz → informativo como antes.
     const hoshinTipo = Array.isArray(norm.matriz_hoshin)
       ? 'array'
       : ehObjeto(norm.matriz_hoshin)
@@ -1074,27 +1272,58 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
       : ehObjeto(norm.matriz_hoshin)
         ? Object.keys(norm.matriz_hoshin).length
         : null
-    avisos.push(
-      aviso(
-        CODIGOS.DESDOBRAMENTO,
-        'projetos_e_planos.matriz_hoshin',
-        hoshinValor !== null ? hoshinValor + ' itens · tipo_detectado: ' + hoshinTipo : 'ausente',
-        REFERENCIA_CONTAGENS.hoshin + ' objetivos (referência Aurora — informativo)',
-        'Objetivos da Matriz Hoshin (contagem informativa, não bloqueia).',
-        { tipo_detectado: hoshinTipo, itens_encontrados: hoshinValor },
-      ),
-    )
-    const rituais = Array.isArray(norm.rituais) ? norm.rituais.length : null
-    if (rituais !== REFERENCIA_CONTAGENS.rituais) {
+    if (nivelChave) {
+      const f = faixasDoNivel(nivelChave).hoshin
+      if (hoshinValor === null || hoshinValor < f.min || hoshinValor > f.max) {
+        erros.push(
+          erro(
+            CODIGOS.R15,
+            'projetos_e_planos.matriz_hoshin',
+            hoshinValor,
+            'faixa da matriz (' + nivelChave + '): ' + f.min + '..' + f.max,
+            'R15: objetivos da Matriz Hoshin fora da faixa da matriz do nível — pacote rejeitado.',
+            { tipo_detectado: hoshinTipo },
+          ),
+        )
+      }
+    } else {
       avisos.push(
         aviso(
           CODIGOS.DESDOBRAMENTO,
-          'projetos_e_planos.rituais_desdobramento',
-          rituais,
-          REFERENCIA_CONTAGENS.rituais + ' (referência Aurora — informativo)',
-          'Quantidade de rituais de desdobramento (contagem informativa, não bloqueia).',
+          'projetos_e_planos.matriz_hoshin',
+          hoshinValor !== null ? hoshinValor + ' itens · tipo_detectado: ' + hoshinTipo : 'ausente',
+          REFERENCIA_CONTAGENS.hoshin + ' objetivos (referência Aurora — informativo)',
+          'Objetivos da Matriz Hoshin (contagem informativa, não bloqueia).',
+          { tipo_detectado: hoshinTipo, itens_encontrados: hoshinValor },
         ),
       )
+    }
+    const rituais = Array.isArray(norm.rituais) ? norm.rituais.length : null
+    if (rituais !== REFERENCIA_CONTAGENS.rituais) {
+      if (nivelChave) {
+        const f = faixasDoNivel(nivelChave).rituais
+        if (rituais === null || rituais < f.min || rituais > f.max) {
+          erros.push(
+            erro(
+              CODIGOS.R15,
+              'projetos_e_planos.rituais_desdobramento',
+              rituais,
+              'faixa da matriz (' + nivelChave + '): ' + f.min + '..' + f.max,
+              'R15: quantidade de rituais de desdobramento fora da faixa da matriz do nível — pacote rejeitado.',
+            ),
+          )
+        }
+      } else {
+        avisos.push(
+          aviso(
+            CODIGOS.DESDOBRAMENTO,
+            'projetos_e_planos.rituais_desdobramento',
+            rituais,
+            REFERENCIA_CONTAGENS.rituais + ' (referência Aurora — informativo)',
+            'Quantidade de rituais de desdobramento (contagem informativa, não bloqueia).',
+          ),
+        )
+      }
     }
   }
 
@@ -1125,6 +1354,8 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
     return { ok: erros.length === 0, erros: erros, avisos: avisos, contagens: contagensNorm(norm) }
   }
 
+  // R-W: Parte B recebe R14 (CTA) e R15 (matriz por nível). A chave do
+  // nível, quando definida, é passada a R7/R8/R9/bônus para as contagens.
   function validarParteB(pacote) {
     const erros = []
     const avisos = []
@@ -1141,13 +1372,18 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
       return { ok: false, erros: erros, avisos: avisos, contagens: null }
     }
     const norm = criarPacoteNormalizado(pacote).norm
+    // R-W: tipo_pacote/nivel_profundidade vivem na raiz do pacote.
+    const tipoPacote =
+      typeof pacote.tipo_pacote === 'string' ? pacote.tipo_pacote.trim().toLowerCase() : null
+    const nivelChave = validarR15(pacote, tipoPacote, erros, avisos) // R15 (nível/matriz)
+    validarR14(pacote, tipoPacote, erros) // R14 (CTA com planos — bloqueante)
     validarR1(pacote, erros) // PARTE B valida: R1
-    validarR7(norm, erros, avisos) // R7 (projetos — estrutura bloqueante, contagem informativa)
-    validarR8(norm, erros, avisos) // R8 (planos_acao — idem)
-    validarR9(norm, avisos) // R9 (etapas — informativo)
+    validarR7(norm, erros, avisos, nivelChave) // R7 (projetos — estrutura bloqueante; contagem via matriz)
+    validarR8(norm, erros, avisos, nivelChave) // R8 (planos_acao — idem)
+    validarR9(norm, avisos, erros, nivelChave) // R9 (etapas — contagem via matriz)
     validarR10(norm, erros) // R10 (5W2H — bloqueante)
     validarR11(norm, pacote, erros) // R11 (FKs — bloqueante)
-    validarBonus(norm, avisos) // bônus (okrs/hoshin/rituais — informativos)
+    validarBonus(norm, avisos, erros, nivelChave) // bônus (contagens via matriz)
     return { ok: erros.length === 0, erros: erros, avisos: avisos, contagens: contagensNorm(norm) }
   }
 
@@ -1362,7 +1598,7 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
       for (let i = 0; i < (resultadoB.avisos || []).length; i++) avisos.push(resultadoB.avisos[i])
       blocos.push({
         bloco:
-          'Parte B (R1, R7–R11 + bônus: projetos, planos de ação, etapas/5W2H, FKs, okrs/hoshin/rituais)',
+          'Parte B (R1, R7–R11, R14, R15 + bônus: projetos, planos de ação, etapas/5W2H, FKs, okrs/hoshin/rituais)',
         status: resultadoB.ok ? 'ok' : 'erro',
         erros: resultadoB.erros,
         avisos: resultadoB.avisos,
@@ -1523,6 +1759,167 @@ routerAdd('POST', '/backend/v1/pacote-v2/selftest', (e) => {
       })
     }
 
+    // ============ R-W — CASOS SINTÉTICOS R14/R15 (cópia inline) ============
+    const REF_RW = { projetos: 6, planos_acao: 12, etapas: 116, okrs: 7, hoshin: 7, rituais: 5 }
+    function chaveNivelRW(nivelStr) {
+      const s = String(nivelStr || '')
+        .trim()
+        .toLowerCase()
+      if (!s || s === 'indefinido') return null
+      if (s.indexOf('bespoke') !== -1 || s.indexOf('caas') !== -1 || s.indexOf('profundo') !== -1)
+        return 'profundo'
+      if (
+        s.indexOf('maas') !== -1 ||
+        s.indexOf('híbrido') !== -1 ||
+        s.indexOf('hibrido') !== -1 ||
+        s.indexOf('intermedi') !== -1
+      )
+        return 'intermediario'
+      if (s.indexOf('saas') !== -1 || s.indexOf('essencial') !== -1) return 'essencial'
+      return null
+    }
+    function faixasDoNivelRW(chave) {
+      const r = REF_RW
+      if (chave === 'profundo') {
+        return {
+          projetos: { min: r.projetos, max: r.projetos },
+          planos_acao: { min: r.planos_acao - 4, max: r.planos_acao },
+          etapas: { min: Math.round(r.etapas * 0.3), max: Math.round(r.etapas * 1.2) },
+          okrs: { min: r.okrs, max: r.okrs },
+          hoshin: { min: r.hoshin, max: r.hoshin },
+          rituais: { min: r.rituais - 1, max: r.rituais + 1 },
+        }
+      }
+      if (chave === 'intermediario') {
+        return {
+          projetos: { min: Math.round(r.projetos * 0.5), max: Math.round(r.projetos * 0.83) },
+          planos_acao: {
+            min: Math.round(r.planos_acao * 0.5),
+            max: Math.round(r.planos_acao * 0.83),
+          },
+          etapas: { min: Math.round(r.etapas * 0.15), max: Math.round(r.etapas * 0.75) },
+          okrs: { min: Math.round(r.okrs * 0.57), max: Math.round(r.okrs * 1.15) },
+          hoshin: { min: 1, max: Math.round(r.hoshin * 0.86) },
+          rituais: { min: 1, max: r.rituais + 1 },
+        }
+      }
+      return {
+        projetos: { min: 1, max: Math.round(r.projetos * 0.58) },
+        planos_acao: { min: 1, max: Math.round(r.planos_acao * 0.5) },
+        etapas: { min: 1, max: Math.round(r.etapas * 0.45) },
+        okrs: { min: 1, max: Math.round(r.okrs * 0.58) },
+        hoshin: { min: 0, max: Math.round(r.hoshin * 0.58) },
+        rituais: { min: 1, max: r.rituais + 1 },
+      }
+    }
+    function pepPreenchidoRW(pep) {
+      return (
+        pep !== undefined &&
+        pep !== null &&
+        ((typeof pep === 'object' && Object.keys(pep).length > 0) || typeof pep !== 'object')
+      )
+    }
+    function mkProjetosRW(n) {
+      const a = []
+      for (let i = 0; i < n; i++) {
+        a.push({ projeto_id: 'PRJ-' + (i + 1), projeto_nome: 'Mock ' + (i + 1) })
+      }
+      return a
+    }
+    // Avalia APENAS R14 + R15 + matriz (não roda as demais regras)
+    function avaliarR14R15RW(p) {
+      const errosCaso = []
+      const tipo = typeof p.tipo_pacote === 'string' ? p.tipo_pacote.trim().toLowerCase() : null
+      if (tipo === 'cta' && pepPreenchidoRW(p.projetos_e_planos)) {
+        errosCaso.push('R14: CTA com projetos_e_planos preenchido')
+      }
+      if (tipo === 'completo') {
+        const nivelBruto =
+          typeof p.nivel_profundidade === 'string' ? p.nivel_profundidade.trim() : ''
+        const chave = chaveNivelRW(nivelBruto)
+        if (!nivelBruto) {
+          errosCaso.push('R15: nivel_profundidade ausente')
+        } else if (chave) {
+          const f = faixasDoNivelRW(chave)
+          const pep = p.projetos_e_planos
+          const nProj = pep && Array.isArray(pep.projetos) ? pep.projetos.length : 0
+          if (nProj < f.projetos.min || nProj > f.projetos.max) {
+            errosCaso.push(
+              'R15: projetos=' +
+                nProj +
+                ' fora da faixa da matriz (' +
+                chave +
+                ': ' +
+                f.projetos.min +
+                '..' +
+                f.projetos.max +
+                ')',
+            )
+          }
+        }
+      }
+      return errosCaso
+    }
+    const casosRW = [
+      {
+        id: 'R-W1',
+        descricao: 'Profundo com 6 projetos → PASSA',
+        entrada: {
+          tipo_pacote: 'completo',
+          nivel_profundidade: 'profundo',
+          projetos_e_planos: { projetos: mkProjetosRW(6) },
+        },
+        esperado: 'passa',
+      },
+      {
+        id: 'R-W2',
+        descricao: 'Profundo com 3 projetos → BLOQUEIA',
+        entrada: {
+          tipo_pacote: 'completo',
+          nivel_profundidade: 'profundo',
+          projetos_e_planos: { projetos: mkProjetosRW(3) },
+        },
+        esperado: 'bloqueia',
+      },
+      {
+        id: 'R-W3',
+        descricao: 'Essencial com 6 projetos → BLOQUEIA por excesso',
+        entrada: {
+          tipo_pacote: 'completo',
+          nivel_profundidade: 'essencial',
+          projetos_e_planos: { projetos: mkProjetosRW(6) },
+        },
+        esperado: 'bloqueia',
+      },
+      {
+        id: 'R-W4',
+        descricao: 'CTA com projetos_e_planos preenchido → BLOQUEIA',
+        entrada: {
+          tipo_pacote: 'cta',
+          nivel_profundidade: 'indefinido',
+          projetos_e_planos: { projetos: mkProjetosRW(1) },
+        },
+        esperado: 'bloqueia',
+      },
+    ]
+    const resultadosRW = []
+    let passaramRW = 0
+    for (let i = 0; i < casosRW.length; i++) {
+      const c = casosRW[i]
+      const errosCaso = avaliarR14R15RW(c.entrada)
+      const resultado = errosCaso.length > 0 ? 'bloqueia' : 'passa'
+      const passou = resultado === c.esperado
+      if (passou) passaramRW++
+      resultadosRW.push({
+        caso: c.id,
+        descricao: c.descricao,
+        esperado: c.esperado,
+        resultado: resultado,
+        resultado_provado: passou ? 'SIM' : 'NÃO',
+        erros: errosCaso,
+      })
+    }
+
     return e.json(200, {
       ok: true,
       total: casos.length,
@@ -1530,6 +1927,10 @@ routerAdd('POST', '/backend/v1/pacote-v2/selftest', (e) => {
       falharam: casos.length - passaram,
       resumo: passaram + '/' + casos.length,
       casos: resultados,
+      casos_r14_r15: resultadosRW,
+      r14_r15_passaram: passaramRW,
+      r14_r15_total: casosRW.length,
+      r14_r15_resumo: passaramRW + '/' + casosRW.length,
       persistiu_dados: false,
     })
   } catch (err) {
