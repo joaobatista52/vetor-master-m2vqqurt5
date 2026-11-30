@@ -2110,10 +2110,12 @@ routerAdd('POST', '/backend/v1/pacote-v2/selftest', (e) => {
 routerAdd('POST', '/backend/v1/pacote-v2/ingestar', (e) => {
   // --------------------- Constantes locais do callback ---------------------
   // TABELA DE PARTIÇÃO DE REGRAS POR PARTE (E2-F 2.2 — declarada em código)
+  // R-W rev.4: R14 (CTA) e R15 (matriz por nível) entram na Parte B e AB —
+  // mesma partição da rota /validar.
   const PARTITION_TABLE = {
     A: ['R1', 'R2', 'R3', 'R4', 'R5', 'R6'],
-    B: ['R1', 'R7', 'R8', 'R9', 'R10', 'R11', 'BONUS'],
-    AB: ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'BONUS'],
+    B: ['R1', 'R7', 'R8', 'R9', 'R10', 'R11', 'R14', 'R15', 'BONUS'],
+    AB: ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R14', 'R15', 'BONUS'],
   }
   const CODIGOS = {
     JSON_INVALIDO: 'PACOTE_V2_JSON_INVALIDO_401',
@@ -2132,6 +2134,7 @@ routerAdd('POST', '/backend/v1/pacote-v2/ingestar', (e) => {
     PARTE_INDETERMINADA: 'PACOTE_V2_PARTE_INDETERMINADA_415',
     PARTE_INCOERENTE: 'PACOTE_V2_PARTE_INCOERENTE_416',
     AVISO_DRE: 'PACOTE_V2_DRE_AVISO_404A',
+    R15: 'PACOTE_V2_MATRIZ_NIVEL_418',
   }
   const CODIGO_INTERNO = 'PACOTE_V2_ERRO_INTERNO_500'
   const REFERENCIA_CONTAGENS = {
@@ -2141,6 +2144,64 @@ routerAdd('POST', '/backend/v1/pacote-v2/ingestar', (e) => {
     okrs: 7,
     hoshin: 7,
     rituais: 5,
+  }
+
+  // R-W rev.4 — MESMO CORPO da rota /validar: normaliza o vocabulário do
+  // nivel_profundidade (null → sem matriz: 'indefinido' ou não reconhecido
+  // passa SEM checagem de contagem, como antes).
+  function chaveNivel(nivelStr) {
+    const s = String(nivelStr || '')
+      .trim()
+      .toLowerCase()
+    if (!s || s === 'indefinido') return null
+    if (s.indexOf('bespoke') !== -1 || s.indexOf('caas') !== -1 || s.indexOf('profundo') !== -1)
+      return 'profundo'
+    if (
+      s.indexOf('maas') !== -1 ||
+      s.indexOf('híbrido') !== -1 ||
+      s.indexOf('hibrido') !== -1 ||
+      s.indexOf('intermedi') !== -1
+    )
+      return 'intermediario'
+    if (s.indexOf('saas') !== -1 || s.indexOf('essencial') !== -1) return 'essencial'
+    return null
+  }
+
+  // R-W rev.4 — MESMO CORPO da rota /validar: MATRIZ DE FAIXAS por nível,
+  // derivada de REFERENCIA_CONTAGENS (fonte única; aqui vive apenas a POLÍTICA).
+  function faixasDoNivel(chave) {
+    const r = REFERENCIA_CONTAGENS
+    if (chave === 'profundo') {
+      return {
+        projetos: { min: r.projetos, max: r.projetos },
+        planos_acao: { min: r.planos_acao - 4, max: r.planos_acao },
+        etapas: { min: Math.round(r.etapas * 0.3), max: Math.round(r.etapas * 1.2) },
+        okrs: { min: r.okrs, max: r.okrs },
+        hoshin: { min: r.hoshin, max: r.hoshin },
+        rituais: { min: r.rituais - 1, max: r.rituais + 1 },
+      }
+    }
+    if (chave === 'intermediario') {
+      return {
+        projetos: { min: Math.round(r.projetos * 0.5), max: Math.round(r.projetos * 0.83) },
+        planos_acao: {
+          min: Math.round(r.planos_acao * 0.5),
+          max: Math.round(r.planos_acao * 0.83),
+        },
+        etapas: { min: Math.round(r.etapas * 0.15), max: Math.round(r.etapas * 0.75) },
+        okrs: { min: Math.round(r.okrs * 0.57), max: Math.round(r.okrs * 1.15) },
+        hoshin: { min: 1, max: Math.round(r.hoshin * 0.86) },
+        rituais: { min: 1, max: r.rituais + 1 },
+      }
+    }
+    return {
+      projetos: { min: 1, max: Math.round(r.projetos * 0.58) },
+      planos_acao: { min: 1, max: Math.round(r.planos_acao * 0.5) },
+      etapas: { min: 1, max: Math.round(r.etapas * 0.45) },
+      okrs: { min: 1, max: Math.round(r.okrs * 0.58) },
+      hoshin: { min: 0, max: Math.round(r.hoshin * 0.58) },
+      rituais: { min: 1, max: r.rituais + 1 },
+    }
   }
 
   // --------------------- Helpers locais (defensivos) ----------------------
@@ -2448,7 +2509,7 @@ routerAdd('POST', '/backend/v1/pacote-v2/ingestar', (e) => {
     }
   }
 
-  function validarR7(norm, erros, avisos) {
+  function validarR7(norm, erros, avisos, nivelChave) {
     const prj = norm.projetos
     if (!Array.isArray(prj)) {
       erros.push(
@@ -2491,7 +2552,23 @@ routerAdd('POST', '/backend/v1/pacote-v2/ingestar', (e) => {
         )
       }
     }
-    if (prj.length !== REFERENCIA_CONTAGENS.projetos) {
+    if (nivelChave) {
+      // R-W rev.4: faixa da matriz roda SEMPRE, inclusive quando a contagem
+      // coincide com a referência Aurora (a guarda antiga que curto-circuitava
+      // a faixa aqui foi removida).
+      const f = faixasDoNivel(nivelChave).projetos
+      if (prj.length < f.min || prj.length > f.max) {
+        erros.push(
+          erro(
+            CODIGOS.R15,
+            'projetos_e_planos.projetos',
+            prj.length,
+            'faixa da matriz (' + nivelChave + '): ' + f.min + '..' + f.max,
+            'R15: quantidade de projetos fora da faixa da matriz do nível — pacote rejeitado.',
+          ),
+        )
+      }
+    } else {
       avisos.push(
         aviso(
           CODIGOS.PRJ,
@@ -2504,7 +2581,7 @@ routerAdd('POST', '/backend/v1/pacote-v2/ingestar', (e) => {
     }
   }
 
-  function validarR8(norm, erros, avisos) {
+  function validarR8(norm, erros, avisos, nivelChave) {
     const pac = norm.planos_acao
     if (!Array.isArray(pac)) {
       erros.push(
@@ -2534,7 +2611,22 @@ routerAdd('POST', '/backend/v1/pacote-v2/ingestar', (e) => {
         )
       }
     }
-    if (pac.length !== REFERENCIA_CONTAGENS.planos_acao) {
+    if (nivelChave) {
+      // R-W rev.4: faixa da matriz roda SEMPRE, inclusive quando a contagem
+      // coincide com a referência Aurora (guarda antiga removida).
+      const f = faixasDoNivel(nivelChave).planos_acao
+      if (pac.length < f.min || pac.length > f.max) {
+        erros.push(
+          erro(
+            CODIGOS.R15,
+            'projetos_e_planos.planos_acao',
+            pac.length,
+            'faixa da matriz (' + nivelChave + '): ' + f.min + '..' + f.max,
+            'R15: quantidade de planos de ação fora da faixa da matriz do nível — pacote rejeitado.',
+          ),
+        )
+      }
+    } else {
       avisos.push(
         aviso(
           CODIGOS.PAC,
@@ -2547,7 +2639,7 @@ routerAdd('POST', '/backend/v1/pacote-v2/ingestar', (e) => {
     }
   }
 
-  function validarR9(norm, avisos) {
+  function validarR9(norm, avisos, erros, nivelChave) {
     const pac = norm.planos_acao
     let totalEtapas = 0
     if (Array.isArray(pac)) {
@@ -2556,7 +2648,22 @@ routerAdd('POST', '/backend/v1/pacote-v2/ingestar', (e) => {
         if (p && Array.isArray(p.etapas)) totalEtapas += p.etapas.length
       }
     }
-    if (totalEtapas !== REFERENCIA_CONTAGENS.etapas) {
+    if (nivelChave) {
+      // R-W rev.4: faixa da matriz roda SEMPRE, inclusive quando a contagem
+      // coincide com a referência Aurora (guarda antiga removida).
+      const f = faixasDoNivel(nivelChave).etapas
+      if (totalEtapas < f.min || totalEtapas > f.max) {
+        erros.push(
+          erro(
+            CODIGOS.R15,
+            'projetos_e_planos.planos_acao[].etapas',
+            totalEtapas,
+            'faixa da matriz (' + nivelChave + '): ' + f.min + '..' + f.max,
+            'R15: total de etapas fora da faixa da matriz do nível — pacote rejeitado.',
+          ),
+        )
+      }
+    } else {
       avisos.push(
         aviso(
           CODIGOS.ETAPAS,
@@ -2740,10 +2847,26 @@ routerAdd('POST', '/backend/v1/pacote-v2/ingestar', (e) => {
   }
 
   // E2-I: matriz_hoshin pode vir como ARRAY (JSON real da Aurora, 7 itens)
-  // ou objeto; contagem + tipo sempre INFORMATIVOS (não bloqueia).
-  function validarBonus(norm, avisos) {
+  // ou objeto; contagem + tipo reportados. Com matriz (R-W/R15): fora da
+  // faixa BLOQUEIA; sem matriz → informativo como antes.
+  function validarBonus(norm, avisos, erros, nivelChave) {
     const nOkrs = Array.isArray(norm.okrs) ? norm.okrs.length : null
-    if (nOkrs !== REFERENCIA_CONTAGENS.okrs) {
+    if (nivelChave) {
+      // R-W rev.4: faixa da matriz roda SEMPRE, inclusive quando a contagem
+      // coincide com a referência Aurora (guarda antiga removida).
+      const f = faixasDoNivel(nivelChave).okrs
+      if (nOkrs === null || nOkrs < f.min || nOkrs > f.max) {
+        erros.push(
+          erro(
+            CODIGOS.R15,
+            'projetos_e_planos.okrs',
+            nOkrs,
+            'faixa da matriz (' + nivelChave + '): ' + f.min + '..' + f.max,
+            'R15: quantidade de OKRs fora da faixa da matriz do nível — pacote rejeitado.',
+          ),
+        )
+      }
+    } else {
       avisos.push(
         aviso(
           CODIGOS.DESDOBRAMENTO,
@@ -2775,7 +2898,22 @@ routerAdd('POST', '/backend/v1/pacote-v2/ingestar', (e) => {
       ),
     )
     const rituais = Array.isArray(norm.rituais) ? norm.rituais.length : null
-    if (rituais !== REFERENCIA_CONTAGENS.rituais) {
+    if (nivelChave) {
+      // R-W rev.4: faixa da matriz roda SEMPRE, inclusive quando a contagem
+      // coincide com a referência Aurora (guarda antiga removida).
+      const f = faixasDoNivel(nivelChave).rituais
+      if (rituais === null || rituais < f.min || rituais > f.max) {
+        erros.push(
+          erro(
+            CODIGOS.R15,
+            'projetos_e_planos.rituais_desdobramento',
+            rituais,
+            'faixa da matriz (' + nivelChave + '): ' + f.min + '..' + f.max,
+            'R15: quantidade de rituais de desdobramento fora da faixa da matriz do nível — pacote rejeitado.',
+          ),
+        )
+      }
+    } else {
       avisos.push(
         aviso(
           CODIGOS.DESDOBRAMENTO,
@@ -3148,13 +3286,73 @@ routerAdd('POST', '/backend/v1/pacote-v2/ingestar', (e) => {
     }
     const norm = criarPacoteNormalizado(p).norm
     validarR1(p, erros)
-    validarR7(norm, erros, avisos)
-    validarR8(norm, erros, avisos)
-    validarR9(norm, avisos)
+    // R-W rev.4 — MESMO CORPO da rota /validar: tipo_pacote/nivel_profundidade
+    // vivem na raiz do pacote; R14 e R15 antes da checagem de contagens.
+    const tipoPacote = typeof p.tipo_pacote === 'string' ? p.tipo_pacote.trim().toLowerCase() : null
+    const nivelChave = validarR15Ing(p, tipoPacote, erros, avisos) // R15 (nível/matriz)
+    validarR14Ing(p, tipoPacote, erros) // R14 (CTA com planos — bloqueante)
+    validarR7(norm, erros, avisos, nivelChave) // R7 (projetos — estrutura bloqueante; contagem via matriz)
+    validarR8(norm, erros, avisos, nivelChave) // R8 (planos_acao — idem)
+    validarR9(norm, avisos, erros, nivelChave) // R9 (etapas — contagem via matriz)
     validarR10(norm, erros)
     validarR11(norm, p, erros)
-    validarBonus(norm, avisos)
+    validarBonus(norm, avisos, erros, nivelChave) // bônus (contagens via matriz)
     return { ok: erros.length === 0, erros: erros, avisos: avisos, contagens: contagensNorm(norm) }
+  }
+
+  // R-W rev.4 — MESMO CORPO da rota /validar (R14 — escudo e early-return
+  // intactos): pacote sem tipo_pacote (legado/Aurora) passa sem R14.
+  function validarR14Ing(pacote, tipoPacote, erros) {
+    if (tipoPacote !== 'cta') return
+    const pep = pacote.projetos_e_planos
+    const preenchido =
+      pep !== undefined &&
+      pep !== null &&
+      ((typeof pep === 'object' && Object.keys(pep).length > 0) || typeof pep !== 'object')
+    if (preenchido) {
+      erros.push(
+        erro(
+          'PACOTE_V2_CTA_COM_PLANOS_417',
+          'projetos_e_planos',
+          ehObjeto(pep) ? 'objeto (' + Object.keys(pep).length + ' chaves)' : typeof pep,
+          'projetos_e_planos ausente ou vazio em pacote CTA',
+          'R14: tipo_pacote=cta não pode vir com projetos_e_planos preenchido — pacote rejeitado.',
+        ),
+      )
+    }
+  }
+
+  // R-W rev.4 — MESMO CORPO da rota /validar (R15 — escudo e early-return
+  // intactos): pacote sem tipo_pacote (legado/Aurora) passa sem R15.
+  function validarR15Ing(pacote, tipoPacote, erros, avisos) {
+    if (tipoPacote !== 'completo') return null
+    const nivelBruto =
+      typeof pacote.nivel_profundidade === 'string' ? pacote.nivel_profundidade.trim() : ''
+    if (!nivelBruto) {
+      erros.push(
+        erro(
+          CODIGOS.R15,
+          'nivel_profundidade',
+          null,
+          'nivel_profundidade definido para tipo_pacote=completo',
+          'R15: pacote completo sem nivel_profundidade — pacote rejeitado.',
+        ),
+      )
+      return null
+    }
+    const chave = chaveNivel(nivelBruto)
+    if (!chave) {
+      avisos.push(
+        aviso(
+          CODIGOS.R15,
+          'nivel_profundidade',
+          nivelBruto,
+          'nível reconhecido (profundo/intermediário/essencial) ou "indefinido"',
+          'nivel_profundidade não reconhecido — contagens seguem sem checagem de matriz (informativo).',
+        ),
+      )
+    }
+    return chave
   }
 
   // ---------- ETAPA E2-E: DETECÇÃO DE PARTE EM 4 NÍVEIS (cópia inline) ----
