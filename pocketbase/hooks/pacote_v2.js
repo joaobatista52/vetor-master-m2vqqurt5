@@ -71,6 +71,13 @@
  *   Escudo legado INTACTO: cabeçalho R-W (l.46-52) e early-returns de
  *     validarR14/validarR15 — pacote sem tipo_pacote (legado/Aurora)
  *     continua passando sem R14/R15.
+ * RODADA R-X (esta rodada):
+ *   R12 — parte "B" com projetos_e_planos nulo ou vazio → BLOQUEIA com o
+ *     código NOVO PACOTE_V2_PARTE_B_VAZIA_419 (independe de tipo_pacote).
+ *     Entra nas DUAS cópias do validador (/validar e /ingestar) e no
+ *     selftest (casos R-X1..R-X4). R14, R15 e o escudo legado
+ *     (pacote sem tipo_pacote) permanecem INTACTOS.
+ *
  *   4. MENSAGENS: cada erro/aviso carrega componente_validado (nome REAL
  *      V2.0 do campo), encontrado, esperado e status_regra
  *      (bloqueante | informativa). Códigos PACOTE_V2_* mantidos.
@@ -104,10 +111,27 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
   // --------------------- Constantes locais do callback ---------------------
   // TABELA DE PARTIÇÃO DE REGRAS POR PARTE (E2-F 2.2 — declarada em código)
   // R-W: R14 (CTA) e R15 (matriz por nível) entram na Parte B e AB.
+  // R-X (R12) entra também (parte B vazia — bloqueante).
   const PARTITION_TABLE = {
     A: ['R1', 'R2', 'R3', 'R4', 'R5', 'R6'],
-    B: ['R1', 'R7', 'R8', 'R9', 'R10', 'R11', 'R14', 'R15', 'BONUS'],
-    AB: ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R14', 'R15', 'BONUS'],
+    B: ['R1', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12', 'R14', 'R15', 'BONUS'],
+    AB: [
+      'R1',
+      'R2',
+      'R3',
+      'R4',
+      'R5',
+      'R6',
+      'R7',
+      'R8',
+      'R9',
+      'R10',
+      'R11',
+      'R12',
+      'R14',
+      'R15',
+      'BONUS',
+    ],
   }
   const CODIGOS = {
     JSON_INVALIDO: 'PACOTE_V2_JSON_INVALIDO_401',
@@ -128,6 +152,7 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
     AVISO_DRE: 'PACOTE_V2_DRE_AVISO_404A',
     R14: 'PACOTE_V2_CTA_COM_PLANOS_417',
     R15: 'PACOTE_V2_MATRIZ_NIVEL_418',
+    R12: 'PACOTE_V2_PARTE_B_VAZIA_419',
   }
   const CODIGO_INTERNO = 'PACOTE_V2_ERRO_INTERNO_500'
 
@@ -1370,6 +1395,31 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
     return { ok: erros.length === 0, erros: erros, avisos: avisos, contagens: contagensNorm(norm) }
   }
 
+  // R-X (R12) — parte "B" com projetos_e_planos nulo ou vazio: BLOQUEIA
+  // sempre (independe de tipo_pacote). Escudo legado intacto: um pacote SEM
+  // tipo_pacote mas COM parte B declarada e bloco preenchido continua
+  // passando como antes — o bloqueio novo só atinge a Parte B vazia.
+  function bloqueiaParteBVazia(pacote, erros) {
+    const pep = pacote.projetos_e_planos
+    const temConteudoPep =
+      pep !== undefined &&
+      pep !== null &&
+      ((typeof pep === 'object' && !Array.isArray(pep) && Object.keys(pep).length > 0) ||
+        (Array.isArray(pep) && pep.length > 0) ||
+        typeof pep !== 'object')
+    if (!temConteudoPep) {
+      erros.push(
+        erro(
+          CODIGOS.R12,
+          'projetos_e_planos',
+          pep === null ? 'null' : pep === undefined ? 'ausente' : descriptorDe(pep),
+          'projetos_e_planos preenchido na Parte B',
+          'R12: parte B com projetos_e_planos nulo ou vazio — pacote rejeitado.',
+        ),
+      )
+    }
+  }
+
   // R-W: Parte B recebe R14 (CTA) e R15 (matriz por nível). A chave do
   // nível, quando definida, é passada a R7/R8/R9/bônus para as contagens.
   function validarParteB(pacote) {
@@ -1388,6 +1438,9 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
       return { ok: false, erros: erros, avisos: avisos, contagens: null }
     }
     const norm = criarPacoteNormalizado(pacote).norm
+    // R-X (R12): parte B com projetos_e_planos nulo/vazio BLOQUEIA — antes de
+    // R14/R15; escudo legado e o restante do fluxo seguem iguais.
+    bloqueiaParteBVazia(pacote, erros) // R12 (parte B vazia — bloqueante)
     // R-W: tipo_pacote/nivel_profundidade vivem na raiz do pacote.
     const tipoPacote =
       typeof pacote.tipo_pacote === 'string' ? pacote.tipo_pacote.trim().toLowerCase() : null
@@ -1614,7 +1667,7 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
       for (let i = 0; i < (resultadoB.avisos || []).length; i++) avisos.push(resultadoB.avisos[i])
       blocos.push({
         bloco:
-          'Parte B (R1, R7–R11, R14, R15 + bônus: projetos, planos de ação, etapas/5W2H, FKs, okrs/hoshin/rituais)',
+          'Parte B (R1, R7–R12, R14, R15 + bônus: projetos, planos de ação, etapas/5W2H, FKs, okrs/hoshin/rituais)',
         status: resultadoB.ok ? 'ok' : 'erro',
         erros: resultadoB.erros,
         avisos: resultadoB.avisos,
@@ -1787,6 +1840,7 @@ routerAdd('POST', '/backend/v1/pacote-v2/selftest', (e) => {
       PRJ: 'PACOTE_V2_PRJ_INVALIDO_408',
       R14: 'PACOTE_V2_CTA_COM_PLANOS_417',
       R15: 'PACOTE_V2_MATRIZ_NIVEL_418',
+      R12: 'PACOTE_V2_PARTE_B_VAZIA_419',
     }
     // Mesma FONTE ÚNICA de contagens da rota /validar (l.136-143).
     const REFERENCIA_CONTAGENS = {
@@ -2006,7 +2060,28 @@ routerAdd('POST', '/backend/v1/pacote-v2/selftest', (e) => {
       }
       return a
     }
-    // Avalia APENAS R14 + R15 + faixa de projetos (mesmos passos da
+    // R-X (R12) — MESMO CORPO da rota /validar (bloqueia Parte B vazia).
+    function bloqueiaParteBVaziaRW(p, errosCaso) {
+      const pep = p.projetos_e_planos
+      const temConteudoPep =
+        pep !== undefined &&
+        pep !== null &&
+        ((typeof pep === 'object' && !Array.isArray(pep) && Object.keys(pep).length > 0) ||
+          (Array.isArray(pep) && pep.length > 0) ||
+          typeof pep !== 'object')
+      if (!temConteudoPep) {
+        errosCaso.push(
+          erro(
+            CODIGOS_RW.R12,
+            'projetos_e_planos',
+            pep === null ? 'null' : pep === undefined ? 'ausente' : descriptorDe(pep),
+            'projetos_e_planos preenchido na Parte B',
+            'R12: parte B com projetos_e_planos nulo ou vazio — pacote rejeitado.',
+          ),
+        )
+      }
+    }
+    // Avalia APENAS R14 + R15 + R12 + faixa de projetos (mesmos passos da
     // validarParteB da rota /validar para esses campos — sem lógica própria).
     function avaliarR14R15RW(p) {
       const errosCaso = []
@@ -2015,6 +2090,7 @@ routerAdd('POST', '/backend/v1/pacote-v2/selftest', (e) => {
         typeof p.tipo_pacote === 'string' ? p.tipo_pacote.trim().toLowerCase() : null
       const nivelChave = validarR15(p, tipoPacote, errosCaso, avisosCaso)
       validarR14(p, tipoPacote, errosCaso)
+      bloqueiaParteBVaziaRW(p, errosCaso) // R12: parte B vazia
       const pep = p.projetos_e_planos
       const norm = { projetos: pep && ehObjeto(pep) ? pep.projetos : null }
       validarR7(norm, errosCaso, avisosCaso, nivelChave)
@@ -2060,6 +2136,44 @@ routerAdd('POST', '/backend/v1/pacote-v2/selftest', (e) => {
           projetos_e_planos: { projetos: mkProjetosRW(1) },
         },
         esperado: 'bloqueia',
+      },
+      {
+        id: 'R-X1',
+        descricao: 'Parte B com projetos_e_planos null → BLOQUEIA (R12/419)',
+        entrada: {
+          tipo_pacote: 'completo',
+          nivel_profundidade: 'profundo',
+          projetos_e_planos: null,
+        },
+        esperado: 'bloqueia',
+      },
+      {
+        id: 'R-X2',
+        descricao: 'Parte B com projetos_e_planos {} vazio → BLOQUEIA (R12/419)',
+        entrada: {
+          tipo_pacote: 'completo',
+          nivel_profundidade: 'profundo',
+          projetos_e_planos: {},
+        },
+        esperado: 'bloqueia',
+      },
+      {
+        id: 'R-X3',
+        descricao: 'Parte B com projetos preenchidos → PASSA (R12 não bloqueia)',
+        entrada: {
+          tipo_pacote: 'completo',
+          nivel_profundidade: 'profundo',
+          projetos_e_planos: { projetos: mkProjetosRW(6) },
+        },
+        esperado: 'passa',
+      },
+      {
+        id: 'R-X4',
+        descricao: 'Sem tipo_pacote (legado) com projetos_e_planos preenchido → PASSA',
+        entrada: {
+          projetos_e_planos: { projetos: mkProjetosRW(6) },
+        },
+        esperado: 'passa',
       },
     ]
     const resultadosRW = []
@@ -2111,11 +2225,27 @@ routerAdd('POST', '/backend/v1/pacote-v2/ingestar', (e) => {
   // --------------------- Constantes locais do callback ---------------------
   // TABELA DE PARTIÇÃO DE REGRAS POR PARTE (E2-F 2.2 — declarada em código)
   // R-W rev.4: R14 (CTA) e R15 (matriz por nível) entram na Parte B e AB —
-  // mesma partição da rota /validar.
+  // mesma partição da rota /validar. R-X (R12) entra também.
   const PARTITION_TABLE = {
     A: ['R1', 'R2', 'R3', 'R4', 'R5', 'R6'],
-    B: ['R1', 'R7', 'R8', 'R9', 'R10', 'R11', 'R14', 'R15', 'BONUS'],
-    AB: ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R14', 'R15', 'BONUS'],
+    B: ['R1', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12', 'R14', 'R15', 'BONUS'],
+    AB: [
+      'R1',
+      'R2',
+      'R3',
+      'R4',
+      'R5',
+      'R6',
+      'R7',
+      'R8',
+      'R9',
+      'R10',
+      'R11',
+      'R12',
+      'R14',
+      'R15',
+      'BONUS',
+    ],
   }
   const CODIGOS = {
     JSON_INVALIDO: 'PACOTE_V2_JSON_INVALIDO_401',
@@ -2134,7 +2264,9 @@ routerAdd('POST', '/backend/v1/pacote-v2/ingestar', (e) => {
     PARTE_INDETERMINADA: 'PACOTE_V2_PARTE_INDETERMINADA_415',
     PARTE_INCOERENTE: 'PACOTE_V2_PARTE_INCOERENTE_416',
     AVISO_DRE: 'PACOTE_V2_DRE_AVISO_404A',
+    R14: 'PACOTE_V2_CTA_COM_PLANOS_417',
     R15: 'PACOTE_V2_MATRIZ_NIVEL_418',
+    R12: 'PACOTE_V2_PARTE_B_VAZIA_419',
   }
   const CODIGO_INTERNO = 'PACOTE_V2_ERRO_INTERNO_500'
   const REFERENCIA_CONTAGENS = {
@@ -3286,6 +3418,9 @@ routerAdd('POST', '/backend/v1/pacote-v2/ingestar', (e) => {
     }
     const norm = criarPacoteNormalizado(p).norm
     validarR1(p, erros)
+    // R-X (R12): parte B com projetos_e_planos nulo/vazio BLOQUEIA — antes de
+    // R14/R15; escudo legado e o restante do fluxo seguem iguais.
+    bloqueiaParteBVaziaIng(p, erros) // R12 (parte B vazia — bloqueante)
     // R-W rev.4 — MESMO CORPO da rota /validar: tipo_pacote/nivel_profundidade
     // vivem na raiz do pacote; R14 e R15 antes da checagem de contagens.
     const tipoPacote = typeof p.tipo_pacote === 'string' ? p.tipo_pacote.trim().toLowerCase() : null
@@ -3298,6 +3433,29 @@ routerAdd('POST', '/backend/v1/pacote-v2/ingestar', (e) => {
     validarR11(norm, p, erros)
     validarBonus(norm, avisos, erros, nivelChave) // bônus (contagens via matriz)
     return { ok: erros.length === 0, erros: erros, avisos: avisos, contagens: contagensNorm(norm) }
+  }
+
+  // R-X (R12) — MESMO CORPO da rota /validar (parte B vazia BLOQUEIA,
+  // independente de tipo_pacote).
+  function bloqueiaParteBVaziaIng(pacote, erros) {
+    const pep = pacote.projetos_e_planos
+    const temConteudoPep =
+      pep !== undefined &&
+      pep !== null &&
+      ((typeof pep === 'object' && !Array.isArray(pep) && Object.keys(pep).length > 0) ||
+        (Array.isArray(pep) && pep.length > 0) ||
+        typeof pep !== 'object')
+    if (!temConteudoPep) {
+      erros.push(
+        erro(
+          CODIGOS.R12,
+          'projetos_e_planos',
+          pep === null ? 'null' : pep === undefined ? 'ausente' : descriptorDe(pep),
+          'projetos_e_planos preenchido na Parte B',
+          'R12: parte B com projetos_e_planos nulo ou vazio — pacote rejeitado.',
+        ),
+      )
+    }
   }
 
   // R-W rev.4 — MESMO CORPO da rota /validar (R14 — escudo e early-return
