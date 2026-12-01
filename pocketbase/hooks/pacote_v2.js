@@ -78,6 +78,18 @@
  *     selftest (casos R-X1..R-X4). R14, R15 e o escudo legado
  *     (pacote sem tipo_pacote) permanecem INTACTOS.
  *
+ * RODADA R-Z (ITEM 3 — esta rodada):
+ *   Selftest PARAMETRIZÁVEL: o corpo do POST ao /selftest pode carregar
+ *     { "payload_custom": { ...pacote V2... } }. Quando presente, a rota
+ *     executa ESSE pacote pelo MESMO caminho de validação da rota /validar
+ *     — via $http.send interno (host 127.0.0.1:8090, padrão já usado por
+ *     reprocessar_fase.js e pelas provas R-C/R-W rev.5), postando o pacote
+ *     na própria /validar e devolvendo o MESMO JSON (valido, erros, codigos,
+ *     blocos, regras_aplicadas, avisos, contagens) — sem NENHUMA lógica de
+ *     regra duplicada e sem persistir nada (a /validar é dry_run). Sem
+ *     payload_custom, os casos fixos (T1-T4, R-W1-R-W4, R-X1-R-X4) rodam
+ *     como antes. Gate de admin existente mantido (sem token adicional).
+ *
  *   4. MENSAGENS: cada erro/aviso carrega componente_validado (nome REAL
  *      V2.0 do campo), encontrado, esperado e status_regra
  *      (bloqueante | informativa). Códigos PACOTE_V2_* mantidos.
@@ -1702,6 +1714,20 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
 routerAdd('POST', '/backend/v1/pacote-v2/selftest', (e) => {
   try {
     const info = e.requestInfo ? e.requestInfo() : {}
+    const bodyCustom = (() => {
+      try {
+        const raw = (info && info.body) || {}
+        if (typeof raw === 'string') return JSON.parse(raw)
+        return raw
+      } catch (_) {
+        return null
+      }
+    })()
+    const payloadCustom =
+      bodyCustom && bodyCustom.payload_custom && typeof bodyCustom.payload_custom === 'object'
+        ? bodyCustom.payload_custom
+        : null
+
     const auth = info.auth || null
     const papel = auth && typeof auth.getString === 'function' ? auth.getString('role') : null
     if (!auth || papel !== 'admin') {
@@ -1773,6 +1799,70 @@ routerAdd('POST', '/backend/v1/pacote-v2/selftest', (e) => {
         return out
       }
       return out
+    }
+
+    // ========= R-Z (ITEM 3) — MODO PARAMETRIZÁVEL: payload_custom =========
+    // Quando presente, o pacote enviado é executado pelo MESMO caminho da
+    // rota /validar: POST interno ($http.send) para /backend/v1/pacote-v2/
+    // validar com o pacote no corpo. Zero lógica de regra aqui (mesmo
+    // veredito garantido por construção); a /validar é dry_run — nada é
+    // persistido em pacotes_v2.
+    if (payloadCustom) {
+      let host = 'http://127.0.0.1:8090'
+      try {
+        const pbUrlEnv = $os.getenv('PB_INSTANCE_URL') || $os.getenv('VITE_POCKETBASE_URL')
+        if (pbUrlEnv) host = pbUrlEnv.replace(/\/+$/, '')
+      } catch (_) {}
+      try {
+        const resHttp = $http.send({
+          url: host + '/backend/v1/pacote-v2/validar',
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payloadCustom),
+          timeout: 120,
+        })
+        let resposta = null
+        try {
+          resposta = resHttp && resHttp.raw ? JSON.parse(resHttp.raw) : null
+        } catch (_) {}
+        if (resposta) {
+          resposta.modo = 'payload_custom'
+          resposta.status_http = resHttp ? resHttp.statusCode : 0
+          resposta.persistiu_dados = false
+          return e.json(200, resposta)
+        }
+      } catch (errCustom) {
+        const msgCustom =
+          errCustom && errCustom.message ? String(errCustom.message) : String(errCustom)
+        try {
+          console.error('[pacote_v2/selftest] payload_custom: ' + msgCustom)
+        } catch (_) {}
+        return e.json(500, {
+          ok: false,
+          valido: false,
+          modo: 'payload_custom',
+          codigo: 'PACOTE_V2_ERRO_INTERNO_500',
+          erros: [{ codigo: 'PACOTE_V2_ERRO_INTERNO_500', mensagem: msgCustom }],
+          codigos: ['PACOTE_V2_ERRO_INTERNO_500'],
+          mensagem: 'Falha ao executar payload_custom pelo caminho da /validar: ' + msgCustom,
+          persistiu_dados: false,
+        })
+      }
+      return e.json(500, {
+        ok: false,
+        valido: false,
+        modo: 'payload_custom',
+        codigo: 'PACOTE_V2_ERRO_INTERNO_500',
+        erros: [
+          {
+            codigo: 'PACOTE_V2_ERRO_INTERNO_500',
+            mensagem: 'Resposta da /validar ilegível (JSON vazio ou inválido).',
+          },
+        ],
+        codigos: ['PACOTE_V2_ERRO_INTERNO_500'],
+        status_http: resHttp ? resHttp.statusCode : 0,
+        persistiu_dados: false,
+      })
     }
 
     const casos = [
