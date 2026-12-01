@@ -1814,10 +1814,22 @@ routerAdd('POST', '/backend/v1/pacote-v2/selftest', (e) => {
         if (pbUrlEnv) host = pbUrlEnv.replace(/\/+$/, '')
       } catch (_) {}
       try {
+        // R-Z: encaminhar o header Authorization do chamador — sem ele o
+        // $http.send interno chega à /validar sem auth e recebe 403
+        // PACOTE_V2_SEM_PERMISSAO_403 (padrão de worker_leads_onda2.js).
+        const authHeader =
+          (e.request &&
+            e.request.headers &&
+            (e.request.headers['Authorization'] || e.request.headers['authorization'])) ||
+          ''
+        const headersCustom = { 'Content-Type': 'application/json' }
+        if (authHeader) {
+          headersCustom['Authorization'] = authHeader
+        }
         const resHttp = $http.send({
           url: host + '/backend/v1/pacote-v2/validar',
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: headersCustom,
           body: JSON.stringify(payloadCustom),
           timeout: 120,
         })
