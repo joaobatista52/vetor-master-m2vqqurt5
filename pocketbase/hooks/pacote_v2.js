@@ -1829,6 +1829,15 @@ routerAdd('POST', '/backend/v1/pacote-v2/selftest', (e) => {
           resposta.modo = 'payload_custom'
           resposta.status_http = resHttp ? resHttp.statusCode : 0
           resposta.persistiu_dados = false
+          // R-Z: campo "codigos" derivado da lista de erros (mesmos literais
+          // da /validar — a /validar não tem "codigos" no nível raiz; aqui
+          // o selftest deriva sem alterar a rota /validar).
+          resposta.codigos = []
+          if (Array.isArray(resposta.erros)) {
+            for (let c = 0; c < resposta.erros.length; c++) {
+              resposta.codigos.push(resposta.erros[c].codigo)
+            }
+          }
           return e.json(200, resposta)
         }
       } catch (errCustom) {
