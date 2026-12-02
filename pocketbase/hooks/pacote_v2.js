@@ -1404,7 +1404,33 @@ routerAdd('POST', '/backend/v1/pacote-v2/validar', (e) => {
     validarR4(norm, erros, avisos) // R4 (EREC A9, 4 seções)
     validarR5(norm, erros) // R5 (gabarito A8, 7 ou 8)
     validarR6(norm, erros) // R6 (nao_trafega, 4 true)
+    // D30 — R12 sentido (ii): entrega declarada 'completo' sem a Parte B
+    // emitida é recusada aqui (a validação da Parte A é o único ramo que
+    // roda quando parte === 'A'). O modo 'cta' fica fora: nele a ausência
+    // da Parte B é o desenho. Escudo Aurora intacto (tipo_pacote ausente
+    // não ativa a regra). Código 419 reutilizado — contagem segue em 16.
+    aplicaR12SentidoII(pacote, erros)
     return { ok: erros.length === 0, erros: erros, avisos: avisos, contagens: contagensNorm(norm) }
+  }
+
+  // D30/R12 sentido (ii) — entrega declarada tipo_pacote='completo' com
+  // parte 'A' (Parte B não emitida): BLOQUEIA com o código 419 existente.
+  // Não mexe nos portões 415/416, em bloqueiaParteBVazia, em validarParteB
+  // nem no modo 'cta'. Mesma lógica nas duas cópias (/validar e /ingestar).
+  function aplicaR12SentidoII(pacote, erros) {
+    const tp =
+      typeof pacote.tipo_pacote === 'string' ? pacote.tipo_pacote.trim().toLowerCase() : null
+    if (tp !== 'completo') return
+    if (pacote.parte !== 'A') return
+    erros.push(
+      erro(
+        CODIGOS.R12,
+        'projetos_e_planos',
+        'Parte B não emitida (parte = "A")',
+        'Parte B emitida na entrega declarada tipo_pacote=completo',
+        'Pacote declarado como completo não contém a Parte B (instrumento de execução): projetos_e_planos não emitido — recusado pela R12.',
+      ),
+    )
   }
 
   // R-X (R12) — parte "B" com projetos_e_planos nulo ou vazio: BLOQUEIA
@@ -3186,15 +3212,38 @@ routerAdd('POST', '/backend/v1/pacote-v2/ingestar', (e) => {
       return { ok: false, erros: erros, avisos: avisos, contagens: null }
     }
     const norm = criarPacoteNormalizado(p).norm
-    validarR1(p, erros)
-    validarR2AIng(norm, erros)
-    validarR3(norm, erros, avisos)
-    validarR4(norm, erros, avisos)
-    validarR5(norm, erros)
-    validarR6(norm, erros)
+    validarR1(p, erros) // PARTE A valida: R1
+    validarR2(norm, erros) // R2 (conteudo_fases P1..P13)
+    validarR3(norm, erros, avisos) // R3 (DRE 15 linhas)
+    validarR4(norm, erros, avisos) // R4 (EREC A9, 4 seções)
+    validarR5(norm, erros) // R5 (gabarito A8, 7 ou 8)
+    validarR6(norm, erros) // R6 (nao_trafega, 4 true)
+    // D30 — R12 sentido (ii): entrega declarada 'completo' sem a Parte B
+    // emitida é recusada aqui (a validação da Parte A é o único ramo que
+    // roda quando parte === 'A'). O modo 'cta' fica fora: nele a ausência
+    // da Parte B é o desenho. Escudo Aurora intacto (tipo_pacote ausente
+    // não ativa a regra). Código 419 reutilizado — contagem segue em 16.
+    aplicaR12SentidoIIIng(p, erros)
     return { ok: erros.length === 0, erros: erros, avisos: avisos, contagens: contagensNorm(norm) }
   }
 
+  // D30/R12 sentido (ii) — cópia /ingestar: MESMA lógica e MESMA mensagem da
+  // cópia /validar (paridade CS-77). Código 419 reutilizado; tipo_pacote
+  // ausente (escudo Aurora) e modo 'cta' não ativam a regra.
+  function aplicaR12SentidoIIIng(p, erros) {
+    const tp = typeof p.tipo_pacote === 'string' ? p.tipo_pacote.trim().toLowerCase() : null
+    if (tp !== 'completo') return
+    if (p.parte !== 'A') return
+    erros.push(
+      erro(
+        CODIGOS.R12,
+        'projetos_e_planos',
+        'Parte B não emitida (parte = "A")',
+        'Parte B emitida na entrega declarada tipo_pacote=completo',
+        'Pacote declarado como completo não contém a Parte B (instrumento de execução): projetos_e_planos não emitido — recusado pela R12.',
+      ),
+    )
+  }
   // R2 (ingestar) — conteudo_fases P1..P13
   function validarR2AIng(norm, erros) {
     const fases = norm.fases
