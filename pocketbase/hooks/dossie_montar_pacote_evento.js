@@ -1039,6 +1039,47 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
   const pacote = respMontagem.pacote
   const nivelE = pacote.raiz.nivel_profundidade
 
+  // D30 sentido (ii) — MODO CTA: pacote CTA é emitido SEM Parte B. Nenhuma
+  // chamada de IA de extração roda: os 6 arrays de Parte B não existem no
+  // pacote CTA (projetos_e_planos nulo) e o prompt pede contagens zero.
+  // Devolve a resposta consolidada do modo CTA (parte_b nula).
+  if (pacote.raiz.tipo_pacote === 'cta') {
+    console.log(
+      '[E3-A-2][ETAPA4] pacote CTA montado lead=' +
+        leadId +
+        ' nivel=' +
+        nivelE +
+        ' execucao=' +
+        pacote.raiz.execucao_id +
+        ' fases=' +
+        pacote.parte_a.conteudo_fases.length +
+        ' parte_b=NAO_EMITIDA',
+    )
+    return {
+      status: 200,
+      payload: {
+        ok: true,
+        codigo: 'PACOTE_V2_MONTADO_CTA',
+        modo: 'cta',
+        lead_id: leadId,
+        normalizacao: {
+          nivel: nivelE,
+          origem_nivel: normalizado.nivel.origem,
+          fallback_nivel: normalizado.nivel.fallback,
+        },
+        raiz: pacote.raiz,
+        contagens: pacote.contagens,
+        integridade: pacote.integridade,
+        artefatos_financeiros: pacote.parte_a.artefatos_financeiros,
+        parte_a: pacote.parte_a,
+        parte_b: null,
+        blocos_ia: { bloco_cta: { preenchido: false, requer_verificacao: true } },
+        avisos: normalizado.avisos || [],
+        duracao_ms: Date.now() - T0,
+      },
+    }
+  }
+
   // (E3-A-2 · Etapa 5) Referência de preço oficial do nível Bespoke P3 (BRL),
   // usada apenas na declaração de custo do bloco IA — sem alterar estrutura.
   const custoBRLBespokeP3 = 15750

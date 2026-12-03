@@ -1,4 +1,11 @@
+REPLACE
+  // ---------- Tabela de contagens por nível (Comando E3-A-2 item 4b — Comando 0 V2.2) ----------
+=======
+  // ---------- Tabela de contagens por nível (Comando E3-A-2 item 4b — Comando 0 V2.2) ----------REPLACE/// <reference path="../pb_data/types.d.ts" />
+=======
 /// <reference path="../pb_data/types.d.ts" />
+=======
+REPLACE/// <reference path="../pb_data/types.d.ts" />
 
 /**
  * E3-A-2-CLOSE-8F-2 — NÚCLEO + ROTAS TEMPORÁRIAS DE PREPARO E PROVA
@@ -33,8 +40,223 @@
 // Módulo puro-biblioteca: exportado via module.exports (canal provado pela
 // sonda dossie_core_prova_carga.js) + registrado em globalThis no boot.
 
-function executarMontagemPacoteE3A2(leadId, leadRecParam) {
+function executarMontagemPacoteE3A2(leadId, leadRecParam, opcoesProva) {
   const T0 = Date.now()
+
+  // R-6 (D30) — PROVA POR EXECUÇÃO: quando um normalizado sintético é
+  // injetado (modo_prova), executa SOMENTE a montagem determinística e
+  // retorna — zero IA, zero escrita em diagnosticos/pacotes_v2, zero crédito.
+  if (opcoesProva && opcoesProva.normalizado_prova) {
+    try {
+      const respProva = montarPacoteV2E3A2(opcoesProva.normalizado_prova)
+      if (!respProva.ok) {
+        return {
+          ok: false,
+          modo_prova: true,
+          codigo_erro: respProva.codigo_erro,
+          motivo: respProva.motivo,
+          detalhe: respProva.detalhe || null,
+        }
+      }
+      console.log(
+        '[R6-PROVA][MONTAGEM] pacote tipo=' +
+          respProva.pacote.raiz.tipo_pacote +
+          ' parte=' +
+          respProva.pacote.raiz.parte +
+          ' fases=' +
+          respProva.pacote.parte_a.conteudo_fases.length +
+          ' parte_b=' +
+          (respProva.pacote.parte_b ? 'emitida' : 'NAO_EMITIDA') +
+          ' fk_orfas=' +
+          respProva.pacote.integridade.fk_orfas.length,
+      )
+      return { ok: true, modo_prova: true, pacote: respProva.pacote }
+    } catch (errProva) {
+      return {
+        ok: false,
+        modo_prova: true,
+        codigo_erro: 'MONTAGEM_PROVA_EXCECAO',
+        motivo:
+          'Exceção na montagem de prova: ' +
+          String((errProva && errProva.message) || errProva),
+      }
+    }
+  }
+
+=======
+REPLACE
+  // ---------- Tabela de contagens por nível (Comando E3-A-2 item 4b — Comando 0 V2.2) ----------
+  const CONTAGENS_POR_NIVEL_E3A2 = {
+    'Bespoke CaaS': {
+      projetos: 6,
+      planos_acao: 12,
+      okrs: 7,
+      objetivos_bsc: 14,
+      itens_erec: 20,
+      linhas_hoshin: 7,
+      ews: 8,
+      indicadores_buffett: [7, 8],
+      linhas_dre: 15,
+      conselho_consultivo: true,
+      conselho_administracao: true,
+      benchmark_setorial: true,
+      valuation: true,
+    },
+    // CORREÇÃO E3-A-2-FIX-B (Tabela 2.1): SaaS Puro = Essencial e
+    // MaaS Híbrido = Completo — as duas linhas estavam trocadas.
+    'MaaS Híbrido': {
+      projetos: 4,
+      planos_acao: 8,
+      okrs: 7,
+      objetivos_bsc: 8,
+      itens_erec: 12,
+      linhas_hoshin: 4,
+      ews: 5,
+      indicadores_buffett: [7, 8],
+      linhas_dre: 15,
+      conselho_consultivo: true,
+      conselho_administracao: false,
+      benchmark_setorial: false,
+      valuation: false,
+    },
+    'SaaS Puro': {
+      projetos: 3,
+      planos_acao: 6,
+      okrs: 3,
+      objetivos_bsc: 4,
+      itens_erec: 8,
+      linhas_dre: [8, 10],
+      linhas_hoshin: 0,
+      ews: 2,
+      indicadores_buffett: [4, 4],
+      conselho_consultivo: false,
+      conselho_administracao: false,
+      benchmark_setorial: false,
+      valuation: false,
+    },
+  }
+
+  const TITULOS_FASES_E3A2 = [
+    'P1 — Diagnóstico e Estruturação (Skill 13 Prompts V7.2.3-A9 · Prompt 1)',
+    'P2 — Contexto Estratégico Global (Skill 13 Prompts V7.2.3-A9 · Prompt 2)',
+    'P3 — Epifanias e Causa Raiz (Skill 13 Prompts V7.2.3-A9 · Prompt 3)',
+    'P4 — Estratégia e Curva de Valor (Skill 13 Prompts V7.2.3-A9 · Prompt 4)',
+    'P5 — BSC e Desdobramento (Skill 13 Prompts V7.2.3-A9 · Prompt 5)',
+    'P6 — Validação Financeira e Alocação (Skill 13 Prompts V7.2.3-A9 · Prompt 6)',
+    'P7 — Governança e Liderança (Skill 13 Prompts V7.2.3-A9 · Prompt 7)',
+    'P8 — Inovação e Tecnologia (Skill 13 Prompts V7.2.3-A9 · Prompt 8)',
+    'P9 — Consolidação do Bloco Solução (Skill 13 Prompts V7.2.3-A9 · Prompt 9)',
+    'P10 — Auditoria de Aderência (Skill 13 Prompts V7.2.3-A9 · Prompt 10)',
+    'P11 — DRE de 15 Linhas (Skill 13 Prompts V7.2.3-A9 · Prompt 11)',
+    'P12 — EREC e Gabaritos (Skill 13 Prompts V7.2.3-A9 · Prompt 12)',
+    'P13 — Consolidação do Pacote (Skill 13 Prompts V7.2.3-A9 · Prompt 13)',
+  ]
+
+  // Hash FNV-1a 32 bits → base36 (IDs determinísticos, sem aleatoriedade)
+  function hashIdE3A2(entrada) {
+    const s = String(entrada)
+    let h = 0x811c9dc5
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i)
+      h = (h * 0x01000193) >>> 0
+    }
+    return h.toString(36)
+  }
+  function idObjetivoE3A2(execId, i) {
+    return 'obj-' + hashIdE3A2(execId + '|obj|' + i)
+  }
+  function idProjetoE3A2(execId, i) {
+    return 'prj-' + hashIdE3A2(execId + '|prj|' + i)
+  }
+  function idPlanoE3A2(execId, i) {
+    return 'pln-' + hashIdE3A2(execId + '|pln|' + i)
+  }
+  function idOkrE3A2(execId, i) {
+    return 'okr-' + hashIdE3A2(execId + '|okr|' + i)
+  }
+  function idHoshinE3A2(execId, i) {
+    return 'hsh-' + hashIdE3A2(execId + '|hsh|' + i)
+  }
+  function idEtapaE3A2(execId, planoIdx, i) {
+    return 'etp-' + hashIdE3A2(execId + '|etp|' + planoIdx + '|' + i)
+  }
+=======
+      valuation: false,
+    },
+  }
+
+  const TITULOS_FASES_E3A2 = [
+    'P1 — Diagnóstico e Estruturação (Skill 13 Prompts V7.2.3-A9 · Prompt 1)',
+    'P2 — Contexto Estratégico Global (Skill 13 Prompts V7.2.3-A9 · Prompt 2)',
+    'P3 — Epifanias e Causa Raiz (Skill 13 Prompts V7.2.3-A9 · Prompt 3)',
+    'P4 — Estratégia e Curva de Valor (Skill 13 Prompts V7.2.3-A9 · Prompt 4)',
+    'P5 — BSC e Desdobramento (Skill 13 Prompts V7.2.3-A9 · Prompt 5)',
+    'P6 — Validação Financeira e Alocação (Skill 13 Prompts V7.2.3-A9 · Prompt 6)',
+    'P7 — Governança e Liderança (Skill 13 Prompts V7.2.3-A9 · Prompt 7)',
+    'P8 — Inovação e Tecnologia (Skill 13 Prompts V7.2.3-A9 · Prompt 8)',
+    'P9 — Consolidação do Bloco Solução (Skill 13 Prompts V7.2.3-A9 · Prompt 9)',
+    'P10 — Auditoria de Aderência (Skill 13 Prompts V7.2.3-A9 · Prompt 10)',
+    'P11 — DRE de 15 Linhas (Skill 13 Prompts V7.2.3-A9 · Prompt 11)',
+    'P12 — EREC e Gabaritos (Skill 13 Prompts V7.2.3-A9 · Prompt 12)',
+    'P13 — Consolidação do Pacote (Skill 13 Prompts V7.2.3-A9 · Prompt 13)',
+  ]
+
+  // ---------- Tabela de contagens por nível (Comando E3-A-2 item 4b — Comando 0 V2.2) ----------
+  const CONTAGENS_POR_NIVEL_E3A2 = {
+    'Bespoke CaaS': {
+      projetos: 6,
+      planos_acao: 12,
+      okrs: 7,
+      objetivos_bsc: 14,
+      itens_erec: 20,
+      linhas_hoshin: 7,
+      ews: 8,
+      indicadores_buffett: [7, 8],
+      linhas_dre: 15,
+      conselho_consultivo: true,
+      conselho_administracao: true,
+      benchmark_setorial: true,
+      valuation: true,
+    },
+    // CORREÇÃO E3-A-2-FIX-B (Tabela 2.1): SaaS Puro = Essencial e
+    // MaaS Híbrido = Completo — as duas linhas estavam trocadas.
+    'MaaS Híbrido': {
+      projetos: 4,
+      planos_acao: 8,
+      okrs: 7,
+      objetivos_bsc: 8,
+      itens_erec: 12,
+      linhas_hoshin: 4,
+      ews: 5,
+      indicadores_buffett: [7, 8],
+      linhas_dre: 15,
+      conselho_consultivo: true,
+      conselho_administracao: false,
+      benchmark_setorial: false,
+      valuation: false,
+    },
+    'SaaS Puro': {
+      projetos: 3,
+      planos_acao: 6,
+      okrs: 3,
+      objetivos_bsc: 4,
+      itens_erec: 8,
+      linhas_dre: [8, 10],
+      linhas_hoshin: 0,
+      ews: 2,
+      indicadores_buffett: [4, 4],
+      conselho_consultivo: false,
+      conselho_administracao: false,
+      benchmark_setorial: false,
+      valuation: false,
+    },
+  }
+=======
+    }
+  }
+
+  // --------------------- E3-A-2 · Etapa 5: IA (versão CLOSE-8F: 4 chamadas reasoning) ---------------------
+  const slotsContexto = carregarSlotsContextoE3A2(leadRec)
   // E3-A-2-GUARD-1b: id do lead corrente, lido pelo gate dentro de chatIaE3A2
   var leadIdAtualE3A2 = leadId || null
 
@@ -159,13 +381,23 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
             nivel,
         )
 
-      // (a) 13 objetos conteudo_fases — cobertura P1..P13 é condição da montagem
+      // (a) 13 objetos conteudo_fases — cobertura P1..P13 é condição da montagem.
+      // R-6 (D30): modo CTA — disparado pelo formato de interesse da entrega
+      // (contém "CTA"); P1-P4 com status válido, P5-P13 nao_executada.
+      const fmtInteresseMont =
+        String(
+          (ident && (ident.formato_interesse || ident.formatoInteresse)) ||
+            (normalizado.nivel && normalizado.nivel.valor_bruto) ||
+            '',
+        )
+      const modoPacote = /CTA/i.test(fmtInteresseMont) ? 'cta' : 'completo'
       const conteudoFases = []
       for (let i = 1; i <= 13; i++) {
         conteudoFases.push({
           fase_id: 'P' + i,
           fase_titulo: TITULOS_FASES_E3A2[i - 1],
-          status: 'pendente_execucao',
+          status:
+            modoPacote === 'cta' ? (i <= 4 ? 'completo' : 'nao_executada') : 'pendente_execucao',
           fonte_prompt: 'Skill 13 Prompts V7.2.3-A9 · Prompt ' + i,
           campos: {},
         })
@@ -210,10 +442,18 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
         },
       }
 
+      // D30 sentido (ii) — MODO CTA: integridade sem FK (não há arrays de
+      // Parte B no pacote CTA).
+      const integridadeVaziaCta = {
+        fk_orfas: [],
+        total_fk_orfas: 0,
+        teste_integridade_passou: true,
+      }
+
       // (b)+(d) Parte B — seis arrays com a contagem do nível derivado
       const areasBsc = ['Financeira', 'Clientes', 'Processos Internos', 'Aprendizado e Crescimento']
       const objetivosEstrategicos = []
-      for (let i = 1; i <= cont.objetivos_bsc; i++) {
+      for (let i = 1; i <= (modoPacote === 'cta' ? 0 : cont.objetivos_bsc); i++) {
         objetivosEstrategicos.push({
           objetivo_estrategico_id: idObjetivoE3A2(execId, i),
           perspectiva: areasBsc[(i - 1) % 4],
@@ -225,7 +465,7 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
         })
       }
       const projetos = []
-      for (let i = 1; i <= cont.projetos; i++) {
+      for (let i = 1; i <= (modoPacote === 'cta' ? 0 : cont.projetos); i++) {
         const objVinc = objetivosEstrategicos[(i - 1) % objetivosEstrategicos.length]
         projetos.push({
           projeto_id: idProjetoE3A2(execId, i),
@@ -240,7 +480,7 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
         })
       }
       const planosAcao = []
-      for (let i = 1; i <= cont.planos_acao; i++) {
+      for (let i = 1; i <= (modoPacote === 'cta' ? 0 : cont.planos_acao); i++) {
         const prjVinc = projetos[(i - 1) % projetos.length]
         planosAcao.push({
           plano_id: idPlanoE3A2(execId, i),
@@ -272,7 +512,7 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
         }
       }
       const okrs = []
-      for (let i = 1; i <= cont.okrs; i++) {
+      for (let i = 1; i <= (modoPacote === 'cta' ? 0 : cont.okrs); i++) {
         const prjVinc = projetos[(i - 1) % projetos.length]
         okrs.push({
           okr_id: idOkrE3A2(execId, i),
@@ -286,7 +526,7 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
         })
       }
       const matrizHoshin = []
-      for (let i = 1; i <= cont.linhas_hoshin; i++) {
+      for (let i = 1; i <= (modoPacote === 'cta' ? 0 : cont.linhas_hoshin); i++) {
         const objVinc = objetivosEstrategicos[(i - 1) % objetivosEstrategicos.length]
         matrizHoshin.push({
           linha_hoshin_id: idHoshinE3A2(execId, i),
@@ -385,6 +625,45 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
         }
       }
 
+      if (modoPacote === 'cta') {
+        // D30 sentido (ii) — MODO CTA: o pacote CTA termina aqui (ramo de
+        // Parte A). Parte B NÃO é emitida: raiz.parte='A', parte_b nulo,
+        // projetos_e_planos nulo (já em parte_a), P5-P13 nao_executada.
+        const contagensCta = {
+          nivel_profundidade: nivel,
+          fases: conteudoFases.length,
+          fases_executadas: 4,
+          fases_nao_executadas: 9,
+          objetivos_estrategicos: 0,
+          projetos: 0,
+          planos_acao: 0,
+          etapas_5w2h: 0,
+          okrs: 0,
+          linhas_hoshin: 0,
+          rituais_desdobramento: 0,
+          modo: modoPacote,
+        }
+        const raizCta = {
+          schema_versao: '2.0',
+          parte: 'A',
+          execucao_id: execId,
+          dossie_id: dossieId,
+          nivel_profundidade: nivel,
+          tipo_pacote: 'cta',
+          origem_pacote: 'automatico',
+        }
+        return {
+          ok: true,
+          pacote: {
+            raiz: raizCta,
+            parte_a: parteA,
+            parte_b: null,
+            contagens: contagensCta,
+            integridade: integridadeVaziaCta,
+          },
+        }
+      }
+
       const contagens = {
         nivel_profundidade: nivel,
         fases: conteudoFases.length,
@@ -411,7 +690,7 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
         execucao_id: execId,
         dossie_id: dossieId,
         nivel_profundidade: nivel,
-        tipo_pacote: 'completo',
+        tipo_pacote: modoPacote,
         origem_pacote: 'automatico',
       }
 
@@ -907,6 +1186,8 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
   console.log(
     '[E3A2_CLOSE8F][ETAPA4] pacote montado lead=' +
       leadId +
+      ' modo=' +
+      (pacote.raiz.tipo_pacote || 'completo') +
       ' nivel=' +
       nivelE +
       ' execucao=' +
@@ -914,20 +1195,60 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
       ' fases=' +
       pacote.parte_a.conteudo_fases.length +
       ' objetivos=' +
-      pacote.parte_b.objetivos_estrategicos.length +
+      (pacote.parte_b ? pacote.parte_b.objetivos_estrategicos.length : 0) +
       ' projetos=' +
-      pacote.parte_b.projetos.length +
+      (pacote.parte_b ? pacote.parte_b.projetos.length : 0) +
       ' planos=' +
-      pacote.parte_b.planos_acao.length +
+      (pacote.parte_b ? pacote.parte_b.planos_acao.length : 0) +
       ' okrs=' +
-      pacote.parte_b.okrs.length +
+      (pacote.parte_b ? pacote.parte_b.okrs.length : 0) +
       ' hoshin=' +
-      pacote.parte_b.matriz_hoshin.length +
+      (pacote.parte_b ? pacote.parte_b.matriz_hoshin.length : 0) +
+      ' rituais=' +
+      (pacote.parte_b ? pacote.parte_b.rituais_desdobramento.length : 0) +
       ' fk_orfas=' +
       pacote.integridade.fk_orfas.length +
       ' duracao_ms=' +
       (Date.now() - T0),
   )
+
+  // D30 sentido (ii) — MODO CTA: o pacote CTA termina ANTES da Etapa 5 (IA de
+  // extração) e antes da persistência de Parte B. Parte B NÃO é emitida
+  // (parte_b nula), projetos_e_planos nulo (já na parte_a), P1-P4 completo e
+  // P5-P13 nao_executada (feitos na montagem determinística).
+  if (pacote.raiz.tipo_pacote === 'cta') {
+    return {
+      status: 200,
+      payload: {
+        ok: true,
+        codigo: 'PACOTE_V2_MONTADO_CTA',
+        modo: 'cta',
+        lead_id: leadId,
+        normalizacao: {
+          nivel: nivelE,
+          origem_nivel: normalizado.nivel.origem,
+          fallback_nivel: normalizado.nivel.fallback,
+        },
+        raiz: pacote.raiz,
+        contagens: pacote.contagens,
+        integridade: pacote.integridade,
+        artefatos_financeiros: pacote.parte_a.artefatos_financeiros,
+        parte_a: pacote.parte_a,
+        parte_b: null,
+        blocos_ia: {
+          bloco_cta: {
+            preenchido: false,
+            origem: 'vazio',
+            requer_verificacao: true,
+            motivo: 'MODO_CTA: Parte B não emitida — extração de IA não executada.',
+          },
+        },
+        avisos: normalizado.avisos || [],
+        duracao_ms: Date.now() - T0,
+      },
+    }
+  }
+=======
 
   // --------------------- E3-A-2 · Etapa 5: IA (versão CLOSE-8F: 4 chamadas reasoning) ---------------------
   const slotsContexto = carregarSlotsContextoE3A2(leadRec)
@@ -1498,6 +1819,8 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam) {
   console.log(
     '[E3A2_CLOSE8F][ETAPA5] IA lead=' +
       leadId +
+      ' modo=' +
+      (pacote.raiz.tipo_pacote || 'completo') +
       ' chamadas=' +
       custoIa.chamadas +
       ' tokens_in=' +
