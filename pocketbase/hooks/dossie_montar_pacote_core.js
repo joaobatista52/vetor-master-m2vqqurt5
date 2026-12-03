@@ -443,6 +443,60 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam, opcoesProva) {
         valuation: cont.valuation,
       }
 
+      // R-6 bis rev.2 — MODO CTA ATIVADO (D30 sentido (ii) da R12): o pacote é
+      // CTA quando o nível derivou por FALLBACK (formato_interesse não decidido
+      // — "Ainda não sei" ou ausente em todas as fontes). Nesse modo a Parte B
+      // NÃO é emitida (parte_b nula; os 6 arrays de Parte B não trafegam —
+      // projetos_e_planos permanece nulo na Parte A), P1–P4 ficam com status
+      // válido (pendente_execucao) e P5–P13 com status nao_executada, e os
+      // artefatos_financeiros seguem presentes. Com isso o espelho D30 já
+      // existente no consolidado (pacote.raiz.tipo_pacote === 'cta') passa a
+      // produzir a resposta do modo CTA — zero chamada de IA. Pacotes com
+      // nível decidido continuam tipo_pacote 'completo', inalterados.
+      const ehModoCtaE3A2 = !!(normalizado.nivel && normalizado.nivel.fallback === true)
+      if (ehModoCtaE3A2) {
+        for (let iCta = 0; iCta < conteudoFases.length; iCta++) {
+          conteudoFases[iCta].status = iCta < 4 ? 'pendente_execucao' : 'nao_executada'
+        }
+        const contagensCta = {
+          nivel_profundidade: nivel,
+          fases: conteudoFases.length,
+          objetivos_estrategicos: 0,
+          projetos: 0,
+          planos_acao: 0,
+          etapas_5w2h: 0,
+          okrs: 0,
+          linhas_hoshin: 0,
+          rituais_desdobramento: 0,
+          itens_erec_previstos: cont.itens_erec,
+          linhas_dre_previstas: cont.linhas_dre,
+          ews_previstos: cont.ews,
+          indicadores_buffett_previstos: cont.indicadores_buffett,
+          conselho_consultivo: cont.conselho_consultivo,
+          conselho_administracao: cont.conselho_administracao,
+          benchmark_setorial: cont.benchmark_setorial,
+          valuation: cont.valuation,
+        }
+        return {
+          ok: true,
+          pacote: {
+            raiz: {
+              schema_versao: '2.0',
+              parte: 'A',
+              execucao_id: execId,
+              dossie_id: dossieId,
+              nivel_profundidade: nivel,
+              tipo_pacote: 'cta',
+              origem_pacote: 'automatico',
+            },
+            parte_a: parteA,
+            parte_b: null,
+            contagens: contagensCta,
+            integridade: { fk_orfas: [], total_fk_orfas: 0, teste_integridade_passou: true },
+          },
+        }
+      }
+
       const raiz = {
         schema_versao: '2.0',
         parte: 'A/B',
