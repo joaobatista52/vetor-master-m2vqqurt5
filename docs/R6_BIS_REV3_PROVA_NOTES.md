@@ -1,0 +1,90 @@
+# R-6 bis rev.3 — PROVA DO MODO CTA (estado e roteiro de execução)
+
+Data: 2026-12-03 · Referência: v0.0.300 (4d9d43a) · Modo: prova por execução (parcial — ver §5)
+
+## 1. Estado confirmado por leitura integral (esta rodada)
+
+O modo CTA (D30 sentido (ii) da R12) está íntegro nos DOIS arquivos da montagem:
+
+- `pocketbase/hooks/dossie_montar_pacote_core.js` l.446–498:
+  `ehModoCtaE3A2 = !!(normalizado.nivel && normalizado.nivel.fallback === true)`;
+  retorno `tipo_pacote: 'cta'`, `raiz.parte: 'A'`, `parte_b: null`,
+  P1–P4 `pendente_execucao`, P5–P13 `nao_executada`,
+  `artefatos_financeiros` presente, contagens Parte B zeradas.
+- `pocketbase/hooks/dossie_montar_pacote_evento.js` l.565–573 (mesmo gatilho na
+  cópia inline) e l.1096–1135 (resposta consolidada do modo CTA: `modo: 'cta'`,
+  `codigo: 'PACOTE_V2_MONTADO_CTA'`, `parte_b: null`, `blocos_ia.bloco_cta`
+  preenchido=false/requer_verificacao=true — zero chamada de IA).
+
+Marcadores de conflito (`<<<<<<<`/`>>>>>>>`): ZERO nos dois arquivos.
+`CONTAGENS_POR_NIVEL_E3A2`: exatamente 2 ocorrências por arquivo (tabela no
+núcleo + referência no cabeçalho — padrão inline R4/R5: 1 tabela por cópia).
+
+`deploy_backend` concluiu SEM erro de sintaxe nesta rodada — o par de hooks está
+deployável; o erro de sintaxe das rodadas R-6 anteriores não existe mais.
+Versão exata do backend deployado: não verificável pelo canal desta rodada.
+
+## 2. Lead apta localizada (para a Prova 1)
+
+**lead_id = `beatekteste2026`** — campo de nível lido: `formato_interesse`
+= "Ainda não sei" (as 5 fontes de precedência caem em fallback;
+`derivarNivelE3` → `{ nivel: 'SaaS Puro', fallback: true }`), com dossiê
+Formato 1 gravado (59 seções, snapshot R-N/R-O).
+
+## 3. Retorno esperado da Prova 1 (POST /backend/v1/dossie/montar-pacote,
+
+corpo `{"lead_id": "beatekteste2026"}`)
+
+`codigo: 'PACOTE_V2_MONTADO_CTA'`, `modo: 'cta'`, `raiz.tipo_pacote: 'cta'`,
+`raiz.parte: 'A'`, `parte_b: null`, `artefatos_financeiros` presente
+(dre_15_linhas 15 linhas previstas, erec_a9 20 itens, gabarito_a8, cs19),
+`contagens` zeradas (0/0/0/0/0/0/0), `normalizacao.fallback_nivel: true`,
+`duracao_ms` presente. Em seguida, o pacote retornado em
+POST /backend/v1/pacote-v2/validar (Partes A+B, B nula) → `valido: true`.
+
+## 4. Prova 2 (não-regressão do Completo)
+
+Repetir o Caso 2 da R-5 na POST /backend/v1/pacote-v2/validar: completo com
+6 projetos, 12 planos, 116 etapas, 7 OKRs, 7 Hoshin, 5 rituais →
+esperado `valido: true, erros: []`. Caminho alternativo provado na R-5:
+POST /backend/v1/pacote-v2/selftest com `payload_custom` (relaya à /validar
+pelo mesmo código; dry_run, nada persiste).
+
+## 5. Limitação da rodada e pendência de execução
+
+O canal de execução do agente nesta rodada é SOMENTE GET (fetch_url). As rotas
+de prova das Etapas 1 e 2 são POST — não disparáveis pelo agente; criar rota
+GET nova é vedado pelo comando. As duas provas ficam pendentes de disparo pelo
+titular (2 execuções POST, roteiro nos §3 e §4). Gate de IA não foi atingido
+(nenhuma execução chegou à IA); nenhuma das condições de parada do comando se
+verificou.
+
+## 6. Integridade (carimbo ANTES das provas)
+
+pacotes_v2 = 5 (todas dossie_id cs07-divergente-trading) · diagnosticos = 2
+(wor27cnyubs22ot, gec8l4ng8v4go7c). A rota de montagem não persiste nessas
+coleções pela via de leitura; diferença após as provas = falha (conferir).
+
+## 7. Três declarações
+
+a) Critério CTA × Completo: exclusivamente a derivação do nível por fallback
+(`nivel.fallback === true` — `formato_interesse` não decidido ou ausente nas
+5 fontes: leads.nivel_assinatura → leads.formato_interesse →
+dados_completos.cliente → metadados → dossie). Não é o estado de conversão:
+a Parte B só tem contagens válidas com nível decidido (tabela
+CONTAGENS_POR_NIVEL_E3A2); sem nível decidido, emitir 6/12/116/7/7/5 seria
+fabricar dado.
+b) Lead que DECLAROU nível e não converteu sai **Completo** (Parte B emitida,
+2 chamadas de IA) — não-conversão não ativa o modo CTA.
+c) `processado_em`: zero ocorrências no core (módulo puro-biblioteca — nunca
+grava); 5 no evento, que é o escritor real: trava de idempotência gravada na
+lead ANTES da execução (l.1903), lida na qualificação (l.170), citada na
+evidência (l.1974).
+
+## 8. Vedacões cumpridas
+
+Nenhuma regra alterada (16 regras e contagem intactas); R12 nos dois sentidos,
+R14, R15, R16 intactos; contrato de anexos (5-B.1 e 5-B.6) intocado; documentos
+do kit intocados; nenhuma rota removida; `r4_prova_temp.js` apenas declarado
+(existe no working tree; rota GET com token literal; nem removido nem usado
+como porta).
