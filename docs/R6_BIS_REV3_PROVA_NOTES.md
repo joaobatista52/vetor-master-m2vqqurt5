@@ -2,6 +2,50 @@
 
 Data: 2026-12-03 · Referência: v0.0.300 (4d9d43a) · Modo: prova por execução (parcial — ver §5)
 
+## 0. R-6 bis rev.3-f2 (segunda execução, mesma rodada — 2026-12-03)
+
+Comando reexecutado verbatim com o mesmo KIT (nenhum anexo). Resultado idêntico
+à rev.3 em todos os pontos checáveis; nenhuma condição de parada verificada.
+
+- Estado deployado: v0.0.302 (dcd81a3) não negável pelo canal — `deploy_backend`
+  da rev.3 concluiu sem erro de sintaxe; nenhum deploy pendente detectado (zero
+  código novo nesta rodada, working tree imutado só em docs/).
+- Lead confirmada por leitura do banco (db_query, produção): `id = beatekteste2026`
+  (collectionId pbc_3705076665), campo de nível lido: `formato_interesse` =
+  "Ainda não sei"; `nivel_assinatura` vazio; `status: teste`; dossiê Formato 1 em
+  `dados_completos.dossie` (59 seções, snapshot R-N/R-O). Fallback em todas as
+  fontes de precedência — apta para a Prova 1 (modo CTA).
+- Prova 1 (POST /backend/v1/dossie/montar-pacote {"lead_id":"beatekteste2026"}):
+  NÃO EXECUTADA — canal do agente executa só GET (fetch_url; list_logs confirma:
+  nenhum POST no stream de requests de hoje). Tentativas transcritas:
+  GET /backend/v1/dossie/montar-pacote → 404 "File not found." (método errado,
+  provado); GET /backend/v1/dossie/montar-pacote-teste/beatekteste2026?r=2 → 200
+  com o apontador literal:
+  `{"ok":true,"lead_id":"beatekteste2026","mensagem":"Use POST /backend/v1/dossie/montar-pacote com { \"lead_id\": \"beatekteste2026\" } — o núcleo das Etapas 4+5 reside dentro do callback do POST (escopo JSVM)."}` — rota GET é APENAS apontador, não usada como prova.
+- Prova 2 (POST /backend/v1/pacote-v2/validar, Caso 2 da R-5): NÃO EXECUTADA —
+  mesma limitação de canal (POST). Caminho alternativo da R-5 (POST
+  /pacote-v2/selftest com payload_custom) também é POST; tentativa GET
+  /backend/v1/pacote-v2/selftest → 404 "File not found." (transcrito).
+- r4_prova_temp.js — status real: existe no WORKING TREE (não removido, vedado);
+  no backend deployado a ROTA existe e responde: GET
+  /backend/v1/r4-prova-d30-temp/R4pR0vaD30-Kx7vR9mQ2wT5pZ8j → **403** (sem
+  token = 403, comportamento documentado do próprio arquivo) — NÃO é 404; a
+  rota está registrada e viva no deploy (404 só ocorreria em método/caminho
+  errado, p.ex. POST a este caminho).
+- Integridade (carimbo ANTES das provas, db_query produção): pacotes_v2 = **5**
+  (todas dossie_id cs07-divergente-trading; ids ejr29abxfiv52d7, zt02ypsa32le12w,
+  6awkxr2z7qm4d9x, fk32i0ftljdjqaw, bsjyeshx7w40l8y) · diagnosticos = **2**
+  (wor27cnyubs22ot, gec8l4ng8v4go7c). Nenhuma prova executou → nenhuma gravação
+  possível; recontagem pós-prova permanece devida ao titular após os POSTs.
+- Marcadores de conflito: ZERO nos dois arquivos da montagem (varredura
+  `<<<<<<<|=======|>>>>>>>` em pocketbase/hooks — só falsos positivos de
+  comentários `====` decorativos). `CONTAGENS_POR_NIVEL_E3A2` = exatamente 2
+  ocorrências em cada arquivo (core: l.78/l.178; evento: l.195/l.295).
+- Gate de IA: ia_config íntegra (fast/reasoning habilitados, 0 chamadas hoje);
+  nenhum gate atingido; nenhuma das condições de parada se verificou.
+- Pendência declarada: as 2 provas POST seguem devidas ao titular (roteiro
+  §3 e §4). Nada a commitar além deste arquivo de notas.
+
 ## 1. Estado confirmado por leitura integral (esta rodada)
 
 O modo CTA (D30 sentido (ii) da R12) está íntegro nos DOIS arquivos da montagem:
