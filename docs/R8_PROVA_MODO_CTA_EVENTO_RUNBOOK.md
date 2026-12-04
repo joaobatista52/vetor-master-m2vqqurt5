@@ -69,7 +69,7 @@ Baselines ANTES do disparo (consultas frescas em produção):
 - [ ] 6º pacote: execucao_id **\_\_** tipo_pacote **\_\_** P1–P13 **\_\_**
 - [ ] 3ª linha de custo: custo_gateway_usd **\_\_** tokens_entrada **\_\_** tokens_saida **\_\_**
       chamadas_ia **\_\_** chamadas_medidas **\_\_** medicao_status **\_\_**
-- [ ] Contagens finais: pacotes*v2 \*\**→*** · diagnosticos ***→\_\*\*
+- [ ] Contagens finais: pacotes\*v2 \*\*\*→*** · diagnosticos ***→\_\*\*
 
 ## 5. Integridade
 
