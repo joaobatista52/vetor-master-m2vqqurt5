@@ -1806,6 +1806,67 @@ onRecordAfterUpdateSuccess((e) => {
       return e.next()
     }
 
+    // -------- R-12: PERSISTÊNCIA DO PACOTE EM pacotes_v2 --------
+    // Grava o pacote montado (núcleo ok=true) ANTES do log de evidência.
+    // $app síncrono (JSVM — sem await, sem SDK pb, sem fetch); JSON em campo
+    // json do PocketBase gravado como string; idempotente por execucao_id.
+    // Falha de persistência NUNCA derruba a montagem (padrão do projeto).
+    try {
+      const pacoteRaiz = payload.raiz || {}
+      const execucaoId = String(pacoteRaiz.execucao_id || '')
+      if (!execucaoId) {
+        gravarLogAuditoria('persistencia_pacote', {
+          resumo: 'PERSISTENCIA_SEM_EXECUCAO_ID',
+          lead_id: leadId,
+        })
+      } else {
+        let recPacote = null
+        try {
+          recPacote = $app.findFirstRecordByFilter(
+            'pacotes_v2',
+            "execucao_id = '" + execucaoId + "'",
+          )
+        } catch (_) {
+          recPacote = null
+        }
+        const novoPacote = !recPacote
+        if (novoPacote) recPacote = new Record($app.findCollectionByNameOrId('pacotes_v2'))
+        recPacote.set('schema_versao', String(pacoteRaiz.schema_versao || '2.0'))
+        recPacote.set('parte', String(pacoteRaiz.parte || 'A'))
+        recPacote.set('execucao_id', execucaoId)
+        recPacote.set('dossie_id', String(pacoteRaiz.dossie_id || ''))
+        recPacote.set('payload', JSON.stringify(payload))
+        recPacote.set('status_validacao', 'valido')
+        recPacote.set('erros_validacao', JSON.stringify([]))
+        if (leadId) recPacote.set('lead', leadId)
+        if (!recPacote.get('importado_por')) recPacote.set('importado_por', idUsuarioAuditoria())
+        recPacote.set('importado_em', new Date().toISOString())
+        $app.save(recPacote)
+        console.log(
+          '[E3A2_CLOSE7REV02] pacote persistido em pacotes_v2 id=' +
+            recPacote.id +
+            ' execucao_id=' +
+            execucaoId +
+            ' tipo_pacote=' +
+            String(pacoteRaiz.tipo_pacote || '') +
+            ' parte=' +
+            String(pacoteRaiz.parte || '') +
+            ' novo=' +
+            novoPacote,
+        )
+      }
+    } catch (errPersist) {
+      console.log(
+        '[E3A2_CLOSE7REV02] falha ao persistir pacote_v2 (montagem segue): ' +
+          ((errPersist && errPersist.message) || errPersist),
+      )
+      gravarLogAuditoria('persistencia_pacote', {
+        resumo: 'FALHA_PERSISTENCIA_NAO_BLOQUEIA',
+        lead_id: leadId,
+        motivo: (errPersist && errPersist.message) || String(errPersist),
+      })
+    }
+
     // -------- Verificação dos 4 blocos (critério por bloco do comando REV02) --------
     const blocos = payload.blocos_ia || {}
     const verifBlocos = [
