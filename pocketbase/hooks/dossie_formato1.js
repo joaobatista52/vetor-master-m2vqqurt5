@@ -508,10 +508,16 @@ routerAdd('GET', '/backend/v1/dossie/montar-pacote-teste/{leadId}', (e) => {
   })
 })
 
-// Rota de contrato (Etapa 4/5) — POST com lead_id no corpo.
-// E3-A-2-CLOSE-5: núcleo importado com o MESMO padrão do consumidor do helper
-// antigo (sync_site_leads.js → dossie_versoes_helper.js): require com
-// template literal `${__hooks}/...` DENTRO do callback, no topo do handler.
+// R-11 — GATILHO FINO (Etapa 2): POST com lead_id no corpo.
+// A rota NÃO executa montagem e NÃO chama IA: apenas atualiza o status da
+// lead para 'montagem_solicitada' — o EVENTO (dossie_montar_pacote_evento.js)
+// é quem dispara a montagem. O antigo bloco de carga do núcleo (require +
+// fallback globalThis) e a resposta CORE_INDISPONIVEL foram REMOVIDOS —
+// provas empíricas R-9/R-10: require entre hooks falha ("Invalid module") e
+// globalThis do boot não sobrevive na VM poolada do callback.
+// Nota de plataforma: save interno em rota NÃO dispara evento (já registrado
+// em memória do projeto) — o disparo canônico é o PATCH do titular no painel
+// /admin/leads. Se a prova mostrar o contrário (pacote criado), declarar.
 routerAdd('POST', '/backend/v1/dossie/montar-pacote', (e) => {
   // ADENDO 3: métodos de request camelCase na JSVM.
   let body = {}
@@ -529,125 +535,49 @@ routerAdd('POST', '/backend/v1/dossie/montar-pacote', (e) => {
   if (!leadIdPost) {
     return e.json(400, { ok: false, codigo_erro: 'LEAD_ID_AUSENTE', motivo: 'Informe lead_id.' })
   }
-  // E3-A-2-GUARD-1d: GUARD DE ORÇAMENTO — INLINE antes do gate (ordem da
-  // cadeia: iaGuard → iaGate → registrarConsumo → chamada). O guard NUNCA
-  // consome crédito; acima de 300 bloqueia antes da chamada.
+  // R-11 GATILHO FINO: encontra a lead e atualiza o status para
+  // 'montagem_solicitada'. NÃO executa montagem, NÃO chama IA.
+  let leadRecPost = null
   try {
-    const LIM_ALERTA_1D_F1 = 100
-    const LIM_FREIO_1D_F1 = 300
-    let totalOrqF1 = 0
-    try {
-      const diaOrqF1 = new Date().toISOString().slice(0, 10)
-      const regsOrqF1 = $app.findRecordsByFilter(
-        'ia_consumo',
-        "dia = '" + diaOrqF1 + "'",
-        '',
-        10000,
-        0,
-      )
-      for (let iF1 = 0; iF1 < regsOrqF1.length; iF1++) {
-        totalOrqF1 += Number(regsOrqF1[iF1].getFloat('peso')) || 0
-      }
-    } catch (errTotOrqF1) {
-      console.log(
-        '[E3A2-GUARD1D] falha ao somar ia_consumo (operacao segue): ' +
-          String((errTotOrqF1 && errTotOrqF1.message) || errTotOrqF1 || ''),
-      )
-    }
-    if (totalOrqF1 >= LIM_FREIO_1D_F1) {
-      try {
-        const lgFF1 = new Record($app.findCollectionByNameOrId('logs_auditoria'))
-        lgFF1.set('user', $app.findFirstRecordByData('users', 'role', 'admin').id)
-        lgFF1.set('action', 'FREIO_E3A2_GUARD1D')
-        lgFF1.set('resource', 'dossie_formato1')
-        lgFF1.set('details', 'tipo=agente lead=' + leadIdPost + ' total_dia=' + totalOrqF1)
-        $app.save(lgFF1)
-      } catch (_) {}
-      return e.json(503, {
-        ok: false,
-        codigo_erro: 'FREIO_E3A2_GUARD1D',
-        motivo:
-          'Guard de orçamento de IA (E3-A-2-GUARD-1d): total do dia (' +
-          totalOrqF1 +
-          ') atingiu o limite de freio (300). Chamada bloqueada antes da execução, zero crédito consumido.',
-      })
-    }
-    if (totalOrqF1 > LIM_ALERTA_1D_F1) {
-      try {
-        const lgAF1 = new Record($app.findCollectionByNameOrId('logs_auditoria'))
-        lgAF1.set('user', $app.findFirstRecordByData('users', 'role', 'admin').id)
-        lgAF1.set('action', 'ALERTA_E3A2_GUARD1D')
-        lgAF1.set('resource', 'dossie_formato1')
-        lgAF1.set('details', 'tipo=agente lead=' + leadIdPost + ' total_dia=' + totalOrqF1)
-        $app.save(lgAF1)
-      } catch (_) {}
-    }
-  } catch (errOrqF1) {
-    console.log(
-      '[E3A2-GUARD1D] falha inesperada do guard (operacao segue): ' +
-        String((errOrqF1 && errOrqF1.message) || errOrqF1 || ''),
-    )
+    leadRecPost = $app.findRecordById('leads', leadIdPost)
+  } catch (_) {
+    leadRecPost = null
   }
-  // E3-A-2-GUARD-1c-R: gate INLINE dentro do callback de rota (VM
-  // re-vinculada — globalThis do boot NÃO é visível aqui). Fail-closed.
-  // O montar-pacote chama IA duas vezes (1 Raciocínio $ai.agent + 1 fast
-  // $ai.chat) via dossie_montar_pacote_core — o core tem o MESMO gate inline
-  // em camada dupla, mas assim nenhuma chamada é sequer tentada.
-  let gF1 = { bloqueado: false, motivo: '' }
-  try {
-    $app.findFirstRecordByFilter('ia_config', 'ia_ativa = false')
-    gF1 = { bloqueado: true, motivo: 'ia_ativa=false (interruptor ia_config)' }
-  } catch (gErrF1) {
-    const msgGF1 = String((gErrF1 && gErrF1.message) || '')
-    if (msgGF1.indexOf('no rows') === -1) {
-      gF1 = { bloqueado: true, motivo: 'falha ia_config (fail-closed): ' + msgGF1 }
-    }
-  }
-  if (gF1.bloqueado) {
-    return e.json(503, {
+  if (!leadRecPost) {
+    return e.json(404, {
       ok: false,
-      codigo_erro: 'IA_GATE_BLOQUEADO_E3A2_GUARD1CR',
-      motivo:
-        'Consumo de IA desligado pelo interruptor ia_config (E3-A-2-GUARD-1b). Nenhuma chamada executada, zero crédito consumido. ' +
-        gF1.motivo,
+      codigo_erro: 'LEAD_NAO_ENCONTRADO',
+      motivo: 'Lead não encontrada: ' + leadIdPost,
     })
   }
-  // E3-A-2-CLOSE-5: require do núcleo no MESMO padrão do consumidor do helper
-  // antigo (sync_site_leads.js → dossie_versoes_helper.js): template literal
-  // com ${__hooks}, DENTRO do callback. Canal requerido como PRIMEIRA via.
-  var coreMontarPacote = null
-  var canalCore = null
+  const statusAntesPost = String(leadRecPost.get('status') || '')
+  if (statusAntesPost === 'montagem_solicitada') {
+    return e.json(200, {
+      ok: true,
+      lead_id: leadRecPost.getString('id'),
+      status: 'montagem_solicitada',
+      codigo: 'JA_EM_MONTAGEM_SOLICITADA',
+      motivo: 'Lead já está em montagem_solicitada — nada foi alterado.',
+    })
+  }
+  leadRecPost.set('status', 'montagem_solicitada')
   try {
-    coreMontarPacote = require(`${__hooks}/dossie_montar_pacote_core.js`)
-    canalCore = 'require(${__hooks}/dossie_montar_pacote_core.js)'
-  } catch (errReqPost) {
-    coreMontarPacote = null
-    console.log(
-      '[E3-A-2][montar-pacote] require do core falhou: ' + (errReqPost && errReqPost.message),
-    )
-  }
-  // Via redundante: globalThis (registro feito pelo próprio core no boot).
-  if (!coreMontarPacote) {
-    try {
-      var __e3a2HostPost = typeof globalThis !== 'undefined' ? globalThis : this
-      if (__e3a2HostPost && __e3a2HostPost.$e3a2MontarPacoteCore) {
-        coreMontarPacote = __e3a2HostPost.$e3a2MontarPacoteCore
-        canalCore = 'globalThis'
-      }
-    } catch (_) {
-      coreMontarPacote = null
-    }
-  }
-  if (!coreMontarPacote || !coreMontarPacote.executarMontagemPacoteE3A2) {
+    $app.save(leadRecPost)
+  } catch (errSavePost) {
     return e.json(500, {
       ok: false,
-      codigo_erro: 'CORE_INDISPONIVEL',
-      motivo: 'Núcleo Etapas 4+5 não carregou (require no padrão do helper e globalThis falharam).',
+      codigo_erro: 'FALHA_GRAVAR_STATUS',
+      motivo:
+        'Não foi possível gravar o status da lead: ' +
+        String((errSavePost && errSavePost.message) || errSavePost || ''),
     })
   }
-  const rPost = coreMontarPacote.executarMontagemPacoteE3A2(leadIdPost)
-  try {
-    rPost.payload.canal_core = canalCore
-  } catch (_) {}
-  return e.json(rPost.status, rPost.payload)
+  return e.json(200, {
+    ok: true,
+    lead_id: leadRecPost.getString('id'),
+    status: 'montagem_solicitada',
+    status_anterior: statusAntesPost,
+    codigo: 'MONTAGEM_SOLICITADA_VIA_GATILHO',
+    motivo: 'Status gravado. O EVENTO (dossie_montar_pacote_evento.js) é quem dispara a montagem.',
+  })
 })
