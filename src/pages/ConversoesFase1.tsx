@@ -1,0 +1,533 @@
+import { useEffect, useState, useCallback } from 'react'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { useToast } from '@/hooks/use-toast'
+import { useAuth } from '@/hooks/use-auth'
+import {
+  NIVEIS_FASE1,
+  getConversoes,
+  registrarConversao,
+  registrarPagamentoManual,
+  marcarDevolutivaRealizada,
+  propostaExecutivaResumo,
+  type ConversaoRecord,
+} from '@/services/conversoes'
+import { getLeadsList, type LeadRecord } from '@/services/site-leads-sync'
+
+/**
+ * FASE 1 — Funil real: Lista de Prioridade → devolutiva humana → conversão →
+ * pagamento manual registrado → nível liberado automaticamente (evento
+ * backend) → proposta executiva (só após devolutiva com os 3 documentos).
+ * Zero IA. O pagamento é emitido FORA do App (PIX/boleto/link) — aqui só se
+ * registra e a liberação é automática.
+ */
+export default function ConversoesFase1() {
+  const { user } = useAuth()
+  const { toast } = useToast()
+  const [leads, setLeads] = useState<LeadRecord[]>([])
+  const [conversoes, setConversoes] = useState<ConversaoRecord[]>([])
+  const [carregando, setCarregando] = useState(true)
+  const [filtro, setFiltro] = useState<'todas' | 'aguardando_pagamento' | 'convertidas'>('todas')
+
+  const [convOpen, setConvOpen] = useState(false)
+  const [convLead, setConvLead] = useState<LeadRecord | null>(null)
+  const [convNivel, setConvNivel] = useState<string>('')
+  const [convObservacao, setConvObservacao] = useState('')
+
+  const [pagOpen, setPagOpen] = useState(false)
+  const [pagConversao, setPagConversao] = useState<ConversaoRecord | null>(null)
+  const [pagMeio, setPagMeio] = useState<string>('')
+  const [pagComprovante, setPagComprovante] = useState('')
+  const [pagData, setPagData] = useState('')
+
+  const [devOpen, setDevOpen] = useState(false)
+  const [devConversao, setDevConversao] = useState<ConversaoRecord | null>(null)
+  const [devBalanco, setDevBalanco] = useState('')
+  const [devDre, setDevDre] = useState('')
+  const [devFluxo, setDevFluxo] = useState('')
+  const [devConfirmada, setDevConfirmada] = useState(false)
+
+  const carregar = useCallback(async () => {
+    setCarregando(true)
+    const [ls, cs] = await Promise.all([getLeadsList(), getConversoes()])
+    setLeads(ls)
+    setConversoes(cs)
+    setCarregando(false)
+  }, [])
+
+  useEffect(() => {
+    carregar()
+  }, [carregar])
+
+  const nomeLead = (leadId: string): string => {
+    const l = leads.find((x) => x.id === leadId)
+    if (l) return l.razao_social || l.nome_completo || leadId
+    return leadId
+  }
+
+  const conversaoDaLead = (leadId: string): ConversaoRecord | undefined =>
+    conversoes.find((c) => c.lead === leadId)
+
+  const registrarConversaoSubmit = async () => {
+    if (!convLead || !convNivel) {
+      toast({ title: 'Selecione o nível contratado', variant: 'destructive' })
+      return
+    }
+    const nivelInfo = NIVEIS_FASE1.find((n) => n.id === convNivel)
+    const ok = await registrarConversao({
+      lead: convLead.id,
+      nivel: convNivel as any,
+      valor: nivelInfo ? nivelInfo.valor : 0,
+      fase_origem: (convLead.status || '') === 'lista_espera' ? 'lista_espera' : 'pos_devolutiva',
+      registrado_por: user?.email || 'admin',
+      observacao: convObservacao,
+    })
+    if (ok) {
+      toast({ title: 'Conversão registrada — registre agora o pagamento manual' })
+      setConvOpen(false)
+      setConvNivel('')
+      setConvObservacao('')
+      carregar()
+    } else {
+      toast({ title: 'Falha ao registrar conversão', variant: 'destructive' })
+    }
+  }
+
+  const registrarPagamentoSubmit = async () => {
+    if (!pagConversao || !pagMeio) {
+      toast({ title: 'Informe o meio de pagamento', variant: 'destructive' })
+      return
+    }
+    const ok = await registrarPagamentoManual({
+      conversao: pagConversao.id,
+      valor: pagConversao.valor,
+      meio: pagMeio as any,
+      comprovante: pagComprovante,
+      data_pagamento: pagData || new Date().toISOString(),
+      registrado_por: user?.email || 'admin',
+    })
+    if (ok) {
+      toast({
+        title: 'Pagamento registrado — nível liberado automaticamente',
+        description: 'A lead passou a "convertida" com o nível e o valor contratados.',
+      })
+      setPagOpen(false)
+      setPagMeio('')
+      setPagComprovante('')
+      setPagData('')
+      carregar()
+    } else {
+      toast({ title: 'Falha ao registrar pagamento', variant: 'destructive' })
+    }
+  }
+
+  const marcarDevolutivaSubmit = async () => {
+    if (!devConversao) return
+    if (!devConfirmada) {
+      toast({
+        title: 'Confirme que a devolutiva humana foi realizada',
+        variant: 'destructive',
+      })
+      return
+    }
+    const ok = await marcarDevolutivaRealizada({
+      conversaoId: devConversao.id,
+      doc_balanco: devBalanco,
+      doc_dre: devDre,
+      doc_fluxo_caixa: devFluxo,
+      registrado_por: user?.email || 'admin',
+    })
+    if (ok) {
+      toast({ title: 'Devolutiva registrada — proposta executiva gerada' })
+      setDevOpen(false)
+      setDevBalanco('')
+      setDevDre('')
+      setDevFluxo('')
+      setDevConfirmada(false)
+      carregar()
+    } else {
+      toast({
+        title: 'Devolutiva exige os 3 documentos financeiros',
+        description: 'Balanço, DRE e fluxo de caixa são obrigatórios.',
+        variant: 'destructive',
+      })
+    }
+  }
+
+  const listaFiltrada = conversoes.filter((c) => {
+    if (filtro === 'aguardando_pagamento') return !c.nivel_liberado
+    if (filtro === 'convertidas') return c.nivel_liberado
+    return true
+  })
+
+  const leadsSemConversao = leads.filter((l) => !conversaoDaLead(l.id))
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight">Fase 1 — Conversões</h1>
+        <p className="text-muted-foreground mt-1">
+          Funil real: Lista de Prioridade → devolutiva humana → conversão → pagamento manual → nível
+          liberado. Zero IA, zero gateway.
+        </p>
+      </div>
+
+      {/* Funil */}
+      <div className="grid gap-4 md:grid-cols-4">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium">Lista de Prioridade</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{leads.length}</div>
+            <p className="text-xs text-muted-foreground">leads aguardando</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium">Conversões</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{conversoes.length}</div>
+            <p className="text-xs text-muted-foreground">registradas</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium">Níveis liberados</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">
+              {conversoes.filter((c) => c.nivel_liberado).length}
+            </div>
+            <p className="text-xs text-muted-foreground">pagamentos confirmados</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium">Propostas executivas</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">
+              {conversoes.filter((c) => c.proposta_gerada).length}
+            </div>
+            <p className="text-xs text-muted-foreground">geradas após devolutiva</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Ações principais */}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          onClick={() => {
+            setConvLead(leadsSemConversao[0] || null)
+            setConvOpen(true)
+          }}
+          disabled={leadsSemConversao.length === 0}
+        >
+          Registrar conversão
+        </Button>
+        <Button variant="outline" onClick={carregar} disabled={carregando}>
+          Atualizar
+        </Button>
+      </div>
+
+      {/* Tabela de conversões */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <CardTitle>Conversões registradas</CardTitle>
+            <Select value={filtro} onValueChange={(v) => setFiltro(v as any)}>
+              <SelectTrigger className="w-[220px]">
+                <SelectValue placeholder="Filtrar" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todas">Todas</SelectItem>
+                <SelectItem value="aguardando_pagamento">Aguardando pagamento</SelectItem>
+                <SelectItem value="convertidas">Nível liberado</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {listaFiltrada.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhuma conversão registrada ainda.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-muted-foreground border-b">
+                    <th className="py-2 pr-3">Lead</th>
+                    <th className="py-2 pr-3">Nível</th>
+                    <th className="py-2 pr-3">Valor</th>
+                    <th className="py-2 pr-3">Fase origem</th>
+                    <th className="py-2 pr-3">Pagamento</th>
+                    <th className="py-2 pr-3">Devolutiva</th>
+                    <th className="py-2">Ações</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {listaFiltrada.map((c) => (
+                    <tr key={c.id} className="border-b last:border-0">
+                      <td className="py-2 pr-3">{nomeLead(c.lead)}</td>
+                      <td className="py-2 pr-3">{c.nivel}</td>
+                      <td className="py-2 pr-3">
+                        R$ {c.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-2 pr-3">
+                        {c.fase_origem === 'lista_espera' ? (
+                          <Badge variant="secondary">Lista de Prioridade</Badge>
+                        ) : (
+                          <Badge variant="outline">Pós-devolutiva</Badge>
+                        )}
+                      </td>
+                      <td className="py-2 pr-3">
+                        {c.nivel_liberado ? (
+                          <Badge className="bg-green-600">Liberado</Badge>
+                        ) : (
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              setPagConversao(c)
+                              setPagOpen(true)
+                            }}
+                          >
+                            Registrar pagamento
+                          </Button>
+                        )}
+                      </td>
+                      <td className="py-2 pr-3">
+                        {c.proposta_gerada ? (
+                          <Badge className="bg-green-600">Proposta gerada</Badge>
+                        ) : c.devolutiva_realizada ? (
+                          <Badge variant="secondary">Sem documentos</Badge>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setDevConversao(c)
+                              setDevOpen(true)
+                            }}
+                          >
+                            Marcar devolutiva
+                          </Button>
+                        )}
+                      </td>
+                      <td className="py-2">
+                        {c.proposta_gerada ? (
+                          <span className="text-xs text-muted-foreground">
+                            {propostaExecutivaResumo(c) || 'documento gravado'}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Dialog conversão */}
+      <Dialog open={convOpen} onOpenChange={setConvOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Registrar conversão — Fase 1</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="conv-lead">Lead</Label>
+              <Select
+                value={convLead?.id || ''}
+                onValueChange={(v) => setConvLead(leads.find((l) => l.id === v) || null)}
+              >
+                <SelectTrigger id="conv-lead">
+                  <SelectValue placeholder="Selecione a lead" />
+                </SelectTrigger>
+                <SelectContent>
+                  {leadsSemConversao.map((l) => (
+                    <SelectItem key={l.id} value={l.id}>
+                      {l.razao_social || l.nome_completo || l.id} ({l.status || '—'})
+                    </SelectItem>
+                  ))}
+                  {convLead && !leadsSemConversao.find((l) => l.id === convLead.id) && (
+                    <SelectItem value={convLead.id}>
+                      {convLead.razao_social || convLead.nome_completo || convLead.id}
+                    </SelectItem>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="conv-nivel">Nível contratado</Label>
+              <Select value={convNivel} onValueChange={setConvNivel}>
+                <SelectTrigger id="conv-nivel">
+                  <SelectValue placeholder="Selecione o nível" />
+                </SelectTrigger>
+                <SelectContent>
+                  {NIVEIS_FASE1.map((n) => (
+                    <SelectItem key={n.id} value={n.id}>
+                      {n.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="conv-obs">Observação</Label>
+              <Textarea
+                id="conv-obs"
+                value={convObservacao}
+                onChange={(ev) => setConvObservacao(ev.target.value)}
+                placeholder="Observação opcional"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConvOpen(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={registrarConversaoSubmit}>Registrar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog pagamento manual */}
+      <Dialog open={pagOpen} onOpenChange={setPagOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Registrar pagamento manual</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Conversão: <strong>{pagConversao?.nivel}</strong> — R${' '}
+              {pagConversao?.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}. PIX,
+              boleto ou link emitidos FORA do App; o registro aqui libera o nível automaticamente.
+            </p>
+            <div className="space-y-2">
+              <Label htmlFor="pag-meio">Meio</Label>
+              <Select value={pagMeio} onValueChange={setPagMeio}>
+                <SelectTrigger id="pag-meio">
+                  <SelectValue placeholder="PIX, boleto, link, transferência" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pix">PIX</SelectItem>
+                  <SelectItem value="boleto">Boleto</SelectItem>
+                  <SelectItem value="link">Link</SelectItem>
+                  <SelectItem value="transferencia">Transferência</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="pag-comprovante">Comprovante / referência</Label>
+              <Input
+                id="pag-comprovante"
+                value={pagComprovante}
+                onChange={(ev) => setPagComprovante(ev.target.value)}
+                placeholder="Ex.: comprovante PIX #123"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="pag-data">Data do pagamento</Label>
+              <Input
+                id="pag-data"
+                type="date"
+                value={pagData}
+                onChange={(ev) => setPagData(ev.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPagOpen(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={registrarPagamentoSubmit}>Registrar pagamento</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog devolutiva */}
+      <Dialog open={devOpen} onOpenChange={setDevOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Devolutiva humana — marcar como realizada</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Devolutiva feita por você/consultor. Os 3 documentos financeiros são obrigatórios; a
+              proposta executiva só é gerada quando marcada realizada — nunca antes.
+            </p>
+            <div className="space-y-2">
+              <Label htmlFor="dev-balanco">Balanço</Label>
+              <Input
+                id="dev-balanco"
+                value={devBalanco}
+                onChange={(ev) => setDevBalanco(ev.target.value)}
+                placeholder="Referência/arquivo do balanço"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="dev-dre">DRE</Label>
+              <Input
+                id="dev-dre"
+                value={devDre}
+                onChange={(ev) => setDevDre(ev.target.value)}
+                placeholder="Referência/arquivo da DRE"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="dev-fluxo">Fluxo de caixa</Label>
+              <Input
+                id="dev-fluxo"
+                value={devFluxo}
+                onChange={(ev) => setDevFluxo(ev.target.value)}
+                placeholder="Referência/arquivo do fluxo de caixa"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="dev-confirmada"
+                checked={devConfirmada}
+                onCheckedChange={(v) => setDevConfirmada(v === true)}
+              />
+              <Label htmlFor="dev-confirmada">
+                Confirmo que a devolutiva foi realizada com o cliente
+              </Label>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDevOpen(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={marcarDevolutivaSubmit} disabled={!devConfirmada}>
+              Marcar como realizada
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

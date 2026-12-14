@@ -1,0 +1,212 @@
+import pb from '@/lib/pocketbase/client'
+
+/**
+ * FASE 1 — Conversão, Pagamento Manual e Devolutiva Humana.
+ * Zero IA, zero gateway: PIX/boleto/link emitidos FORA do App; o App registra
+ * e o hook backend (conversao_fase1.js) libera o nível automaticamente por
+ * EVENTO ao gravar o pagamento. Devolutiva humana exige os 3 documentos
+ * financeiros e só gera a proposta executiva quando marcada realizada.
+ */
+
+export const NIVEIS_FASE1 = [
+  { id: 'SaaS Puro', valor: 1190, label: 'SaaS Puro — R$ 1.190' },
+  { id: 'MaaS Híbrido', valor: 3290, label: 'MaaS Híbrido — R$ 3.290' },
+  { id: 'Bespoke CaaS', valor: 15750, label: 'Bespoke CaaS — R$ 15.750' },
+] as const
+
+export type NivelFase1 = (typeof NIVEIS_FASE1)[number]['id']
+
+export type FaseOrigem = 'lista_espera' | 'pos_devolutiva'
+
+export interface ConversaoRecord {
+  id: string
+  lead: string
+  nivel: NivelFase1 | ''
+  valor: number
+  fase_origem: FaseOrigem | ''
+  registrado_por: string
+  observacao?: string
+  nivel_liberado: boolean
+  nivel_liberado_em?: string
+  pagamento_id?: string
+  devolutiva_realizada: boolean
+  devolutiva_em?: string
+  devolutiva_registrada_por?: string
+  doc_balanco: string
+  doc_dre: string
+  doc_fluxo_caixa: string
+  proposta_gerada: boolean
+  proposta_gerada_em?: string
+  proposta_documento?: Record<string, any> | string | null
+  created?: string
+  updated?: string
+}
+
+export interface PagamentoRecord {
+  id: string
+  conversao: string
+  valor: number
+  meio: 'pix' | 'boleto' | 'link' | 'transferencia' | ''
+  comprovante?: string
+  data_pagamento?: string
+  registrado_por?: string
+  liberou_nivel: boolean
+  liberado_em?: string
+  created?: string
+  updated?: string
+}
+
+const str = (v: any): string =>
+  v === undefined || v === null || typeof v === 'object' ? '' : String(v)
+
+export async function getConversoes(): Promise<ConversaoRecord[]> {
+  try {
+    const recs = await pb.collection('conversoes').getFullList({ sort: '-created' })
+    return recs.map((r: any) => ({
+      ...r,
+      valor: Number(r.valor) || 0,
+      nivel_liberado: !!r.nivel_liberado,
+      devolutiva_realizada: !!r.devolutiva_realizada,
+      proposta_gerada: !!r.proposta_gerada,
+      proposta_documento: r.proposta_documento || null,
+    })) as ConversaoRecord[]
+  } catch (err) {
+    console.error('Falha ao listar conversões:', err)
+    return []
+  }
+}
+
+export async function getPagamentosPorConversao(conversaoId: string): Promise<PagamentoRecord[]> {
+  try {
+    const recs = await pb
+      .collection('pagamentos')
+      .getFullList({ filter: `conversao = '${conversaoId}'`, sort: '-created' })
+    return recs.map((r: any) => ({
+      ...r,
+      valor: Number(r.valor) || 0,
+      liberou_nivel: !!r.liberou_nivel,
+    })) as PagamentoRecord[]
+  } catch (err) {
+    console.error('Falha ao listar pagamentos da conversão:', err)
+    return []
+  }
+}
+
+export interface RegistrarConversaoParams {
+  lead: string
+  nivel: NivelFase1
+  valor: number
+  fase_origem: FaseOrigem
+  registrado_por: string
+  observacao?: string
+  devolutiva_realizada?: boolean
+  doc_balanco?: string
+  doc_dre?: string
+  doc_fluxo_caixa?: string
+}
+
+export async function registrarConversao(
+  params: RegistrarConversaoParams,
+): Promise<ConversaoRecord | null> {
+  try {
+    const body: Record<string, any> = {
+      lead: params.lead,
+      nivel: params.nivel,
+      valor: params.valor,
+      fase_origem: params.fase_origem,
+      registrado_por: params.registrado_por,
+      observacao: params.observacao || '',
+      devolutiva_realizada: !!params.devolutiva_realizada,
+    }
+    if (params.doc_balanco) body.doc_balanco = params.doc_balanco
+    if (params.doc_dre) body.doc_dre = params.doc_dre
+    if (params.doc_fluxo_caixa) body.doc_fluxo_caixa = params.doc_fluxo_caixa
+    const rec = await pb.collection('conversoes').create(body)
+    return {
+      ...rec,
+      valor: Number(rec.valor) || 0,
+      nivel_liberado: !!rec.nivel_liberado,
+      devolutiva_realizada: !!rec.devolutiva_realizada,
+      proposta_gerada: !!rec.proposta_gerada,
+    } as unknown as ConversaoRecord
+  } catch (err) {
+    console.error('Falha ao registrar conversão:', err)
+    return null
+  }
+}
+
+export async function registrarPagamentoManual(params: {
+  conversao: string
+  valor: number
+  meio: 'pix' | 'boleto' | 'link' | 'transferencia'
+  comprovante?: string
+  data_pagamento?: string
+  registrado_por: string
+}): Promise<PagamentoRecord | null> {
+  try {
+    const rec = await pb.collection('pagamentos').create({
+      conversao: params.conversao,
+      valor: params.valor,
+      meio: params.meio,
+      comprovante: params.comprovante || '',
+      data_pagamento: params.data_pagamento || new Date().toISOString(),
+      registrado_por: params.registrado_por,
+    })
+    return {
+      ...rec,
+      valor: Number(rec.valor) || 0,
+      liberou_nivel: !!rec.liberou_nivel,
+    } as unknown as PagamentoRecord
+  } catch (err) {
+    console.error('Falha ao registrar pagamento manual:', err)
+    return null
+  }
+}
+
+export interface MarcarDevolutivaParams {
+  conversaoId: string
+  doc_balanco: string
+  doc_dre: string
+  doc_fluxo_caixa: string
+  registrado_por: string
+}
+
+/**
+ * Marca a devolutiva como REALIZADA (evento humano). Exige os 3 documentos
+ * financeiros — sem eles o hook rejeita e a proposta executiva NÃO é gerada.
+ */
+export async function marcarDevolutivaRealizada(
+  params: MarcarDevolutivaParams,
+): Promise<ConversaoRecord | null> {
+  if (!params.doc_balanco.trim() || !params.doc_dre.trim() || !params.doc_fluxo_caixa.trim()) {
+    console.error('Devolutiva exige os 3 documentos financeiros (balanço, DRE, fluxo de caixa)')
+    return null
+  }
+  try {
+    const rec = await pb.collection('conversoes').update(params.conversaoId, {
+      devolutiva_realizada: true,
+      devolutiva_em: new Date().toISOString(),
+      devolutiva_registrada_por: params.registrado_por,
+      doc_balanco: params.doc_balanco.trim(),
+      doc_dre: params.doc_dre.trim(),
+      doc_fluxo_caixa: params.doc_fluxo_caixa.trim(),
+    })
+    return { ...rec, proposta_gerada: !!rec.proposta_gerada } as unknown as ConversaoRecord
+  } catch (err) {
+    console.error('Falha ao marcar devolutiva:', err)
+    return null
+  }
+}
+
+export function propostaExecutivaResumo(conv: ConversaoRecord): string {
+  let doc: any = conv.proposta_documento
+  if (typeof doc === 'string') {
+    try {
+      doc = JSON.parse(doc)
+    } catch (_) {
+      doc = null
+    }
+  }
+  if (!doc) return ''
+  return str(doc.observacao || '')
+}

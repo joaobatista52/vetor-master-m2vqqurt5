@@ -12,6 +12,7 @@ import {
   Mail,
   Users,
   PackagePlus,
+  HandCoins,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Logo } from '@/components/Logo'
@@ -53,6 +54,7 @@ const clientPortalNavItems = [
 const adminNavItems = [
   { title: 'Painel Geral', path: '/admin', icon: Shield },
   { title: 'Leads do Site', path: '/admin/leads', icon: Users },
+  { title: 'Fase 1 — Conversões', path: '/admin/conversoes', icon: HandCoins },
   { title: 'Métricas Admin', path: '/admin/dashboard', icon: BarChart3 },
   { title: 'Biblioteca Profissional', path: '/admin/biblioteca', icon: BookOpen },
   { title: 'Log de Divergências', path: '/admin/divergencias', icon: GitCompare },

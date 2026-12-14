@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-04T17:50:00.403Z",
+  "generatedAt": "2026-12-14T16:52:38.203Z",
   "collections": [
     {
       "name": "users",
@@ -1231,6 +1231,18 @@
           "required": false,
           "system": false,
           "selectValues": ["SaaS Puro", "MaaS Híbrido", "Bespoke CaaS"]
+        },
+        {
+          "name": "valor_contratado",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "data_conversao",
+          "type": "date",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -2295,6 +2307,224 @@
         "CREATE INDEX idx_ia_consumo_dia ON ia_consumo (dia)",
         "CREATE INDEX idx_ia_consumo_dia_funcao ON ia_consumo (dia, funcao)"
       ]
+    },
+    {
+      "name": "conversoes",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.role = 'admin' || @request.auth.role = 'consultor'",
+        "view": "@request.auth.role = 'admin' || @request.auth.role = 'consultor'",
+        "create": "@request.auth.role = 'admin' || @request.auth.role = 'consultor'",
+        "update": "@request.auth.role = 'admin' || @request.auth.role = 'consultor'",
+        "delete": "@request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "lead",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "nivel",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["SaaS Puro", "MaaS Híbrido", "Bespoke CaaS"]
+        },
+        {
+          "name": "valor",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "fase_origem",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["lista_espera", "pos_devolutiva"]
+        },
+        {
+          "name": "registrado_por",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "observacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "nivel_liberado",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "nivel_liberado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pagamento_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "devolutiva_realizada",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "devolutiva_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "devolutiva_registrada_por",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "doc_balanco",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "doc_dre",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "doc_fluxo_caixa",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "proposta_gerada",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "proposta_gerada_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "proposta_documento",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_conversoes_lead ON conversoes (lead)",
+        "CREATE INDEX idx_conversoes_nivel_liberado ON conversoes (nivel_liberado)"
+      ]
+    },
+    {
+      "name": "pagamentos",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.role = 'admin' || @request.auth.role = 'consultor'",
+        "view": "@request.auth.role = 'admin' || @request.auth.role = 'consultor'",
+        "create": "@request.auth.role = 'admin' || @request.auth.role = 'consultor'",
+        "update": "@request.auth.role = 'admin' || @request.auth.role = 'consultor'",
+        "delete": "@request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "conversao",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "valor",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "meio",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["pix", "boleto", "link", "transferencia"]
+        },
+        {
+          "name": "comprovante",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "data_pagamento",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "registrado_por",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "liberou_nivel",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "liberado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE INDEX idx_pagamentos_conversao ON pagamentos (conversao)"]
     }
   ]
 }
