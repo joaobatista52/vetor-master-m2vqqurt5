@@ -10,9 +10,9 @@ import { updateLeadStatus, type LeadRecord } from '@/services/site-leads-sync'
  */
 
 export const NIVEIS_FASE1 = [
-  { id: 'SaaS Puro', valor: 1190, label: 'SaaS Puro — R$ 1.190' },
-  { id: 'MaaS Híbrido', valor: 3290, label: 'MaaS Híbrido — R$ 3.290' },
-  { id: 'Bespoke CaaS', valor: 15750, label: 'Bespoke CaaS — R$ 15.750' },
+  { id: 'SaaS Puro', valor: 1190, label: 'Plataforma (SaaS Puro) — R$ 1.190' },
+  { id: 'MaaS Híbrido', valor: 3290, label: 'Plataforma + Mentoria (MaaS Híbrido) — R$ 3.290' },
+  { id: 'Bespoke CaaS', valor: 15750, label: 'Executivo Sob Medida (Bespoke CaaS) — R$ 15.750' },
 ] as const
 
 export type NivelFase1 = (typeof NIVEIS_FASE1)[number]['id']
@@ -24,8 +24,7 @@ export type FaseOrigem = 'lista_espera' | 'pos_devolutiva'
  * - Fase Fundadora (Lista de Prioridade / 'lista_espera') vale SÓ para leads
  *   interessadas no SaaS Puro enquanto o SaaS executado não está liberado.
  * - MaaS Híbrido e Bespoke CaaS são tentados como conversão pelo SDR
- *   (pós-devolutiva); se o SDR fracassar, a lead vira lead de TESTE do SaaS
- *   Puro e entra na Fase Fundadora.
+ *   (pós-devolutiva) — funil normal, sem ação de teste.
  */
 export function faseOrigemPorNivel(nivel: string): FaseOrigem {
   return nivel === 'SaaS Puro' ? 'lista_espera' : 'pos_devolutiva'
@@ -37,19 +36,23 @@ export const ROTULO_FASE_ORIGEM: Record<string, string> = {
 }
 
 /**
- * Nomenclatura oficial dos 3 níveis (decisão do titular): 1) SaaS Puro,
- * 2) MaaS Híbrido, 3) CaaS Bespoke. Os ids gravados em conversoes/pagamentos
- * ('Bespoke CaaS') e os rótulos antigos do questionário do Site ('MaaS',
- * 'Híbrido', 'CaaS') são exibidos com o nome oficial.
+ * Nomenclatura oficial dos 3 níveis (decisão do titular, 15/12/26): título
+ * comercial em PT primeiro + termo técnico entre parênteses — o público são
+ * PMEs que demandam simplicidade e clareza:
+ * 1) Plataforma (SaaS Puro) 2) Plataforma + Mentoria (MaaS Híbrido)
+ * 3) Executivo Sob Medida (Bespoke CaaS).
+ * Os ids gravados em conversoes/pagamentos ('Bespoke CaaS') e as variações
+ * antigas do banco ('SaaS', 'MaaS', 'Híbrido', 'Bespoke', 'Bespoke CaaS',
+ * 'MaaS Híbrido', 'CaaS') são normalizados SÓ NA EXIBIÇÃO — nunca reescritos.
  */
 export function rotuloNivel(v?: string): string {
   const s = (v || '').toString().trim()
   if (!s) return '—'
   const low = s.toLowerCase()
-  if (low.includes('saas')) return 'SaaS Puro'
+  if (low.includes('saas')) return 'Plataforma (SaaS Puro)'
   if (low.includes('maas') || low.includes('híbrido') || low.includes('hibrido'))
-    return 'MaaS Híbrido'
-  if (low.includes('caas') || low.includes('bespoke')) return 'CaaS Bespoke'
+    return 'Plataforma + Mentoria (MaaS Híbrido)'
+  if (low.includes('caas') || low.includes('bespoke')) return 'Executivo Sob Medida (Bespoke CaaS)'
   return s
 }
 
@@ -96,6 +99,9 @@ export function respostasDaLead(lead: {
  * Quem escolheu SaaS na Lista de Prioridade é Fase Fundadora (SaaS Puro) mesmo
  * com formato_interesse antigo ("MaaS"/"Híbrido"); MaaS Híbrido e CaaS Bespoke
  * declarados no questionário permanecem Pós-devolutiva (SDR).
+ * Regra do titular (15/12/26, revoga a anterior): MaaS Híbrido/Bespoke CaaS
+ * NÃO convertidos NUNCA viram teste do SaaS Puro — só quem JÁ optou por SaaS
+ * Puro na Lista de Prioridade pode ser marcado como teste real.
  */
 export function faseOrigemDaLead(lead: {
   formato_interesse?: string
@@ -291,11 +297,12 @@ export async function registrarPagamentoManual(params: {
 }
 
 /**
- * Regra do titular (14/12/26): a Fase Fundadora (Lista de Prioridade) vale SÓ
- * para leads interessadas no SaaS Puro enquanto o SaaS executado não está
- * liberado. MaaS Híbrido e Bespoke CaaS são tentados como conversão pelo SDR
- * (pós-devolutiva); se o SDR fracassar, a lead vira lead para TESTES REAIS do
- * SaaS Puro e entra na Fase Fundadora.
+ * Ação de marcação (com diálogo de confirmação na tela): grava
+ * membro_fundador=true e status 'lista_espera' — o lead passa a teste REAL do
+ * SaaS Puro e entra na Fase Fundadora. A tela só oferece esta ação para leads
+ * que JÁ optaram por SaaS Puro na Lista de Prioridade (regra do titular,
+ * 15/12/26); leads de MaaS Híbrido/Bespoke CaaS NÃO convertidas seguem o
+ * funil normal do SDR, sem esta ação.
  */
 export function marcarNegativaSdrComoTesteSaaS(leadId: string): Promise<LeadRecord | null> {
   return updateLeadStatus(leadId, 'lista_espera', {

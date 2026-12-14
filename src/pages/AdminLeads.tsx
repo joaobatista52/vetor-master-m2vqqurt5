@@ -52,6 +52,7 @@ import {
 } from '@/services/site-leads-sync'
 import { LeadDetailsDialog } from '@/components/admin/lead-details-dialog'
 import { ApoioOperador } from '@/components/admin/apoio-operador'
+import { rotuloNivel } from '@/services/conversoes'
 
 export default function AdminLeads() {
   const [leads, setLeads] = useState<LeadRecord[]>([])
@@ -719,7 +720,7 @@ export default function AdminLeads() {
                         <div className="space-y-0.5">
                           <div className="text-xs text-[#C7D0E0]">{lead.setor || '—'}</div>
                           <div className="text-[10px] text-[#FFB84D]">
-                            {lead.formato_interesse || lead.plano_interesse || '—'}
+                            {rotuloNivel(lead.formato_interesse || lead.plano_interesse)}
                           </div>
                         </div>
                       </TableCell>

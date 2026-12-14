@@ -54,9 +54,12 @@ import { getLeadsList, type LeadRecord } from '@/services/site-leads-sync'
  * contratado), NUNCA o status. Fase Fundadora (Lista de Prioridade) vale só
  * para leads interessadas no SaaS Puro — inclusive quando a RESPOSTA do
  * questionário (plano_escolhido/origem em respostas) indica SaaS mesmo com o
- * formato_interesse antigo dizendo MaaS/Híbrido. MaaS Híbrido e CaaS Bespoke
- * são tentados como conversão pelo SDR — se o SDR fracassar, a lead vira lead
- * de teste do SaaS Puro e entra na Fase Fundadora.
+ * formato_interesse antigo dizendo MaaS/Híbrido.
+ * Regra do titular (15/12/26, REVOGA a anterior): leads de MaaS Híbrido ou
+ * Bespoke CaaS NÃO convertidas NUNCA viram teste do SaaS Puro — seguem o funil
+ * normal (contato/devolutiva/conversão pelo SDR, sem ação de teste). APENAS
+ * leads que JÁ optaram por SaaS Puro na Lista de Prioridade podem ser marcadas
+ * como teste real do SaaS Puro.
  */
 export default function ConversoesFase1() {
   const { user } = useAuth()
@@ -221,11 +224,13 @@ export default function ConversoesFase1() {
   })
 
   const leadsSemConversao = leads.filter((l) => !conversaoDaLead(l.id))
-  // Negativa do SDR: lead sem conversão que NÃO é de interesse SaaS Puro
-  // (MaaS Híbrido, Bespoke CaaS, "Ainda não sei"…). Para elas, o caminho é:
-  // SDR tenta converter; fracassou → vira lead de teste do SaaS Puro.
+  // Regra do titular (15/12/26, revoga a anterior): APENAS leads que JÁ
+  // optaram por SaaS Puro na Lista de Prioridade (fase de origem
+  // 'lista_espera') podem ser marcadas como teste real do SaaS Puro.
+  // Leads de MaaS Híbrido/Bespoke CaaS NÃO convertidas NUNCA viram teste —
+  // seguem o funil normal do SDR (contato/devolutiva/conversão).
   const candidatosNegativaSdr = leadsSemConversao.filter(
-    (l) => faseOrigemDaLead(l) !== 'lista_espera',
+    (l) => faseOrigemDaLead(l) === 'lista_espera' && !l.membro_fundador,
   )
 
   return (
@@ -237,9 +242,10 @@ export default function ConversoesFase1() {
           liberado. Zero IA, zero gateway.
         </p>
         <p className="text-xs text-muted-foreground mt-1">
-          Regra da Fase Fundadora: só para leads interessadas no <strong>SaaS Puro</strong>. MaaS
-          Híbrido e Bespoke CaaS são tentados como conversão pelo SDR; a negativa do SDR vira lead
-          para testes reais do SaaS Puro (Fase Fundadora).
+          Regra da Fase Fundadora: só para leads que <strong>JÁ optaram por SaaS Puro</strong> na
+          Lista de Prioridade — essas podem ser marcadas como teste real do SaaS Puro. Leads de MaaS
+          Híbrido ou Bespoke CaaS NÃO convertidas NUNCA viram teste: seguem o funil normal
+          (contato/devolutiva/conversão pelo SDR).
         </p>
       </div>
 
@@ -310,7 +316,7 @@ export default function ConversoesFase1() {
           }}
           disabled={candidatosNegativaSdr.length === 0}
         >
-          Negativa do SDR → teste SaaS Puro
+          Marcar: lead de teste real do SaaS Puro
           {candidatosNegativaSdr.length > 0 ? ` (${candidatosNegativaSdr.length})` : ''}
         </Button>
         <Button variant="outline" onClick={carregar} disabled={carregando}>
@@ -441,7 +447,7 @@ export default function ConversoesFase1() {
                   {leadsSemConversao.map((l) => {
                     const fase = faseOrigemDaLead(l)
                     const interesse =
-                      l.nivel_assinatura || l.plano_interesse || l.formato_interesse || '—'
+                      l.nivel_assinatura || l.plano_interesse || l.formato_interesse || ''
                     return (
                       <tr key={l.id} className="border-b last:border-0">
                         <td className="py-2 pr-3">
@@ -458,7 +464,7 @@ export default function ConversoesFase1() {
                           </Badge>
                         </td>
                         <td className="py-2">
-                          {fase !== 'lista_espera' ? (
+                          {fase === 'lista_espera' ? (
                             <Button
                               size="sm"
                               variant="default"
@@ -471,7 +477,9 @@ export default function ConversoesFase1() {
                               {ACAO_NEGATIVA_SDR}
                             </Button>
                           ) : (
-                            <span className="text-xs text-muted-foreground">—</span>
+                            <span className="text-xs text-muted-foreground">
+                              Funil normal (SDR: contato/devolutiva/conversão)
+                            </span>
                           )}
                         </td>
                       </tr>
@@ -536,8 +544,10 @@ export default function ConversoesFase1() {
                 <p className="text-xs text-muted-foreground">
                   Fase de origem pela regra do nível:{' '}
                   <strong>{ROTULO_FASE_ORIGEM[faseOrigemPorNivel(convNivel)]}</strong>
-                  {convNivel !== 'SaaS Puro' &&
-                    ' — SDR tenta converter; a negativa vira lead de teste do SaaS Puro (Fase Fundadora).'}
+                  {convNivel === 'SaaS Puro' &&
+                    ' — negativa do SDR pode ser marcada como lead de teste real do SaaS Puro (Fase Fundadora).'}
+                  {(convNivel === 'MaaS Híbrido' || convNivel === 'Bespoke CaaS') &&
+                    ' — conversão tentada pelo SDR; negativa NÃO vira teste do SaaS Puro (funil normal).'}
                 </p>
               )}
             </div>
@@ -568,7 +578,7 @@ export default function ConversoesFase1() {
           </DialogHeader>
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Conversão: <strong>{pagConversao?.nivel}</strong> — R${' '}
+              Conversão: <strong>{rotuloNivel(pagConversao?.nivel)}</strong> — R${' '}
               {pagConversao?.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}. PIX,
               boleto ou link emitidos FORA do App; o registro aqui libera o nível automaticamente.
             </p>
