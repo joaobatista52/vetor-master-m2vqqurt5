@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import pb from '@/lib/pocketbase/client'
 import { extrairJsonDeTexto } from '@/services/pacote-v2'
+import { rotuloNivel } from '@/services/conversoes'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -499,7 +500,9 @@ export default function AdminIngestao() {
           {leadAtual && (
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium">Nível:</span>
-              <Badge variant="default">{leadAtual.nivel || 'A definir'}</Badge>
+              <Badge variant="default">
+                {leadAtual.nivel ? rotuloNivel(leadAtual.nivel) : 'A definir'}
+              </Badge>
             </div>
           )}
         </CardContent>

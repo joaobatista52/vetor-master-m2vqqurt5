@@ -27,7 +27,7 @@ export default function NiveisEPlanos() {
     {
       id: 'saas-puro',
       tag: 'Nível 1',
-      title: 'SaaS Puro',
+      title: 'Plataforma (SaaS Puro)',
       subtitle: 'Autosserviço Total + Curadoria Trimestral',
       target:
         'Diagnóstico completo com BSC enxuto. Portal do Cliente em autosserviço total. Curadoria virtual trimestral de 60 minutos com reprocessamento do diagnóstico.',
@@ -50,7 +50,7 @@ export default function NiveisEPlanos() {
     {
       id: 'maas-hibrido',
       tag: 'Nível 2 — Mais Escolhido',
-      title: 'MaaS Híbrido',
+      title: 'Plataforma + Mentoria (MaaS Híbrido)',
       subtitle: 'Mentoria Consultiva + Software Integrado',
       target:
         'Diagnóstico completo com BSC detalhado. Portal do Cliente em autosserviço total. Curadoria virtual mensal de 90 minutos com reprocessamento. Reunião extra a R$ 890,00.',
@@ -73,7 +73,7 @@ export default function NiveisEPlanos() {
     {
       id: 'bespoke-caas',
       tag: 'Nível 3',
-      title: 'Bespoke CaaS',
+      title: 'Executivo Sob Medida (Bespoke CaaS)',
       subtitle: 'Consulting as a Service Presencial de Alta Complexidade',
       target:
         'Diagnóstico completo com BSC detalhado e imersão presencial. Portal do Cliente em autosserviço total. Curadoria virtual mensal de 90 minutos mais curadoria presencial de 12 horas por mês com Consultor Executivo. Hora adicional a R$ 790,00.',

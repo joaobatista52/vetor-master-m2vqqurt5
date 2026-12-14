@@ -42,6 +42,7 @@ import { getLeadById, updateLeadStatus } from '@/services/site-leads-sync'
 import { setores, type Setor, type PerguntaItemLiteral } from '@/data/setores-questionario'
 import type { FaseExecucaoPrompt } from '@/services/diagnosticos'
 import { gerarRelatorioCompletoPDF } from '@/services/relatorio-pdf'
+import { rotuloNivel } from '@/services/conversoes'
 
 interface LeadDetailsDialogProps {
   lead: LeadRecord | null
@@ -1038,7 +1039,10 @@ export function LeadDetailsDialog({
         itens.push({
           chave: '9.3 Formato de Interesse',
           enunciado: 'Formato de interesse:',
-          resposta: lead.formato_interesse || lead.plano_interesse || 'Não informado',
+          resposta:
+            lead.formato_interesse || lead.plano_interesse
+              ? rotuloNivel(lead.formato_interesse || lead.plano_interesse)
+              : 'Não informado',
         })
         itens.push({
           chave: '9.4 Responsável pelos Documentos',
@@ -1729,7 +1733,7 @@ export function LeadDetailsDialog({
                     <div className="mt-2 text-[11px] text-[#8B98B4]">
                       Formato:{' '}
                       <span className="text-[#F8FAFC]">
-                        {lead.formato_interesse || lead.plano_interesse || '—'}
+                        {rotuloNivel(lead.formato_interesse || lead.plano_interesse)}
                       </span>
                     </div>
                   </Card>
