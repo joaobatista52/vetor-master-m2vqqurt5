@@ -18,6 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ContextualCta, PerfilUsuario } from '@/components/contextual-cta'
 import { useAuth } from '@/hooks/use-auth'
 import pb from '@/lib/pocketbase/client'
+import { rotuloNivel } from '@/services/conversoes'
 
 interface DadosEmpresa {
   razaoSocial: string | null
@@ -26,37 +27,23 @@ interface DadosEmpresa {
 }
 
 /**
- * Mapeia um valor bruto de plano/nível para o rótulo oficial da escada de valor.
- * Valor ausente, vazio ou não reconhecido → null (nunca assume padrão).
- */
-function mapearRotuloNivel(valor: string): string | null {
-  const v = (valor || '').trim().toLowerCase()
-  if (!v) return null
-  if (v.includes('bespoke') || v.includes('caas') || v.includes('customizado'))
-    return 'Bespoke CaaS'
-  if (v.includes('híbrid') || v.includes('hibrid') || v.includes('maas') || v.includes('assistido'))
-    return 'MaaS Híbrido'
-  if (v.includes('saas')) return 'SaaS Puro'
-  return null
-}
-
-/**
  * Resolve o nível contratado a partir de dados REAIS do lead vinculado ao usuário logado.
- * Ordem de prioridade: nivel_assinatura → formato_interesse → plano_interesse →
- * dados_completos.plano_escolhido. Tolerante a campo ausente/erro: 'A definir'.
+ * Cadeia oficial (fonte única rotuloNivel em services/conversoes): nivel_assinatura →
+ * plano_interesse → resposta do questionário (dados_completos.plano_escolhido) →
+ * formato_interesse antigo. Tolerante a campo ausente/erro: 'A definir'.
  */
 function resolverNivelPlano(lead: any): string {
   try {
     if (!lead) return 'A definir'
     const candidatos: string[] = []
     if (typeof lead.nivel_assinatura === 'string') candidatos.push(lead.nivel_assinatura)
-    if (typeof lead.formato_interesse === 'string') candidatos.push(lead.formato_interesse)
     if (typeof lead.plano_interesse === 'string') candidatos.push(lead.plano_interesse)
     const planoEscolhido = lead?.dados_completos?.plano_escolhido
     if (typeof planoEscolhido === 'string') candidatos.push(planoEscolhido)
+    if (typeof lead.formato_interesse === 'string') candidatos.push(lead.formato_interesse)
     for (const bruto of candidatos) {
-      const rotulo = mapearRotuloNivel(bruto)
-      if (rotulo) return rotulo
+      const rotulo = rotuloNivel(bruto)
+      if (rotulo && rotulo !== '—') return rotulo
     }
     return 'A definir'
   } catch {

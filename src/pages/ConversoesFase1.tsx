@@ -31,6 +31,7 @@ import {
   propostaExecutivaResumo,
   faseOrigemPorNivel,
   faseOrigemDaLead,
+  interesseDaLead,
   ROTULO_FASE_ORIGEM,
   rotuloNivel,
   marcarNegativaSdrComoTesteSaaS,
@@ -446,8 +447,7 @@ export default function ConversoesFase1() {
                 <tbody>
                   {leadsSemConversao.map((l) => {
                     const fase = faseOrigemDaLead(l)
-                    const interesse =
-                      l.nivel_assinatura || l.plano_interesse || l.formato_interesse || ''
+                    const interesse = interesseDaLead(l)
                     return (
                       <tr key={l.id} className="border-b last:border-0">
                         <td className="py-2 pr-3">
@@ -512,10 +512,7 @@ export default function ConversoesFase1() {
                   {leadsSemConversao.map((l) => (
                     <SelectItem key={l.id} value={l.id}>
                       {l.razao_social || l.nome_completo || l.id} (
-                      {rotuloNivel(
-                        l.nivel_assinatura || l.plano_interesse || l.formato_interesse || l.status,
-                      )}
-                      )
+                      {rotuloNivel(interesseDaLead(l) || l.status)})
                     </SelectItem>
                   ))}
                   {convLead && !leadsSemConversao.find((l) => l.id === convLead.id) && (

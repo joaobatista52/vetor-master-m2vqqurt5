@@ -15,13 +15,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { ROTULO_FASE_ORIGEM, rotuloNivel, faseOrigemDaLead } from '@/services/conversoes'
+import {
+  ROTULO_FASE_ORIGEM,
+  rotuloNivel,
+  faseOrigemDaLead,
+  interesseDaLead,
+} from '@/services/conversoes'
 import type { LeadRecord } from '@/services/site-leads-sync'
 
 const SEM_INTERESSE = '—'
 
 function interesseVisivel(l: LeadRecord): string {
-  const nivel = l.nivel_assinatura || l.plano_interesse || l.formato_interesse
+  const nivel = interesseDaLead(l)
   if (!nivel) return SEM_INTERESSE
   return rotuloNivel(nivel)
 }

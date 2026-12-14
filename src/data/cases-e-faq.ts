@@ -100,7 +100,7 @@ export const FAQ_OFICIAL_V13: FAQItem[] = [
     numero: '1',
     pergunta: 'Em quais regiões vocês atuam?',
     resposta:
-      'Atendimento presencial prioritário em São Paulo e Distrito Federal — válido para o plano Bespoke/CaaS. Demais regiões do Sudeste e Sul: sob consulta — retorno em até 5 dias.',
+      'Atendimento presencial prioritário em São Paulo e Distrito Federal — válido para o plano Executivo Sob Medida (Bespoke CaaS — C-Level as a Service). Demais regiões do Sudeste e Sul: sob consulta — retorno em até 5 dias.',
     origem: 'home',
   },
   {
@@ -135,21 +135,21 @@ export const FAQ_OFICIAL_V13: FAQItem[] = [
     numero: '5A',
     pergunta: 'Meu setor não está na lista. Vocês atendem?',
     resposta:
-      'O questionário estratégico está disponível hoje para 12 setores da economia, de Saúde a Academias de Ginástica. Se o seu segmento não está na grade, sua empresa ainda pode ser atendida: pelo plano Bespoke/CaaS, o diagnóstico é desenhado sob medida para o seu contexto. Fale conosco pelo e-mail contato.comercial@vetormaster.com.br e avaliaremos o seu caso.',
+      'O questionário estratégico está disponível hoje para 12 setores da economia, de Saúde a Academias de Ginástica. Se o seu segmento não está na grade, sua empresa ainda pode ser atendida: pelo plano Executivo Sob Medida (Bespoke CaaS — C-Level as a Service), o diagnóstico é desenhado sob medida para o seu contexto. Fale conosco pelo e-mail contato.comercial@vetormaster.com.br e avaliaremos o seu caso.',
     origem: 'home',
   },
   {
     numero: '6',
     pergunta: 'Qual é o investimento inicial?',
     resposta:
-      'As soluções partem de R$ 1.190/mês no modelo SaaS, com opções híbridas (MaaS Híbrido a R$ 3.290/mês) e personalizadas (Bespoke/CaaS a R$ 15.750/mês) conforme a maturidade e a complexidade da sua operação.',
+      'As soluções partem de R$ 1.190/mês na Plataforma (SaaS Puro), com opções híbridas (Plataforma + Mentoria — MaaS Híbrido, Mentorship as a Service, a R$ 3.290/mês) e personalizadas (Executivo Sob Medida — Bespoke CaaS, C-Level as a Service, a R$ 15.750/mês) conforme a maturidade e a complexidade da sua operação.',
     origem: 'home',
   },
   {
     numero: '6A',
-    pergunta: 'Como funciona a Lista de Prioridade do SaaS?',
+    pergunta: 'Como funciona a Lista de Prioridade da Plataforma (SaaS Puro)?',
     resposta:
-      'O SaaS está em fase final de preparação e as vagas iniciais são limitadas. Ao se inscrever na Lista de Prioridade, você garante sua posição na ordem de convocação e, como membro fundador, condições especiais no lançamento. Não há compromisso: sua inscrição apenas reserva o lugar. Quando sua vaga abrir, avisaremos pelo e-mail cadastrado — e, se quiser antecipar o valor da inteligência executiva, o MaaS Híbrido já está disponível hoje.',
+      'A Plataforma (SaaS Puro) está em fase final de preparação e as vagas iniciais são limitadas. Ao se inscrever na Lista de Prioridade, você garante sua posição na ordem de convocação e, como membro fundador, condições especiais no lançamento. Não há compromisso: sua inscrição apenas reserva o lugar. Quando sua vaga abrir, avisaremos pelo e-mail cadastrado — e, se quiser antecipar o valor da inteligência executiva, a Plataforma + Mentoria (MaaS Híbrido — Mentorship as a Service) já está disponível hoje.',
     origem: 'home',
   },
   {
@@ -163,21 +163,21 @@ export const FAQ_OFICIAL_V13: FAQItem[] = [
     numero: '6B',
     pergunta: 'Preciso de fidelidade? Posso cancelar?',
     resposta:
-      'No SaaS e no MaaS Híbrido, não há fidelidade: os planos são mensais e você pode cancelar a qualquer momento, sem multa — a decisão de continuar deve nascer do valor entregue, não de cláusula de retenção. No Bespoke/CaaS, o período mínimo é de 3 meses: os planos de ação envolvem objetivos e problemas que demandam mais tempo para entrega (6 a 12 meses, em geral), e esse ciclo mínimo assegura a remuneração adequada do diagnóstico e do plano de ação elaborado.',
+      'Na Plataforma (SaaS Puro) e na Plataforma + Mentoria (MaaS Híbrido), não há fidelidade: os planos são mensais e você pode cancelar a qualquer momento, sem multa — a decisão de continuar deve nascer do valor entregue, não de cláusula de retenção. No Executivo Sob Medida (Bespoke CaaS), o período mínimo é de 3 meses: os planos de ação envolvem objetivos e problemas que demandam mais tempo para entrega (6 a 12 meses, em geral), e esse ciclo mínimo assegura a remuneração adequada do diagnóstico e do plano de ação elaborado.',
     origem: 'home',
   },
   {
     numero: '6C',
     pergunta: 'O que está incluído no acompanhamento dos planos?',
     resposta:
-      'Depende do formato. No SaaS, inteligência sob demanda: monitoramento contínuo das variáveis do seu setor, com as recomendações do motor determinístico sempre disponíveis para aplicação imediata pela sua equipe. No MaaS Híbrido, o algoritmo determinístico gera o diagnóstico e a supervisão executiva de C-level valida e orienta a aplicação — incluindo a devolutiva de 45 minutos. No Bespoke/CaaS, o acompanhamento é personalizado: profundidade maior na análise, desdobramento do plano de ação com a sua equipe e presença executiva contínua ao longo do ciclo contratado.',
+      'Depende do formato. Na Plataforma (SaaS Puro), inteligência sob demanda: monitoramento contínuo das variáveis do seu setor, com as recomendações do motor determinístico sempre disponíveis para aplicação imediata pela sua equipe. Na Plataforma + Mentoria (MaaS Híbrido), o algoritmo determinístico gera o diagnóstico e a supervisão executiva de C-level valida e orienta a aplicação — incluindo a devolutiva de 45 minutos. No Executivo Sob Medida (Bespoke CaaS), o acompanhamento é personalizado: profundidade maior na análise, desdobramento do plano de ação com a sua equipe e presença executiva contínua ao longo do ciclo contratado.',
     origem: 'home',
   },
   {
     numero: '6D',
     pergunta: 'Qual plano é o ideal para a minha empresa?',
     resposta:
-      'Como regra prática: quando o empresário precisa de monitoramento contínuo — acompanhar as variáveis do setor e reagir rápido, aplicando as recomendações com a própria equipe —, o SaaS (a partir de R$ 1.190/mês) é o ponto de entrada. Se você quer o diagnóstico completo com supervisão executiva de C-level conduzindo a leitura, o MaaS Híbrido (R$ 3.290/mês). Se o momento pede profundidade máxima — turnaround, expansão, reestruturação —, o Bespoke/CaaS (R$ 15.750/mês). Na dúvida, comece pelo questionário estratégico do seu setor: ele nos dá o contexto para recomendar o formato certo, sem compromisso.',
+      'Como regra prática: quando o empresário precisa de monitoramento contínuo — acompanhar as variáveis do setor e reagir rápido, aplicando as recomendações com a própria equipe —, a Plataforma (SaaS Puro), a partir de R$ 1.190/mês, é o ponto de entrada. Se você quer o diagnóstico completo com supervisão executiva de C-level conduzindo a leitura, a Plataforma + Mentoria (MaaS Híbrido), a R$ 3.290/mês. Se o momento pede profundidade máxima — turnaround, expansão, reestruturação —, o Executivo Sob Medida (Bespoke CaaS), a R$ 15.750/mês. Na dúvida, comece pelo questionário estratégico do seu setor: ele nos dá o contexto para recomendar o formato certo, sem compromisso.',
     origem: 'home',
   },
   {

@@ -151,6 +151,33 @@ export function faseOrigemDaLead(lead: {
   return 'pos_devolutiva'
 }
 
+/**
+ * Cadeia de interesse/contratado da lead (coluna "Interesse/contratado" e
+ * afins): nivel_assinatura > plano_interesse > RESPOSTA DO QUESTIONÁRIO
+ * (plano_escolhido/origem em respostas, via respostasDaLead) >
+ * formato_interesse antigo (nomenclatura antiga do Site).
+ * Correção pedida pelo titular: leads da Lista de Prioridade com
+ * plano_escolhido/origem SaaS e formato_interesse antigo "MaaS" mostram
+ * "Plataforma (SaaS Puro)" — o formato antigo só entra por último.
+ * Sempre normalizar o retorno com rotuloNivel() na exibição.
+ */
+export function interesseDaLead(lead: {
+  formato_interesse?: string
+  plano_interesse?: string
+  nivel_assinatura?: string
+  respostas?: Record<string, any> | string | null
+  dados_completos?: Record<string, any> | string | null
+}): string {
+  const resp = respostasDaLead(lead)
+  const peloQuestionario = textoDe(resp.plano_escolhido) || textoDe(resp.origem)
+  return (
+    textoDe(lead.nivel_assinatura) ||
+    textoDe(lead.plano_interesse) ||
+    peloQuestionario ||
+    textoDe(lead.formato_interesse)
+  )
+}
+
 export interface ConversaoRecord {
   id: string
   lead: string

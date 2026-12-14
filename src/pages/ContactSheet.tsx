@@ -388,7 +388,7 @@ function MiniHomeInstitucional() {
       {/* Escada de Valor (3 Planos) */}
       <div className="grid grid-cols-3 gap-1">
         <div className="bg-[#16213A] border border-[#24334F] rounded p-1 text-[7px] space-y-0.5">
-          <div className="text-[#8B98B4] font-semibold">SaaS Puro</div>
+          <div className="text-[#8B98B4] font-semibold">Plataforma (SaaS Puro)</div>
           <div className="font-bold text-[#F8FAFC] font-mono">R$ 1.190/mês</div>
           <div className="text-[6px] text-[#3DDC74]">Autosserviço 100%</div>
         </div>
@@ -396,12 +396,12 @@ function MiniHomeInstitucional() {
           <span className="absolute -top-1 right-1 bg-[#3DDC74] text-[#0B1120] text-[5px] font-bold px-0.5 rounded">
             Mais Escolhido
           </span>
-          <div className="text-[#5B9DFF] font-semibold">MaaS Híbrido</div>
+          <div className="text-[#5B9DFF] font-semibold">Plataforma + Mentoria (MaaS Híbrido)</div>
           <div className="font-bold text-[#F8FAFC] font-mono">R$ 3.290/mês</div>
           <div className="text-[6px] text-[#C7D0E0]">Mentoria + Software</div>
         </div>
         <div className="bg-[#16213A] border border-[#24334F] rounded p-1 text-[7px] space-y-0.5">
-          <div className="text-[#8B98B4] font-semibold">Bespoke CaaS</div>
+          <div className="text-[#8B98B4] font-semibold">Executivo Sob Medida (Bespoke CaaS)</div>
           <div className="font-bold text-[#F8FAFC] font-mono">R$ 15.750/mês</div>
           <div className="text-[6px] text-[#FFB84D]">Presencial C-Level</div>
         </div>
@@ -451,7 +451,7 @@ function MiniNiveisEPlanos() {
         <div className="bg-[#16213A] border border-[#24334F] rounded p-1.5 flex flex-col justify-between text-[7px]">
           <div>
             <div className="text-[#8B98B4] text-[6.5px]">Nível 1</div>
-            <div className="font-bold text-[#F8FAFC] text-[8px]">SaaS Puro</div>
+            <div className="font-bold text-[#F8FAFC] text-[8px]">Plataforma (SaaS Puro)</div>
             <div className="text-[6px] text-[#5B9DFF]">Consultor Digital em Autosserviço</div>
             <div className="my-1 border-t border-[#24334F] pt-0.5">
               <span className="font-mono font-bold text-[9px] text-[#F8FAFC]">R$ 1.190</span>
@@ -481,7 +481,9 @@ function MiniNiveisEPlanos() {
           </div>
           <div>
             <div className="text-[#8B98B4] text-[6.5px]">Nível 2 — Mais Escolhido</div>
-            <div className="font-bold text-[#F8FAFC] text-[8px]">MaaS Híbrido</div>
+            <div className="font-bold text-[#F8FAFC] text-[8px]">
+              Plataforma + Mentoria (MaaS Híbrido)
+            </div>
             <div className="text-[6px] text-[#5B9DFF]">Mentoria Consultiva + Software</div>
             <div className="my-1 border-t border-[#24334F] pt-0.5">
               <span className="font-mono font-bold text-[9px] text-[#F8FAFC]">R$ 3.290</span>
@@ -492,7 +494,8 @@ function MiniNiveisEPlanos() {
             </div>
             <ul className="space-y-0.5 text-[6px] text-[#C7D0E0]">
               <li className="flex items-center gap-0.5">
-                <CheckCircle2 className="w-1.5 h-1.5 text-[#3DDC74]" /> Tudo do SaaS Puro
+                <CheckCircle2 className="w-1.5 h-1.5 text-[#3DDC74]" /> Tudo da Plataforma (SaaS
+                Puro)
               </li>
               <li className="flex items-center gap-0.5">
                 <CheckCircle2 className="w-1.5 h-1.5 text-[#3DDC74]" /> 2 reuniões virtuais 90m
@@ -511,7 +514,9 @@ function MiniNiveisEPlanos() {
         <div className="bg-[#16213A] border border-[#24334F] rounded p-1.5 flex flex-col justify-between text-[7px]">
           <div>
             <div className="text-[#8B98B4] text-[6.5px]">Nível 3</div>
-            <div className="font-bold text-[#F8FAFC] text-[8px]">Bespoke CaaS</div>
+            <div className="font-bold text-[#F8FAFC] text-[8px]">
+              Executivo Sob Medida (Bespoke CaaS)
+            </div>
             <div className="text-[6px] text-[#5B9DFF]">Consultoria C-Level Presencial</div>
             <div className="my-1 border-t border-[#24334F] pt-0.5">
               <span className="font-mono font-bold text-[9px] text-[#F8FAFC]">R$ 15.750</span>
@@ -566,7 +571,7 @@ function MiniListaPrioridade() {
           <span>Documento 2 • Lista de Prioridade SaaS</span>
         </div>
         <div className="text-[10px] font-bold text-[#F8FAFC]">
-          Garanta Sua Vaga no Plano SaaS Puro
+          Garanta Sua Vaga na Plataforma (SaaS Puro)
         </div>
         <div className="text-[6.5px] text-[#8B98B4]">
           R$ 1.190,00/mês • Trava de preço vitalícia • Checkpoint 12 meses

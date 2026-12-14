@@ -126,7 +126,7 @@ export default function ListaPrioridade() {
             Documento 2 • Lista de Prioridade SaaS
           </Badge>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#F8FAFC] font-heading">
-            Garanta Sua Vaga no Plano SaaS Puro
+            Garanta Sua Vaga na Plataforma (SaaS Puro)
           </h1>
           <p className="text-xs sm:text-sm text-[#C7D0E0] leading-relaxed">
             Tenha acesso prioritário à plataforma determinística com Consultor Digital V7.2,
@@ -198,7 +198,7 @@ export default function ListaPrioridade() {
                   {emailCorporativo} • {whatsapp}
                 </p>
                 <p>
-                  <strong>Plano solicitado:</strong> SaaS Puro — R$ 1.190,00/mês
+                  <strong>Plano solicitado:</strong> Plataforma (SaaS Puro) — R$ 1.190,00/mês
                 </p>
               </div>
 
