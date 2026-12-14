@@ -36,18 +36,110 @@ export const ROTULO_FASE_ORIGEM: Record<string, string> = {
   pos_devolutiva: 'Pós-devolutiva (SDR)',
 }
 
-/** Deriva a fase de origem a partir da lead (interesse/contratado), não do status. */
+/**
+ * Nomenclatura oficial dos 3 níveis (decisão do titular): 1) SaaS Puro,
+ * 2) MaaS Híbrido, 3) CaaS Bespoke. Os ids gravados em conversoes/pagamentos
+ * ('Bespoke CaaS') e os rótulos antigos do questionário do Site ('MaaS',
+ * 'Híbrido', 'CaaS') são exibidos com o nome oficial.
+ */
+export function rotuloNivel(v?: string): string {
+  const s = (v || '').toString().trim()
+  if (!s) return '—'
+  const low = s.toLowerCase()
+  if (low.includes('saas')) return 'SaaS Puro'
+  if (low.includes('maas') || low.includes('híbrido') || low.includes('hibrido'))
+    return 'MaaS Híbrido'
+  if (low.includes('caas') || low.includes('bespoke')) return 'CaaS Bespoke'
+  return s
+}
+
+const textoDe = (v: any): string =>
+  v === undefined || v === null || typeof v === 'object' ? '' : String(v).trim().toLowerCase()
+
+function objetoDe(v: any): Record<string, any> | null {
+  if (!v) return null
+  if (typeof v === 'string') {
+    try {
+      const parsed = JSON.parse(v)
+      return parsed && typeof parsed === 'object' ? parsed : null
+    } catch (_) {
+      return null
+    }
+  }
+  return typeof v === 'object' ? v : null
+}
+
+/**
+ * Lê a resposta do questionário da lead: campo `respostas` (JSON) e, como
+ * reserva, `dados_completos` (direto ou em .respostas). Devolve o objeto que
+ * contém `plano_escolhido` e `origem`, quando existir.
+ */
+export function respostasDaLead(lead: {
+  respostas?: Record<string, any> | string | null
+  dados_completos?: Record<string, any> | string | null
+}): Record<string, any> {
+  const direto = objetoDe(lead.respostas)
+  if (direto && ('plano_escolhido' in direto || 'origem' in direto)) return direto
+  const completos = objetoDe(lead.dados_completos)
+  if (completos) {
+    if ('plano_escolhido' in completos || 'origem' in completos) return completos
+    const aninhado = objetoDe(completos.respostas)
+    if (aninhado && ('plano_escolhido' in aninhado || 'origem' in aninhado)) return aninhado
+  }
+  return direto || completos || {}
+}
+
+/**
+ * Deriva a fase de origem a partir da lead (interesse/contratado), não do status.
+ * Prioridade: nivel_assinatura > plano_interesse > resposta do questionário
+ * (plano_escolhido/origem em respostas) > formato_interesse.
+ * Quem escolheu SaaS na Lista de Prioridade é Fase Fundadora (SaaS Puro) mesmo
+ * com formato_interesse antigo ("MaaS"/"Híbrido"); MaaS Híbrido e CaaS Bespoke
+ * declarados no questionário permanecem Pós-devolutiva (SDR).
+ */
 export function faseOrigemDaLead(lead: {
   formato_interesse?: string
   plano_interesse?: string
   nivel_assinatura?: string
+  respostas?: Record<string, any> | string | null
+  dados_completos?: Record<string, any> | string | null
 }): FaseOrigem {
-  const candidatos = [lead.nivel_assinatura, lead.plano_interesse, lead.formato_interesse]
-  for (const c of candidatos) {
-    const v = (c || '').toString().trim().toLowerCase()
+  // 1) Contratado e 2) interesse direto na lead
+  for (const c of [lead.nivel_assinatura, lead.plano_interesse]) {
+    const v = textoDe(c)
     if (!v) continue
     if (v.includes('saas') && !v.includes('não')) return 'lista_espera'
     if (v.includes('maas') || v.includes('bespoke') || v.includes('caas')) return 'pos_devolutiva'
+  }
+  // 3) Resposta do questionário (Lista de Prioridade)
+  const resp = respostasDaLead(lead)
+  const planoEscolhido = textoDe(resp.plano_escolhido)
+  if (planoEscolhido) {
+    if (planoEscolhido.includes('saas')) return 'lista_espera'
+    if (
+      planoEscolhido.includes('maas') ||
+      planoEscolhido.includes('caas') ||
+      planoEscolhido.includes('bespoke')
+    )
+      return 'pos_devolutiva'
+  }
+  const origemResp = textoDe(resp.origem)
+  if (origemResp.includes('lista de prioridade')) {
+    if (origemResp.includes('saas')) return 'lista_espera'
+    if (origemResp.includes('maas') || origemResp.includes('caas')) return 'pos_devolutiva'
+  }
+  // 4) Formato de interesse (nomenclatura antiga do Site)
+  const fi = textoDe(lead.formato_interesse)
+  if (fi) {
+    if (fi.includes('saas') && !fi.includes('não')) return 'lista_espera'
+    if (
+      fi.includes('maas') ||
+      fi.includes('híbrido') ||
+      fi.includes('hibrido') ||
+      fi.includes('bespoke') ||
+      fi.includes('caas')
+    )
+      return 'pos_devolutiva'
   }
   // Sem interesse declarado: lista de prioridade só se inscreve quem quer SaaS.
   return 'pos_devolutiva'
