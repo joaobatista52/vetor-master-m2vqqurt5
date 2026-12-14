@@ -1590,7 +1590,7 @@ export default function Questionario() {
                   <div className="flex items-center gap-2">
                     <FileCheck2 className="w-4 h-4 text-[#5B9DFF]" />
                     <span className="text-xs font-bold uppercase tracking-wider text-[#F8FAFC]">
-                      DOCUMENTAÇÃO ADICIONAL:
+                      DOCUMENTAÇÃO ADICIONAL (BALANÇO, DRE E FLUXO DE CAIXA: RECOMENDADOS):
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

@@ -29,6 +29,10 @@ import {
   registrarPagamentoManual,
   marcarDevolutivaRealizada,
   propostaExecutivaResumo,
+  faseOrigemPorNivel,
+  faseOrigemDaLead,
+  ROTULO_FASE_ORIGEM,
+  marcarNegativaSdrComoTesteSaaS,
   type ConversaoRecord,
 } from '@/services/conversoes'
 import { getLeadsList, type LeadRecord } from '@/services/site-leads-sync'
@@ -39,6 +43,12 @@ import { getLeadsList, type LeadRecord } from '@/services/site-leads-sync'
  * backend) → proposta executiva (só após devolutiva com os 3 documentos).
  * Zero IA. O pagamento é emitido FORA do App (PIX/boleto/link) — aqui só se
  * registra e a liberação é automática.
+ *
+ * Regra do titular (14/12/26): a fase de origem segue o NÍVEL (interesse/
+ * contratado), NUNCA o status. Fase Fundadora (Lista de Prioridade) vale só
+ * para leads interessadas no SaaS Puro; MaaS Híbrido e Bespoke CaaS são
+ * tentados como conversão pelo SDR — se o SDR fracassar, a lead vira lead de
+ * teste do SaaS Puro e entra na Fase Fundadora.
  */
 export default function ConversoesFase1() {
   const { user } = useAuth()
@@ -65,6 +75,10 @@ export default function ConversoesFase1() {
   const [devDre, setDevDre] = useState('')
   const [devFluxo, setDevFluxo] = useState('')
   const [devConfirmada, setDevConfirmada] = useState(false)
+
+  const [sdrOpen, setSdrOpen] = useState(false)
+  const [sdrLead, setSdrLead] = useState<LeadRecord | null>(null)
+  const [sdrProcessando, setSdrProcessando] = useState(false)
 
   const carregar = useCallback(async () => {
     setCarregando(true)
@@ -97,7 +111,7 @@ export default function ConversoesFase1() {
       lead: convLead.id,
       nivel: convNivel as any,
       valor: nivelInfo ? nivelInfo.valor : 0,
-      fase_origem: (convLead.status || '') === 'lista_espera' ? 'lista_espera' : 'pos_devolutiva',
+      fase_origem: faseOrigemPorNivel(convNivel),
       registrado_por: user?.email || 'admin',
       observacao: convObservacao,
     })
@@ -167,9 +181,28 @@ export default function ConversoesFase1() {
     } else {
       toast({
         title: 'Devolutiva exige os 3 documentos financeiros',
-        description: 'Balanço, DRE e fluxo de caixa são obrigatórios.',
+        description:
+          'Balanço, DRE e fluxo de caixa são recomendados; se faltarem, devem ser obtidos na devolutiva.',
         variant: 'destructive',
       })
+    }
+  }
+
+  const marcarNegativaSdrSubmit = async () => {
+    if (!sdrLead) return
+    setSdrProcessando(true)
+    const atualizada = await marcarNegativaSdrComoTesteSaaS(sdrLead.id)
+    setSdrProcessando(false)
+    if (atualizada) {
+      toast({
+        title: 'Lead marcada como teste do SaaS Puro',
+        description: `${sdrLead.razao_social || sdrLead.nome_completo || sdrLead.id} entrou na Fase Fundadora (Lista de Prioridade).`,
+      })
+      setSdrOpen(false)
+      setSdrLead(null)
+      carregar()
+    } else {
+      toast({ title: 'Falha ao marcar a lead como teste do SaaS Puro', variant: 'destructive' })
     }
   }
 
@@ -180,6 +213,12 @@ export default function ConversoesFase1() {
   })
 
   const leadsSemConversao = leads.filter((l) => !conversaoDaLead(l.id))
+  // Negativa do SDR: lead sem conversão que NÃO é de interesse SaaS Puro
+  // (MaaS Híbrido, Bespoke CaaS, "Ainda não sei"…). Para elas, o caminho é:
+  // SDR tenta converter; fracassou → vira lead de teste do SaaS Puro.
+  const candidatosNegativaSdr = leadsSemConversao.filter(
+    (l) => faseOrigemDaLead(l) !== 'lista_espera',
+  )
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -188,6 +227,11 @@ export default function ConversoesFase1() {
         <p className="text-muted-foreground mt-1">
           Funil real: Lista de Prioridade → devolutiva humana → conversão → pagamento manual → nível
           liberado. Zero IA, zero gateway.
+        </p>
+        <p className="text-xs text-muted-foreground mt-1">
+          Regra da Fase Fundadora: só para leads interessadas no <strong>SaaS Puro</strong>. MaaS
+          Híbrido e Bespoke CaaS são tentados como conversão pelo SDR; a negativa do SDR vira lead
+          para testes reais do SaaS Puro (Fase Fundadora).
         </p>
       </div>
 
@@ -198,8 +242,10 @@ export default function ConversoesFase1() {
             <CardTitle className="text-sm font-medium">Lista de Prioridade</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{leads.length}</div>
-            <p className="text-xs text-muted-foreground">leads aguardando</p>
+            <div className="text-2xl font-bold">
+              {leads.filter((l) => faseOrigemDaLead(l) === 'lista_espera').length}
+            </div>
+            <p className="text-xs text-muted-foreground">interesse SaaS Puro</p>
           </CardContent>
         </Card>
         <Card>
@@ -245,6 +291,17 @@ export default function ConversoesFase1() {
           disabled={leadsSemConversao.length === 0}
         >
           Registrar conversão
+        </Button>
+        <Button
+          variant="outline"
+          onClick={() => {
+            setSdrLead(candidatosNegativaSdr[0] || null)
+            setSdrOpen(true)
+          }}
+          disabled={candidatosNegativaSdr.length === 0}
+        >
+          Negativa do SDR → teste SaaS Puro
+          {candidatosNegativaSdr.length > 0 ? ` (${candidatosNegativaSdr.length})` : ''}
         </Button>
         <Button variant="outline" onClick={carregar} disabled={carregando}>
           Atualizar
@@ -294,11 +351,9 @@ export default function ConversoesFase1() {
                         R$ {c.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                       </td>
                       <td className="py-2 pr-3">
-                        {c.fase_origem === 'lista_espera' ? (
-                          <Badge variant="secondary">Lista de Prioridade</Badge>
-                        ) : (
-                          <Badge variant="outline">Pós-devolutiva</Badge>
-                        )}
+                        <Badge variant={c.fase_origem === 'lista_espera' ? 'secondary' : 'outline'}>
+                          {ROTULO_FASE_ORIGEM[c.fase_origem] || c.fase_origem || '—'}
+                        </Badge>
                       </td>
                       <td className="py-2 pr-3">
                         {c.nivel_liberado ? (
@@ -351,6 +406,72 @@ export default function ConversoesFase1() {
         </CardContent>
       </Card>
 
+      {/* Tabela de leads sem conversão (Fase Fundadora por nível) */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Leads sem conversão — fase de origem pelo nível</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {leadsSemConversao.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Todas as leads têm conversão registrada.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-muted-foreground border-b">
+                    <th className="py-2 pr-3">Lead</th>
+                    <th className="py-2 pr-3">Interesse / contratado</th>
+                    <th className="py-2 pr-3">Fase de origem</th>
+                    <th className="py-2">Ações</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {leadsSemConversao.map((l) => {
+                    const fase = faseOrigemDaLead(l)
+                    const interesse =
+                      l.nivel_assinatura || l.plano_interesse || l.formato_interesse || '—'
+                    return (
+                      <tr key={l.id} className="border-b last:border-0">
+                        <td className="py-2 pr-3">
+                          {l.razao_social || l.nome_completo || l.id}
+                          <span className="block text-xs text-muted-foreground">
+                            {l.status || '—'}
+                          </span>
+                        </td>
+                        <td className="py-2 pr-3">{interesse}</td>
+                        <td className="py-2 pr-3">
+                          <Badge variant={fase === 'lista_espera' ? 'secondary' : 'outline'}>
+                            {ROTULO_FASE_ORIGEM[fase]}
+                          </Badge>
+                        </td>
+                        <td className="py-2">
+                          {fase !== 'lista_espera' ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setSdrLead(l)
+                                setSdrOpen(true)
+                              }}
+                            >
+                              Negativa SDR → teste SaaS Puro
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Dialog conversão */}
       <Dialog open={convOpen} onOpenChange={setConvOpen}>
         <DialogContent>
@@ -370,7 +491,12 @@ export default function ConversoesFase1() {
                 <SelectContent>
                   {leadsSemConversao.map((l) => (
                     <SelectItem key={l.id} value={l.id}>
-                      {l.razao_social || l.nome_completo || l.id} ({l.status || '—'})
+                      {l.razao_social || l.nome_completo || l.id} (
+                      {l.nivel_assinatura ||
+                        l.plano_interesse ||
+                        l.formato_interesse ||
+                        l.status ||
+                        '—'}
                     </SelectItem>
                   ))}
                   {convLead && !leadsSemConversao.find((l) => l.id === convLead.id) && (
@@ -395,6 +521,14 @@ export default function ConversoesFase1() {
                   ))}
                 </SelectContent>
               </Select>
+              {convNivel && (
+                <p className="text-xs text-muted-foreground">
+                  Fase de origem pela regra do nível:{' '}
+                  <strong>{ROTULO_FASE_ORIGEM[faseOrigemPorNivel(convNivel)]}</strong>
+                  {convNivel !== 'SaaS Puro' &&
+                    ' — SDR tenta converter; a negativa vira lead de teste do SaaS Puro (Fase Fundadora).'}
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="conv-obs">Observação</Label>
@@ -402,7 +536,7 @@ export default function ConversoesFase1() {
                 id="conv-obs"
                 value={convObservacao}
                 onChange={(ev) => setConvObservacao(ev.target.value)}
-                placeholder="Observação opcional"
+                placeholder="Observação da conversão"
               />
             </div>
           </div>
@@ -477,8 +611,9 @@ export default function ConversoesFase1() {
           </DialogHeader>
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Devolutiva feita por você/consultor. Os 3 documentos financeiros são obrigatórios; a
-              proposta executiva só é gerada quando marcada realizada — nunca antes.
+              Devolutiva feita por você/consultor. Os 3 documentos financeiros são recomendados e
+              devem ser obtidos aqui quando faltarem; a proposta executiva só é gerada quando
+              marcada realizada — nunca antes.
             </p>
             <div className="space-y-2">
               <Label htmlFor="dev-balanco">Balanço</Label>
@@ -524,6 +659,60 @@ export default function ConversoesFase1() {
             </Button>
             <Button onClick={marcarDevolutivaSubmit} disabled={!devConfirmada}>
               Marcar como realizada
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog negativa do SDR → lead de teste do SaaS Puro */}
+      <Dialog open={sdrOpen} onOpenChange={setSdrOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Negativa do SDR — virar lead de teste do SaaS Puro</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              A lead tinha interesse em MaaS Híbrido ou Bespoke CaaS e o SDR não converteu. Marcar
+              como <strong>lead para testes reais do SaaS Puro</strong>: ela entra na Fase Fundadora
+              (Lista de Prioridade), que vale só enquanto o SaaS executado não está liberado.
+            </p>
+            <div className="space-y-2">
+              <Label htmlFor="sdr-lead">Lead</Label>
+              <Select
+                value={sdrLead?.id || ''}
+                onValueChange={(v) => setSdrLead(leads.find((l) => l.id === v) || null)}
+              >
+                <SelectTrigger id="sdr-lead">
+                  <SelectValue placeholder="Selecione a lead" />
+                </SelectTrigger>
+                <SelectContent>
+                  {candidatosNegativaSdr.map((l) => (
+                    <SelectItem key={l.id} value={l.id}>
+                      {l.razao_social || l.nome_completo || l.id} (
+                      {l.nivel_assinatura || l.plano_interesse || l.formato_interesse || '—'})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {sdrLead && (
+              <p className="text-xs text-muted-foreground">
+                Interesse atual:{' '}
+                {sdrLead.nivel_assinatura ||
+                  sdrLead.plano_interesse ||
+                  sdrLead.formato_interesse ||
+                  '—'}
+                {' • '}
+                {ROTULO_FASE_ORIGEM[faseOrigemDaLead(sdrLead)]}
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSdrOpen(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={marcarNegativaSdrSubmit} disabled={!sdrLead || sdrProcessando}>
+              {sdrProcessando ? 'Marcando…' : 'Marcar como teste SaaS Puro'}
             </Button>
           </DialogFooter>
         </DialogContent>

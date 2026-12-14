@@ -3573,9 +3573,9 @@ export const BLOCO_ABERTURA_DOSSIE_ESTRATEGICO = {
 
 export const BLOCO_DOCUMENTACAO_FINAL = {
   paragrafoAbertura1:
-    'Anexe arquivos complementares que auxiliem a análise — relatórios gerenciais, apresentações institucionais e indicadores específicos.',
+    'Recomendados: anexe arquivos complementares que auxiliem a análise — relatórios gerenciais, apresentações institucionais e indicadores específicos.',
   paragrafoAbertura2:
-    'Estes documentos são fundamentais para a qualidade do seu diagnóstico. Com eles, as análises se apoiam em números reais da sua operação — e o plano de ação resultante ganha precisão muito maior. Sem eles, o diagnóstico permanece válido, porém menos profundo.',
+    'Estes documentos são RECOMENDADOS (não obrigatórios no momento das respostas) e fundamentais para a qualidade do seu diagnóstico. Com eles, as análises se apoiam em números reais da sua operação — e o plano de ação resultante ganha precisão muito maior. Sem eles, o diagnóstico permanece válido, porém menos profundo — e o objetivo passa a ser obtê-los na Devolutiva.',
   formatosLimites: {
     titulo: 'Formatos e Limites de Arquivos Aceitos',
     itens: [
@@ -3589,9 +3589,10 @@ export const BLOCO_DOCUMENTACAO_FINAL = {
   grupos: [
     {
       id: 'financeiros',
-      titulo: 'Demonstrativos Econômico-Financeiros (DRE, Balanço Patrimonial, Fluxo de Caixa)',
+      titulo:
+        'Demonstrativos Econômico-Financeiros — RECOMENDADOS (DRE, Balanço Patrimonial, Fluxo de Caixa)',
       descricao:
-        'Balanço Patrimonial, DRE gerencial ou contábil detalhada, Balancetes recentes e Fluxo de Caixa. Envie todos dos últimos 3 anos.',
+        'RECOMENDADOS (não obrigatórios no momento das respostas): Balanço Patrimonial, DRE gerencial ou contábil detalhada, Balancetes recentes e Fluxo de Caixa. Envie todos dos últimos 3 anos; se faltarem, o objetivo é obtê-los na Devolutiva.',
     },
     {
       id: 'gerenciais',
@@ -3607,10 +3608,10 @@ export const BLOCO_DOCUMENTACAO_FINAL = {
     },
   ] as GrupoAnexoConfig[],
   casoNaoVaAnexar: {
-    titulo: 'CASO NÃO VÁ ANEXAR ARQUIVOS AGORA:',
+    titulo: 'CASO NÃO VÁ ANEXAR ARQUIVOS AGORA (DOCUMENTOS RECOMENDADOS):',
     opcao1: 'Não possuo estes documentos no momento',
     opcao2: 'Prefiro enviar depois, com a equipe VETOR MASTER',
-    nota: 'O preenchimento dessas opções ajuda nossa equipe a preparar a melhor dinâmica para sua Devolutiva. O envio continua 100% liberado mesmo sem selecionar.',
+    nota: 'Estes documentos são RECOMENDADOS — não obrigatórios no momento das respostas. O preenchimento dessas opções ajuda nossa equipe a preparar a melhor dinâmica para sua Devolutiva, onde o objetivo é obtê-los. O envio continua 100% liberado mesmo sem selecionar.',
   },
   sigiloLgpd:
     'Seus documentos são tratados com sigilo absoluto, armazenados de forma criptografada, acessados exclusivamente pela equipe responsável pelo seu diagnóstico e utilizados apenas para esta análise — em fiel cumprimento à LGPD. Você pode solicitar a exclusão a qualquer momento.',

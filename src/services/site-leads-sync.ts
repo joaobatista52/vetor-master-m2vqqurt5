@@ -45,6 +45,9 @@ export interface LeadRecord {
   teaser_gerado?: any
   cadencia_nutricao?: any
   consentimento_lgpd?: boolean
+  nivel_assinatura?: 'SaaS Puro' | 'MaaS Híbrido' | 'Bespoke CaaS' | string
+  valor_contratado?: number
+  data_conversao?: string
   site_lead_id: string
   membro_fundador?: boolean
   checkpoint_valido_ate?: string

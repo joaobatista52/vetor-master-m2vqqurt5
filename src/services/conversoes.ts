@@ -1,4 +1,5 @@
 import pb from '@/lib/pocketbase/client'
+import { updateLeadStatus, type LeadRecord } from '@/services/site-leads-sync'
 
 /**
  * FASE 1 — Conversão, Pagamento Manual e Devolutiva Humana.
@@ -17,6 +18,40 @@ export const NIVEIS_FASE1 = [
 export type NivelFase1 = (typeof NIVEIS_FASE1)[number]['id']
 
 export type FaseOrigem = 'lista_espera' | 'pos_devolutiva'
+
+/**
+ * Regra do titular (14/12/26): a fase de origem segue o NÍVEL, nunca o status.
+ * - Fase Fundadora (Lista de Prioridade / 'lista_espera') vale SÓ para leads
+ *   interessadas no SaaS Puro enquanto o SaaS executado não está liberado.
+ * - MaaS Híbrido e Bespoke CaaS são tentados como conversão pelo SDR
+ *   (pós-devolutiva); se o SDR fracassar, a lead vira lead de TESTE do SaaS
+ *   Puro e entra na Fase Fundadora.
+ */
+export function faseOrigemPorNivel(nivel: string): FaseOrigem {
+  return nivel === 'SaaS Puro' ? 'lista_espera' : 'pos_devolutiva'
+}
+
+export const ROTULO_FASE_ORIGEM: Record<string, string> = {
+  lista_espera: 'Fase Fundadora (SaaS Puro)',
+  pos_devolutiva: 'Pós-devolutiva (SDR)',
+}
+
+/** Deriva a fase de origem a partir da lead (interesse/contratado), não do status. */
+export function faseOrigemDaLead(lead: {
+  formato_interesse?: string
+  plano_interesse?: string
+  nivel_assinatura?: string
+}): FaseOrigem {
+  const candidatos = [lead.nivel_assinatura, lead.plano_interesse, lead.formato_interesse]
+  for (const c of candidatos) {
+    const v = (c || '').toString().trim().toLowerCase()
+    if (!v) continue
+    if (v.includes('saas') && !v.includes('não')) return 'lista_espera'
+    if (v.includes('maas') || v.includes('bespoke') || v.includes('caas')) return 'pos_devolutiva'
+  }
+  // Sem interesse declarado: lista de prioridade só se inscreve quem quer SaaS.
+  return 'pos_devolutiva'
+}
 
 export interface ConversaoRecord {
   id: string
@@ -161,6 +196,19 @@ export async function registrarPagamentoManual(params: {
     console.error('Falha ao registrar pagamento manual:', err)
     return null
   }
+}
+
+/**
+ * Regra do titular (14/12/26): a Fase Fundadora (Lista de Prioridade) vale SÓ
+ * para leads interessadas no SaaS Puro enquanto o SaaS executado não está
+ * liberado. MaaS Híbrido e Bespoke CaaS são tentados como conversão pelo SDR
+ * (pós-devolutiva); se o SDR fracassar, a lead vira lead para TESTES REAIS do
+ * SaaS Puro e entra na Fase Fundadora.
+ */
+export function marcarNegativaSdrComoTesteSaaS(leadId: string): Promise<LeadRecord | null> {
+  return updateLeadStatus(leadId, 'lista_espera', {
+    membro_fundador: true,
+  })
 }
 
 export interface MarcarDevolutivaParams {
