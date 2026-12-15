@@ -60,7 +60,7 @@ export const ESCADA_DE_VALOR_OFICIAL: NivelEscadaValor[] = [
     adicionais: '+ R$ 890,00 / reunião virtual extra de 90 min',
     destaque: true,
     badge: 'Mais Recomendado',
-    ctaText: 'Escolher Plataforma + Mentoria (MaaS Híbrido)',
+    ctaText: 'Contratar Plataforma + Mentoria',
     itens: [
       'Tudo incluso na Plataforma (SaaS Puro) com profundidade analítica total',
       '2 reuniões virtuais estratégicas de 90 min/mês com Consultor Executivo',
@@ -83,7 +83,7 @@ export const ESCADA_DE_VALOR_OFICIAL: NivelEscadaValor[] = [
     adicionais: '+ R$ 790,00 / hora presencial adicional',
     destaque: false,
     badge: 'Enterprise C-Level',
-    ctaText: 'Solicitar Executivo Sob Medida (Bespoke CaaS)',
+    ctaText: 'Solicitar Executivo Sob Medida',
     itens: [
       'Tudo incluso na Plataforma + Mentoria (MaaS Híbrido) com governança executiva dedicada',
       '12 horas/mês de intervenção presencial com Consultor Executivo',

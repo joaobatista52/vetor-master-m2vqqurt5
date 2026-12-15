@@ -112,7 +112,7 @@ export default function InstitucionalVendedora() {
           <div className="p-8 md:p-12 rounded-[6px] bg-[#111A2E]/90 border border-[#24334F] shadow-2xl relative">
             <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight text-[#F8FAFC] leading-tight font-heading">
               Sua empresa cresce, mas você continua preso na operação?{' '}
-              <span className="text-vm-gradient block mt-1">
+              <span className="text-vm-gradient block mt-0 leading-tight">
                 Diagnósticos estratégicos em 72h. Expertise de C-Level. Preço de PME.
               </span>
             </h1>
