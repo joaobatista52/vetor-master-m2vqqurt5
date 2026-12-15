@@ -111,9 +111,9 @@ export default function InstitucionalVendedora() {
 
           <div className="p-8 md:p-12 rounded-[6px] bg-[#111A2E]/90 border border-[#24334F] shadow-2xl relative">
             <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight text-[#F8FAFC] leading-tight font-heading">
-              Diagnósticos estratégicos em 72h.{' '}
+              Sua empresa cresce, mas você continua preso na operação?{' '}
               <span className="text-vm-gradient block mt-1">
-                Expertise de C-Level. Preço de SaaS.
+                Diagnósticos estratégicos em 72h. Expertise de C-Level. Preço de PME.
               </span>
             </h1>
 
@@ -127,9 +127,10 @@ export default function InstitucionalVendedora() {
             </div>
 
             <p className="mt-6 text-base sm:text-lg text-[#C7D0E0] max-w-3xl mx-auto leading-relaxed">
-              C-Level as a Service & Mentorship as a Software. Mais de 40 anos de liderança
-              executiva traduzidos em algoritmos determinísticos proprietários que libertam o
-              fundador da operação e estancam vazamentos invisíveis de margem.
+              Plataforma (SaaS Puro), Plataforma + Mentoria (MaaS Híbrido — Mentorship as a Service)
+              e Executivo Sob Medida (Bespoke CaaS — C-Level as a Service). Mais de 40 anos de
+              liderança executiva traduzidos em algoritmos determinísticos proprietários que
+              libertam o fundador da operação e estancam vazamentos invisíveis de margem.
             </p>
 
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
