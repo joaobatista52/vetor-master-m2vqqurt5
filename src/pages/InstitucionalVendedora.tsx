@@ -98,7 +98,7 @@ export default function InstitucionalVendedora() {
       </header>
 
       {/* 2. HERO PRINCIPAL — Caixa grande no padrão aprovado (Seção 7.1) */}
-      <section className="relative overflow-hidden pt-16 pb-20 md:pt-24 md:pb-28 border-b border-[#24334F]">
+      <section className="relative overflow-hidden pt-10 pb-12 md:pt-16 md:pb-16 border-b border-[#24334F]">
         {/* Textura sutil 3-6% + gradiente sutil azul->verde */}
         <div className="absolute inset-0 hex-watermark opacity-70 pointer-events-none" />
         <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[350px] bg-gradient-to-tr from-[#0066CC]/15 via-[#22B14C]/10 to-transparent blur-3xl pointer-events-none" />
@@ -109,7 +109,7 @@ export default function InstitucionalVendedora() {
             <span>DIREÇÃO • CONEXÃO • CRESCIMENTO</span>
           </div>
 
-          <div className="p-8 md:p-12 rounded-[6px] bg-[#111A2E]/90 border border-[#24334F] shadow-2xl relative">
+          <div className="p-5 md:p-8 rounded-[6px] bg-[#111A2E]/90 border border-[#24334F] shadow-2xl relative">
             <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight text-[#F8FAFC] leading-tight font-heading">
               Sua empresa cresce, mas você continua preso na operação?{' '}
               <span className="text-vm-gradient block mt-0 leading-tight">

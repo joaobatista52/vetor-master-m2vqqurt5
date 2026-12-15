@@ -67,7 +67,7 @@ export default function NiveisEPlanos() {
         'DRE Institucional de 15 linhas normalizada, FCF e Lente de Buffett',
         'Reunião extra a R$ 890,00 por sessão virtual adicional de 90 min',
       ],
-      ctaText: 'Acelerar com MaaS Híbrido',
+      ctaText: 'Contratar Plataforma + Mentoria',
       ctaLink: '/questionario',
     },
     {
@@ -90,7 +90,7 @@ export default function NiveisEPlanos() {
         'Modelagem de Valuation FCD determinístico com análise de sensibilidade e Gordon',
         'Hora adicional a R$ 790,00 por intervenção presencial adicional',
       ],
-      ctaText: 'Falar com Consultor C-Level',
+      ctaText: 'Solicitar Executivo Sob Medida',
       ctaLink: '/questionario',
     },
   ]
@@ -107,7 +107,7 @@ export default function NiveisEPlanos() {
           Níveis de Atuação e Valores Oficiais
         </h1>
         <p className="text-xs sm:text-sm text-[#C7D0E0] leading-relaxed">
-          Modelo C-Level as a Service & Mentorship as a Software com precificação baseada no valor
+          Modelo C-Level as a Service & Mentorship as a Service com precificação baseada no valor
           entregue (Value-Based Pricing). Sem taxas ocultas. Escolha a profundidade ideal para a sua
           operação.
         </p>
