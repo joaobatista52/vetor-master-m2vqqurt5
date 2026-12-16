@@ -1,5 +1,7 @@
-// Base de Conhecimento V7.2 — Questionários Consolidados (12 setores)
-// Fonte de Verdade: "Questionários Consolidados 12 Setores V7.2" (30 de setembro de 2026, 45 págs.)
+// Base de Conhecimento V7.5 — Questionários Consolidados (12 setores)
+// Fonte de Verdade: "Questionários_Consolidados_12_Setores_V7.5_11dez26-50455.docx" (11/12/2026)
+// Selo do instrumento (BLOCO DE CONTROLE): src/data/instrumento-v75.ts e migration 0133.
+// Formato de interesse (9.3) fiel ao documento V7.5: SaaS Puro / MaaS Híbrido / CaaS Bespoke.
 //
 // Transcrição integral, caractere a caractere, dos 12 questionários setoriais.
 // Regra Capital: nenhuma pergunta inventada, nenhuma forma de resposta alterada,
@@ -88,7 +90,12 @@ export const maturidadeDigitalRotuladaOpcoes = [
   '3 — Avançado',
 ] as const
 export const maturidadeDigitalNumericaOpcoes = ['1', '2', '3'] as const
-export const formatoInteresseOpcoes = ['MaaS', 'Híbrido', 'CaaS', 'Ainda não sei'] as const
+export const formatoInteresseOpcoes = [
+  'SaaS Puro',
+  'MaaS Híbrido',
+  'CaaS Bespoke',
+  'Ainda não sei',
+] as const
 
 export const estruturaPropriedadePadrao = ['Familiar', 'Sócios', 'Investidores', 'Outro'] as const
 export const regimeTributarioPadrao = ['Simples', 'Lucro Presumido', 'Lucro Real'] as const
