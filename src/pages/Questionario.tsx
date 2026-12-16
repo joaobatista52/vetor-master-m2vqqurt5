@@ -402,11 +402,17 @@ export default function Questionario() {
   const [formatoInteresse, setFormatoInteresse] = useState<FormatoInteresse>(() => {
     try {
       const p = localStorage.getItem('vm_questionario_progresso')
-      if (p && JSON.parse(p).formatoInteresse) return JSON.parse(p).formatoInteresse
+      const salvo = p && JSON.parse(p).formatoInteresse
+      // Rótulos legados ('MaaS'/'Híbrido'/'CaaS') de rascunhos antigos são
+      // reprovados ao rótulo V7.5 correspondente (Seção 9.3 do instrumento).
+      if (salvo === 'MaaS' || salvo === 'Híbrido') return 'MaaS Híbrido'
+      if (salvo === 'CaaS') return 'CaaS Bespoke'
+      if (salvo) return salvo
     } catch {
       /* intentionally ignored */
     }
-    return 'Híbrido'
+    // O instrumento V7.5 não declara default — o state inicia neutro.
+    return 'Ainda não sei'
   })
   const [responsavelDocumentos, setResponsavelDocumentos] = useState(() => {
     try {

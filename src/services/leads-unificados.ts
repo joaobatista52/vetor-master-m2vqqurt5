@@ -51,7 +51,18 @@ async function authenticateRemote(client: PocketBase): Promise<boolean> {
 }
 
 export type AutorizacaoDevolutiva = 'Sim' | 'Não'
-export type FormatoInteresse = 'MaaS' | 'Híbrido' | 'CaaS' | 'Ainda não sei'
+/**
+ * Formato de interesse (Seção 9.3 do instrumento) — valores fiéis do
+ * instrumento V7.5: 'SaaS Puro' | 'MaaS Híbrido' | 'CaaS Bespoke' | 'Ainda não sei'.
+ * Leads antigas gravadas com a nomenclatura pré-V7.5 ('MaaS', 'Híbrido', 'CaaS')
+ * continuam sendo LIDAS por retrocompatibilidade — novas gravações usam os
+ * rótulos V7.5. A exibição é sempre normalizada por rotuloNivel() em
+ * src/services/conversoes.ts.
+ */
+export type FormatoInteresseV75 = 'SaaS Puro' | 'MaaS Híbrido' | 'CaaS Bespoke' | 'Ainda não sei'
+/** Retrocompatibilidade: nomenclatura antiga ainda presente em leads gravadas. */
+export type FormatoInteresseLegado = 'MaaS' | 'Híbrido' | 'CaaS'
+export type FormatoInteresse = FormatoInteresseV75 | FormatoInteresseLegado
 export type OrigemTipo = 'app' | 'saas_prioridade'
 
 export interface QuestionarioSubmissionPayload {

@@ -41,9 +41,12 @@ export const ROTULO_FASE_ORIGEM: Record<string, string> = {
  * PMEs que demandam simplicidade e clareza:
  * 1) Plataforma (SaaS Puro) 2) Plataforma + Mentoria (MaaS Híbrido)
  * 3) Executivo Sob Medida (Bespoke CaaS).
- * Os ids gravados em conversoes/pagamentos ('Bespoke CaaS') e as variações
- * antigas do banco ('SaaS', 'MaaS', 'Híbrido', 'Bespoke', 'Bespoke CaaS',
- * 'MaaS Híbrido', 'CaaS') são normalizados SÓ NA EXIBIÇÃO — nunca reescritos.
+ * Os ids gravados em conversoes/pagamentos ('Bespoke CaaS'), as opções V7.5 do
+ * instrumento (Seção 9.3: 'SaaS Puro', 'MaaS Híbrido', 'CaaS Bespoke',
+ * 'Ainda não sei') e as variações antigas do banco ('SaaS', 'MaaS', 'Híbrido',
+ * 'Bespoke', 'Bespoke CaaS', 'MaaS Híbrido', 'CaaS') são normalizados SÓ NA
+ * EXIBIÇÃO — nunca reescritos. 'Ainda não sei' passa sem rótulo comercial
+ * (é a escolha neutra do instrumento).
  */
 export function rotuloNivel(v?: string): string {
   const s = (v || '').toString().trim()
