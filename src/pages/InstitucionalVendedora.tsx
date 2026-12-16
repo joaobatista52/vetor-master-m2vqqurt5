@@ -98,7 +98,7 @@ export default function InstitucionalVendedora() {
       </header>
 
       {/* 2. HERO PRINCIPAL — Caixa grande no padrão aprovado (Seção 7.1) */}
-      <section className="relative overflow-hidden pt-10 pb-12 md:pt-16 md:pb-16 border-b border-[#24334F]">
+      <section className="relative overflow-hidden pt-4 pb-12 md:pt-6 md:pb-16 border-b border-[#24334F]">
         {/* Textura sutil 3-6% + gradiente sutil azul->verde */}
         <div className="absolute inset-0 hex-watermark opacity-70 pointer-events-none" />
         <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[350px] bg-gradient-to-tr from-[#0066CC]/15 via-[#22B14C]/10 to-transparent blur-3xl pointer-events-none" />

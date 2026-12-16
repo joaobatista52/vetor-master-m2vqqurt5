@@ -69,11 +69,7 @@ export function DialogNegativaSdr({
         </DialogHeader>
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Ação restrita: só aparece para leads que <strong>JÁ optaram por SaaS Puro</strong> na
-            Lista de Prioridade. Marcando como <strong>lead para testes reais do SaaS Puro</strong>{' '}
-            — ela entra na Fase Fundadora, que vale só enquanto o SaaS executado não está liberado.
-            Leads de MaaS Híbrido ou Bespoke CaaS nunca aparecem aqui (funil normal do SDR). Requer
-            confirmação antes de gravar.
+            Marca a lead como teste real do SaaS Puro — Fase Fundadora.
           </p>
           <div className="space-y-2">
             <Label htmlFor="sdr-lead">Lead</Label>
@@ -87,6 +83,11 @@ export function DialogNegativaSdr({
                     {l.razao_social || l.nome_completo || l.id} ({interesseVisivel(l)})
                   </SelectItem>
                 ))}
+                {lead && !leads.find((l) => l.id === lead.id) && (
+                  <SelectItem value={lead.id}>
+                    {lead.razao_social || lead.nome_completo || lead.id} ({interesseVisivel(lead)})
+                  </SelectItem>
+                )}
               </SelectContent>
             </Select>
           </div>
