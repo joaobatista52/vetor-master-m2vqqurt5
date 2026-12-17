@@ -1133,6 +1133,309 @@ onRecordAfterUpdateSuccess((e) => {
           pacote.parte_a.conteudo_fases.length +
           ' parte_b=NAO_EMITIDA',
       )
+
+      // ===== FASE 2 · ETAPA A: Bloco CTA com IA no pipeline de devolutiva =====
+      // Regras da rodada (comando do titular):
+      //  - Portão de documentos vale ANTES de qualquer IA: a devolutiva só
+      //    executa CTA com IA quando a lead liberou a devolutiva
+      //    (autorizacao_devolutiva contém 'Autorizo'). Sem liberação => ZERO
+      //    chamada de IA (fail-closed), blocos_ia marca portao_bloqueado.
+      //  - Gate de IA inline (GUARD-1c-R): interruptor ia_config, fail-closed.
+      //  - Medição de custo ligada desde o dia 1: cada execução com IA grava
+      //    tokens/custo em ia_consumo (peso fixo por tipo, funcao
+      //    'fase2_etapa_a.bloco_cta') + espelho detalhado em logs_auditoria.
+      //  - Teto de gasto por execução NÃO é implementado nesta rodada: só
+      //    medir e registrar (o titular fixa o teto depois, com números reais).
+      //  - Falha de medição NUNCA derruba a devolutiva; falha de IA devolve
+      //    requer_verificacao (estrutura vazia, sem inferência) — comportamento
+      //    anterior preservado quando a IA não responde.
+      var blocoCtaIa = { preenchido: false, requer_verificacao: true, motivo: 'IA não executada.' }
+
+      // --- 1. Portão de documentos (devolutiva liberada) ---
+      var autorizacaoCta = ''
+      try {
+        autorizacaoCta = String(leadRec.getString('autorizacao_devolutiva') || '')
+      } catch (_) {
+        autorizacaoCta = ''
+      }
+      var portaoLiberado =
+        autorizacaoCta.indexOf('Autorizo') !== -1 && autorizacaoCta.indexOf('Não autorizo') === -1
+      if (!portaoLiberado) {
+        blocoCtaIa = {
+          preenchido: false,
+          requer_verificacao: true,
+          motivo:
+            'PORTAO_DOCUMENTOS_BLOQUEADO: devolutiva não autorizada — Bloco CTA não executa IA (zero crédito consumido).',
+        }
+        try {
+          const lgPortao = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+          lgPortao.set('user', idUsuarioAuditoria())
+          lgPortao.set('action', 'CTA_IA_PORTAO_BLOQUEADO_F2_ETAPA_A')
+          lgPortao.set('resource', 'dossie_montar_pacote_evento')
+          lgPortao.set(
+            'details',
+            truncar5000({ lead_id: leadId, autorizacao_devolutiva: autorizacaoCta }),
+          )
+          $app.save(lgPortao)
+        } catch (_) {}
+      } else {
+        // --- 2. Gate de IA inline (fail-closed, padrão GUARD-1c-R) ---
+        let gCta = { bloqueado: false, motivo: '' }
+        try {
+          $app.findFirstRecordByFilter('ia_config', 'ia_ativa = false')
+          gCta = { bloqueado: true, motivo: 'ia_ativa=false (interruptor ia_config)' }
+        } catch (gErrCta) {
+          const msgGC = String((gErrCta && gErrCta.message) || '')
+          if (msgGC.indexOf('no rows') === -1) {
+            gCta = { bloqueado: true, motivo: 'falha ia_config (fail-closed): ' + msgGC }
+          }
+        }
+        if (gCta.bloqueado) {
+          blocoCtaIa = {
+            preenchido: false,
+            requer_verificacao: true,
+            motivo: 'IA_GATE_BLOQUEADO_E3A2_GUARD1CR: ' + gCta.motivo,
+          }
+        } else if (typeof $ai === 'undefined' || !$ai.chat) {
+          blocoCtaIa = {
+            preenchido: false,
+            requer_verificacao: true,
+            motivo: 'gateway $ai indisponível.',
+          }
+        } else {
+          // --- 3. Prompt do Bloco CTA (P3 — argumentação vendedora da assinatura),
+          //        ancorado nos números do próprio diagnóstico ---
+          let nomeEmpresaCta = ''
+          try {
+            nomeEmpresaCta =
+              leadRec.getString('razao_social') || leadRec.getString('nome_completo') || ''
+          } catch (_) {
+            nomeEmpresaCta = ''
+          }
+          let setorCta = ''
+          try {
+            setorCta = leadRec.getString('setor') || ''
+          } catch (_) {
+            setorCta = ''
+          }
+          let faturamentoCta = ''
+          try {
+            faturamentoCta = leadRec.getString('faturamento_mensal') || ''
+          } catch (_) {
+            faturamentoCta = ''
+          }
+          let resumoFinanceiroCta = ''
+          try {
+            resumoFinanceiroCta = JSON.stringify(pacote.parte_a.artefatos_financeiros).substring(
+              0,
+              1500,
+            )
+          } catch (_) {
+            resumoFinanceiroCta = ''
+          }
+          let resumoRespostasCta = ''
+          try {
+            const linhasCta = []
+            const secoesCta = normalizado.secoes || []
+            for (let iSec = 0; iSec < secoesCta.length && linhasCta.length < 12; iSec++) {
+              const perguntasCta = secoesCta[iSec].perguntas || {}
+              const chavesCta = Object.keys(perguntasCta)
+              for (let iP = 0; iP < chavesCta.length && linhasCta.length < 12; iP++) {
+                linhasCta.push(
+                  secoesCta[iSec].nome +
+                    ' / ' +
+                    chavesCta[iP] +
+                    ': ' +
+                    JSON.stringify(perguntasCta[chavesCta[iP]]).substring(0, 200),
+                )
+              }
+            }
+            resumoRespostasCta = linhasCta.join('\n')
+          } catch (_) {
+            resumoRespostasCta = ''
+          }
+
+          const promptCta =
+            'Empresa ' +
+            nomeEmpresaCta +
+            ' (setor: ' +
+            setorCta +
+            '), nível ' +
+            nivelE +
+            ', faturamento mensal declarado: ' +
+            (faturamentoCta || 'não informado') +
+            '.\n' +
+            'Números do diagnóstico (artefatos financeiros do dossiê):\n' +
+            (resumoFinanceiroCta || '(sem artefatos financeiros)') +
+            '\n' +
+            'Respostas do questionário (amostra):\n' +
+            (resumoRespostasCta || '(sem respostas)') +
+            '\n\n' +
+            'Você é o Bloco CTA Isca e Devolutiva Executiva de 45 minutos (Prompt 3 do Roteiro de Execução V2.4). ' +
+            'Estruture o roteiro da sessão devolutiva apresentando o Heat Map das 8 áreas estratégicas, expondo as causas-raiz identificadas sem entregar tarefas executáveis (5W2H), citando OBRIGATORIAMENTE os números do diagnóstico acima, e preparando o terreno para conversão na Escada de Valor (Plataforma, Plataforma + Mentoria, Executivo Sob Medida). ' +
+            'Voz direta e assertiva, sem adjetivação, sem citação acadêmica nominal, sem inventar dado ausente (ausência => "requer verificação").\n' +
+            'Responda em JSON: {"leitura_executiva":"...","ponto_de_atencao":"...","micro_epifanias_gatilho":["...","...","..."]}'
+
+          // --- 4. Chamada única de IA (modelo de menor custo — CTA é extração
+          //        estruturada, conforme consolidação 4→2 chamadas) ---
+          const tCta = Date.now()
+          let medicaoCta = {
+            chamadas: 0,
+            tokens_entrada: null,
+            tokens_saida: null,
+            custo_usd: null,
+          }
+          let respCta = null
+          try {
+            respCta = $ai.chat({
+              model: 'fast',
+              messages: [{ role: 'user', content: promptCta }],
+            })
+          } catch (errCtaIa) {
+            console.log(
+              '[F2-ETAPA-A] falha IA bloco CTA lead=' +
+                leadId +
+                ': ' +
+                ((errCtaIa && errCtaIa.message) || errCtaIa),
+            )
+          }
+
+          // --- 5. Medição de custo — ia_consumo (peso fixo do tipo) + detalhe ---
+          // O contador NUNCA derruba a devolutiva (padrão GUARD-1c).
+          if (respCta) {
+            medicaoCta.chamadas = 1
+            try {
+              const usoCta = (respCta && (respCta.usage || respCta.uso)) || {}
+              const tokInCta = Number(usoCta.input_tokens || usoCta.prompt_tokens) || null
+              const tokOutCta = Number(usoCta.output_tokens || usoCta.completion_tokens) || null
+              const custoCtaUsd =
+                Number(
+                  respCta.custo_gateway_usd !== undefined
+                    ? respCta.custo_gateway_usd
+                    : respCta.cost !== undefined
+                      ? respCta.cost
+                      : null,
+                ) || null
+              medicaoCta.tokens_entrada = tokInCta
+              medicaoCta.tokens_saida = tokOutCta
+              medicaoCta.custo_usd = custoCtaUsd
+            } catch (_) {}
+            try {
+              const recCta = new Record($app.findCollectionByNameOrId('ia_consumo'))
+              const agoraCta = new Date().toISOString()
+              recCta.set('dia', agoraCta.substring(0, 10))
+              recCta.set('criado_em', agoraCta)
+              recCta.set('tipo', 'fast')
+              recCta.set('peso', 1)
+              recCta.set('funcao', 'fase2_etapa_a.bloco_cta')
+              recCta.set('lead_id', String(leadId || ''))
+              $app.save(recCta)
+            } catch (errCntCta) {
+              console.log(
+                'IA_CONTADOR_FALHA_F2_ETAPA_A: ' + ((errCntCta && errCntCta.message) || errCntCta),
+              )
+            }
+          }
+
+          // Espelho de auditoria da execução (mesmo sem uso retornado)
+          try {
+            const lgCta = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+            lgCta.set('user', idUsuarioAuditoria())
+            lgCta.set('action', 'CTA_IA_EXECUTADO_F2_ETAPA_A')
+            lgCta.set('resource', 'dossie_montar_pacote_evento')
+            lgCta.set(
+              'details',
+              truncar5000({
+                lead_id: leadId,
+                tipo: 'fast',
+                peso: 1,
+                tokens_entrada: medicaoCta.tokens_entrada,
+                tokens_saida: medicaoCta.tokens_saida,
+                custo_gateway_usd: medicaoCta.custo_usd,
+                ok: !!respCta,
+                duracao_ms: Date.now() - tCta,
+              }),
+            )
+            $app.save(lgCta)
+          } catch (_) {}
+
+          // --- 6. Preenchimento do bloco (sem inferência quando vazio) ---
+          let textoCta = ''
+          try {
+            if (respCta && respCta.content) textoCta = String(respCta.content)
+            else if (
+              respCta &&
+              respCta.choices &&
+              respCta.choices[0] &&
+              respCta.choices[0].message
+            ) {
+              textoCta = String(respCta.choices[0].message.content || '')
+            }
+          } catch (_) {
+            textoCta = ''
+          }
+          let jCta = null
+          if (textoCta) {
+            const iniCta = textoCta.indexOf('{')
+            const fimCta = textoCta.lastIndexOf('}')
+            if (iniCta !== -1 && fimCta > iniCta) {
+              try {
+                jCta = JSON.parse(
+                  textoCta
+                    .substring(iniCta, fimCta + 1)
+                    .replace(/```[a-zA-Z]*\n?/g, '')
+                    .replace(/```/g, '')
+                    .replace(/\*\*/g, ''),
+                )
+              } catch (_) {
+                jCta = null
+              }
+            }
+          }
+          if (jCta && jCta.leitura_executiva) {
+            blocoCtaIa = {
+              preenchido: true,
+              leitura_executiva: String(jCta.leitura_executiva).substring(0, 5000),
+              ponto_de_atencao: jCta.ponto_de_atencao
+                ? String(jCta.ponto_de_atencao).substring(0, 5000)
+                : null,
+              micro_epifanias_gatilho: Array.isArray(jCta.micro_epifanias_gatilho)
+                ? jCta.micro_epifanias_gatilho
+                    .map(function (x) {
+                      return String(x).substring(0, 500)
+                    })
+                    .slice(0, 5)
+                : null,
+            }
+          } else if (textoCta.trim()) {
+            // resposta sem JSON válido: registra o texto bruto para verificação
+            blocoCtaIa = {
+              preenchido: false,
+              requer_verificacao: true,
+              motivo:
+                'IA respondeu fora do JSON esperado — texto retido em logs_auditoria (CTA_IA_TEXTO_BRUTO_F2_ETAPA_A).',
+            }
+            try {
+              const lgBruto = new Record($app.findCollectionByNameOrId('logs_auditoria'))
+              lgBruto.set('user', idUsuarioAuditoria())
+              lgBruto.set('action', 'CTA_IA_TEXTO_BRUTO_F2_ETAPA_A')
+              lgBruto.set('resource', 'dossie_montar_pacote_evento')
+              lgBruto.set('details', truncar5000({ lead_id: leadId, texto: textoCta }))
+              $app.save(lgBruto)
+            } catch (_) {}
+          }
+        }
+      }
+
+      console.log(
+        '[F2-ETAPA-A][CTA] bloco_cta lead=' +
+          leadId +
+          ' preenchido=' +
+          blocoCtaIa.preenchido +
+          ' chamadas_ia=' +
+          (blocoCtaIa.preenchido ? 1 : 0),
+      )
+
       return {
         status: 200,
         payload: {
@@ -1151,7 +1454,16 @@ onRecordAfterUpdateSuccess((e) => {
           artefatos_financeiros: pacote.parte_a.artefatos_financeiros,
           parte_a: pacote.parte_a,
           parte_b: null,
-          blocos_ia: { bloco_cta: { preenchido: false, requer_verificacao: true } },
+          blocos_ia: { bloco_cta: blocoCtaIa },
+          custo_ia_bloco_cta: {
+            funcao: 'fase2_etapa_a.bloco_cta',
+            chamadas: blocoCtaIa.preenchido ? 1 : 0,
+            registrada_em_ia_consumo: true,
+            tipo: 'fast',
+            tokens_entrada: null,
+            tokens_saida: null,
+            detalhe: 'ver logs_auditoria (CTA_IA_EXECUTADO_F2_ETAPA_A) e ia_consumo (dia atual).',
+          },
           avisos: normalizado.avisos || [],
           duracao_ms: Date.now() - T0,
         },
