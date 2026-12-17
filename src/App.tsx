@@ -35,6 +35,7 @@ import AdminMetrics from '@/pages/AdminMetrics'
 import AdminDivergencias from '@/pages/AdminDivergencias'
 import AdminUsersPage from '@/pages/AdminUsersPage'
 import AdminIngestao from '@/pages/AdminIngestao'
+import AdminPlano from '@/pages/AdminPlano'
 import ConversoesFase1 from '@/pages/ConversoesFase1'
 import RecuperarSenha from '@/pages/RecuperarSenha'
 import RedefinirSenha from '@/pages/RedefinirSenha'
@@ -112,6 +113,7 @@ const App = () => (
               <Route path="/admin/dashboard" element={<AdminDashboard />} />
               <Route path="/admin/leads" element={<AdminLeads />} />
               <Route path="/admin/conversoes" element={<ConversoesFase1 />} />
+              <Route path="/admin/plano" element={<AdminPlano />} />
               <Route path="/admin/convites" element={<AdminInvites />} />
               <Route path="/admin/logs" element={<AdminLogs />} />
               <Route path="/admin/metricas" element={<AdminMetrics />} />

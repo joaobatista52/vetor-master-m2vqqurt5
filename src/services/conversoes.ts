@@ -48,8 +48,25 @@ export const ROTULO_FASE_ORIGEM: Record<string, string> = {
  * EXIBIÇÃO — nunca reescritos. 'Ainda não sei' passa sem rótulo comercial
  * (é a escolha neutra do instrumento).
  */
+/**
+ * Mapa de normalização de typos conhecidos (decisão do titular 17/12/26):
+ * corrige NA LEITURA (exibição), nunca regrava o registro no banco.
+ * Hoje: "Híblido" (falta o r) gravado em respostas.plano_escolhido da lead
+ * Grupo Vida Clínica → tratado como "Híbrido" na cadeia de interesse.
+ */
+const NORMALIZACAO_TYPOS: Array<[RegExp, string]> = [
+  [/h[ií]blido/gi, 'híbrido'],
+  [/hibl[ií]do/gi, 'híbrido'],
+]
+
+export function normalizarTyposNivel(v?: string): string {
+  let s = (v || '').toString().trim()
+  for (const [rx, fix] of NORMALIZACAO_TYPOS) s = s.replace(rx, fix)
+  return s
+}
+
 export function rotuloNivel(v?: string): string {
-  const s = (v || '').toString().trim()
+  const s = normalizarTyposNivel(v).trim()
   if (!s) return '—'
   const low = s.toLowerCase()
   if (low.includes('saas')) return 'Plataforma (SaaS Puro)'
