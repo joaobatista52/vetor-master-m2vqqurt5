@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T22:39:34.772Z",
+  "generatedAt": "2026-12-17T22:55:37.280Z",
   "collections": [
     {
       "name": "users",
@@ -2301,6 +2301,24 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "tokens_entrada",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tokens_saida",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "custo_usd",
+          "type": "number",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [

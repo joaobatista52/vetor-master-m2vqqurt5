@@ -1305,7 +1305,8 @@ onRecordAfterUpdateSuccess((e) => {
           if (respCta) {
             medicaoCta.chamadas = 1
             try {
-              const usoCta = (respCta && (respCta.usage || respCta.uso)) || {}
+              const usoCta =
+                (respCta && (respCta.usage || respCta.uso)) || respCta.u || respCta.tokens || {}
               const tokInCta = Number(usoCta.input_tokens || usoCta.prompt_tokens) || null
               const tokOutCta = Number(usoCta.output_tokens || usoCta.completion_tokens) || null
               const custoCtaUsd =
@@ -1324,11 +1325,15 @@ onRecordAfterUpdateSuccess((e) => {
               const recCta = new Record($app.findCollectionByNameOrId('ia_consumo'))
               const agoraCta = new Date().toISOString()
               recCta.set('dia', agoraCta.substring(0, 10))
-              recCta.set('criado_em', agoraCta)
               recCta.set('tipo', 'fast')
               recCta.set('peso', 1)
               recCta.set('funcao', 'fase2_etapa_a.bloco_cta')
               recCta.set('lead_id', String(leadId || ''))
+              // F2 · ETAPA A — medição de custo conferível: ia_consumo é a
+              // FONTE (campos criados pela migration 0140). Logs espelham.
+              recCta.set('tokens_entrada', medicaoCta.tokens_entrada)
+              recCta.set('tokens_saida', medicaoCta.tokens_saida)
+              recCta.set('custo_usd', medicaoCta.custo_usd)
               $app.save(recCta)
             } catch (errCntCta) {
               console.log(
@@ -1460,9 +1465,11 @@ onRecordAfterUpdateSuccess((e) => {
             chamadas: blocoCtaIa.preenchido ? 1 : 0,
             registrada_em_ia_consumo: true,
             tipo: 'fast',
-            tokens_entrada: null,
-            tokens_saida: null,
-            detalhe: 'ver logs_auditoria (CTA_IA_EXECUTADO_F2_ETAPA_A) e ia_consumo (dia atual).',
+            tokens_entrada: medicaoCta.tokens_entrada,
+            tokens_saida: medicaoCta.tokens_saida,
+            custo_usd: medicaoCta.custo_usd,
+            detalhe:
+              'FONTE: ia_consumo (funcao=fase2_etapa_a.bloco_cta, dia atual) — conferível por consulta. logs_auditoria (CTA_IA_EXECUTADO_F2_ETAPA_A) espelha.',
           },
           avisos: normalizado.avisos || [],
           duracao_ms: Date.now() - T0,
