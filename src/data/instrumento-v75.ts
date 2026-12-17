@@ -12,10 +12,10 @@
  *  - expõe o pergunta_id de origem por resposta (o número oficial da pergunta,
  *    ex.: "1.1", "9.3", já usado como chave das respostas no desenho atual do
  *    questionário — o pipeline de execução não é alterado nesta rodada);
- *  - preserva as regras vigentes de anexos do App (3 grupos, RECOMENDADO,
- *    Word/PDF/Excel, sem imagens, 100 MB, até 15 arquivos por campo). Os limites
- *    de 25 MB / 1 arquivo por campo que constam no fim do documento V7.5 NÃO se
- *    aplicam.
+ *  - declara as regras vigentes de anexos do App (3 grupos — Financeiros dos
+ *    últimos 3 anos, Gerenciais, Sociedade e Complementares —, RECOMENDADO,
+ *    Word/PDF/Excel, sem imagens, 25 MB por arquivo, 1 arquivo por campo e sem
+ *    bloqueio do fluxo: documento faltante é obtido na Devolutiva).
  *
  * Regra do titular (trava 5.12): resposta sem pergunta_id de origem é
  * requer_verificacao, nunca resposta válida.
@@ -104,14 +104,11 @@ export function seloInstrumento(slugSetor: string, questionario: unknown): Instr
       regra: PERGUNTA_ID_REQUER_VERIFICACAO,
     },
     anexos: {
-      grupos: [
-        'Demonstrativos Econômico-Financeiros',
-        'Outros (Contrato Social, Acordo de Sócios, Organograma, Relatórios de Venda)',
-      ],
+      grupos: ['Financeiros dos últimos 3 anos', 'Gerenciais', 'Sociedade e Complementares'],
       status:
         'RECOMENDADO (balanço, DRE e fluxo: se faltarem, o objetivo é obtê-los na devolutiva)',
       regras_vigentes:
-        'Word/PDF/Excel, sem imagens, 100MB, até 15 arquivos por campo (regras do App prevalecem sobre limites do documento)',
+        'Word/PDF/Excel, sem imagens, 25 MB por arquivo, 1 arquivo por campo, sem bloqueio do fluxo (documento faltante é obtido na Devolutiva)',
     },
   }
 }

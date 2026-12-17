@@ -3588,7 +3588,9 @@ export const BLOCO_DOCUMENTACAO_FINAL = {
     itens: [
       'Formatos aceitos exclusivamente: Word (.doc, .docx), PDF (.pdf) e Excel (.xls, .xlsx).',
       'Imagens bloqueadas: Arquivos JPG, PNG, HEIC e imagens em geral não são aceitos.',
-      'Tamanho e quantidade: até 100 MB por arquivo e no máximo 15 arquivos por campo.',
+      'Tamanho: até 25 MB por arquivo.',
+      'Quantidade: 1 arquivo por campo (um arquivo por grupo de anexos).',
+      'Sem bloqueio: se faltar algum documento, o envio segue liberado — o objetivo é obtê-lo na Devolutiva.',
     ],
   },
   avisoRascunho:
@@ -3597,21 +3599,21 @@ export const BLOCO_DOCUMENTACAO_FINAL = {
     {
       id: 'financeiros',
       titulo:
-        'Demonstrativos Econômico-Financeiros — RECOMENDADOS (DRE, Balanço Patrimonial, Fluxo de Caixa)',
+        '1. Financeiros dos últimos 3 anos — RECOMENDADOS (DRE, Balanço Patrimonial, Fluxo de Caixa)',
       descricao:
-        'RECOMENDADOS (não obrigatórios no momento das respostas): Balanço Patrimonial, DRE gerencial ou contábil detalhada, Balancetes recentes e Fluxo de Caixa. Envie todos dos últimos 3 anos; se faltarem, o objetivo é obtê-los na Devolutiva.',
+        'RECOMENDADOS (não obrigatórios no momento das respostas): Balanço Patrimonial, DRE gerencial ou contábil detalhada, Balancetes recentes e Fluxo de Caixa — dos últimos 3 anos. Envie 1 arquivo (Word, PDF ou Excel, até 25 MB); se faltarem, o objetivo é obtê-los na Devolutiva.',
     },
     {
       id: 'gerenciais',
-      titulo: 'Relatórios Gerenciais',
+      titulo: '2. Gerenciais',
       descricao:
-        'Fluxo de Caixa Gerencial orçado vs. realizado, Relatórios de Vendas, Custos Operacionais, Margem por linha e Organograma.',
+        'Fluxo de Caixa Gerencial orçado vs. realizado, Relatórios de Vendas, Custos Operacionais, Margem por linha e Organograma. Envie 1 arquivo (Word, PDF ou Excel, até 25 MB); se faltar, o objetivo é obtê-lo na Devolutiva.',
     },
     {
       id: 'sociedade',
-      titulo: 'Sociedade e documentos complementares',
+      titulo: '3. Sociedade e Complementares',
       descricao:
-        'Itens sugeridos para envio: • Contrato Social/Estatuto (último consolidado) • Acordo de Cotistas/Acionistas; Código de Ética • Contratos de Câmbio • Planilha de Landed Cost; Outros que julgar adequado (PDF, Word ou Excel).',
+        'Itens sugeridos para envio: • Contrato Social/Estatuto (último consolidado) • Acordo de Cotistas/Acionistas; Código de Ética • Contratos de Câmbio • Planilha de Landed Cost; Outros que julgar adequado. Envie 1 arquivo (Word, PDF ou Excel, até 25 MB); se faltar, o objetivo é obtê-lo na Devolutiva.',
     },
   ] as GrupoAnexoConfig[],
   casoNaoVaAnexar: {

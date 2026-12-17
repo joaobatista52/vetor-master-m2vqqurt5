@@ -158,7 +158,7 @@ export default function ContactSheet() {
             rota="/questionario"
             corCamada="green"
             nomeTela="Questionário Estratégico"
-            legenda="12 setores, Etapas 1–11 + Etapa 12 Documentação & Anexos (3 grupos de anexos, Word/PDF/Excel, 100MB); cópia integral do PDF Consolidado 12 Setores V7.2."
+            legenda="12 setores, Etapas 1–11 + Etapa 12 Documentação & Anexos (3 grupos de anexos, Word/PDF/Excel, 25 MB/arquivo, 1 arquivo/campo); cópia integral do PDF Consolidado 12 Setores."
           >
             <MiniQuestionarioEstrategico />
           </CardItemContactSheet>
@@ -741,7 +741,7 @@ function MiniQuestionarioEstrategico() {
 
         {/* Nota da Etapa 12 Documentação */}
         <div className="bg-[#111A2E] p-1 rounded border border-[#24334F] text-[5.5px] text-[#8B98B4] flex items-center justify-between">
-          <span>Etapa 12: Anexos (Financeiros, Gerenciais, Societários • 100MB)</span>
+          <span>Etapa 12: Anexos (Financeiros, Gerenciais, Sociedade/Complementares • 25 MB)</span>
           <span className="text-[#3DDC74]">PDF Consolidado V7.2</span>
         </div>
       </div>

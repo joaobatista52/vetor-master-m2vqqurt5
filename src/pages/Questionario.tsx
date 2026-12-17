@@ -381,6 +381,7 @@ export default function Questionario() {
   })
 
   // Simulação de nomes de arquivos anexados nos 3 grupos do bloco final
+  // (regra V7.5: 1 arquivo por campo — cada estado guarda 0 ou 1 nome)
   const [anexosFinanceiros, setAnexosFinanceiros] = useState<string[]>([])
   const [anexosGerenciais, setAnexosGerenciais] = useState<string[]>([])
   const [anexosSociedade, setAnexosSociedade] = useState<string[]>([])
@@ -639,29 +640,37 @@ export default function Questionario() {
   }
 
   // Manipulação de arquivos fictícios no navegador (sem envio para rascunho local)
+  // Regra V7.5: 1 arquivo por campo, até 25 MB, somente Word/PDF/Excel — sem
+  // bloqueio do fluxo quando o lead não anexa.
+  const LIMITE_TAMANHO_ARQUIVO_BYTES = 25 * 1024 * 1024
   const handleFileSimulado = (
     grupo: 'financeiros' | 'gerenciais' | 'sociedade',
     fileList: FileList | null,
   ) => {
     if (!fileList || fileList.length === 0) return
-    const nomes: string[] = []
     const formatosValidos = ['.doc', '.docx', '.pdf', '.xls', '.xlsx']
-    for (let i = 0; i < fileList.length; i++) {
-      const file = fileList[i]
-      const ext = '.' + file.name.split('.').pop()?.toLowerCase()
-      if (formatosValidos.includes(ext)) {
-        nomes.push(file.name)
-      } else {
-        toast({
-          title: 'Formato não aceito',
-          description: `O arquivo ${file.name} foi recusado. Aceitos exclusivamente Word, PDF e Excel.`,
-          variant: 'destructive',
-        })
-      }
+    // 1 arquivo por campo: apenas o primeiro selecionado é considerado.
+    const file = fileList[0]
+    const ext = '.' + file.name.split('.').pop()?.toLowerCase()
+    if (!formatosValidos.includes(ext)) {
+      toast({
+        title: 'Formato não aceito',
+        description: `O arquivo ${file.name} foi recusado. Aceitos exclusivamente Word, PDF e Excel.`,
+        variant: 'destructive',
+      })
+      return
     }
-    if (grupo === 'financeiros') setAnexosFinanceiros((prev) => [...prev, ...nomes].slice(0, 15))
-    if (grupo === 'gerenciais') setAnexosGerenciais((prev) => [...prev, ...nomes].slice(0, 15))
-    if (grupo === 'sociedade') setAnexosSociedade((prev) => [...prev, ...nomes].slice(0, 15))
+    if (file.size > LIMITE_TAMANHO_ARQUIVO_BYTES) {
+      toast({
+        title: 'Arquivo acima do limite',
+        description: `O arquivo ${file.name} excede 25 MB. Envie um arquivo de até 25 MB.`,
+        variant: 'destructive',
+      })
+      return
+    }
+    if (grupo === 'financeiros') setAnexosFinanceiros([file.name])
+    if (grupo === 'gerenciais') setAnexosGerenciais([file.name])
+    if (grupo === 'sociedade') setAnexosSociedade([file.name])
   }
 
   // Submissão Final do Questionário (Etapa 12)
@@ -1667,16 +1676,16 @@ export default function Questionario() {
                         </p>
                       </div>
 
-                      {/* Botão de Selecionar/Anexar Arquivos */}
+                      {/* Botão de Selecionar/Anexar Arquivo (1 por campo) */}
                       <div>
                         <label className="inline-flex items-center gap-2 px-4 py-2 rounded-[3px] bg-[#0066CC] hover:bg-[#22B14C] text-white text-xs font-semibold cursor-pointer transition-colors shadow">
                           <Upload className="w-3.5 h-3.5" />
-                          <span>Clique para selecionar ou anexar arquivos</span>
+                          <span>Clique para selecionar 1 arquivo (Word, PDF ou Excel)</span>
                           <input
                             type="file"
-                            multiple
                             accept=".doc,.docx,.pdf,.xls,.xlsx"
                             className="hidden"
+                            aria-label={`Anexar 1 arquivo para ${grupo.titulo}`}
                             onChange={(e) =>
                               handleFileSimulado(
                                 grupo.id as 'financeiros' | 'gerenciais' | 'sociedade',
@@ -1687,7 +1696,7 @@ export default function Questionario() {
                         </label>
                       </div>
 
-                      {/* Lista de Arquivos ou Mensagem Padrão Literal */}
+                      {/* Arquivo anexado ou Mensagem Padrão Literal */}
                       {listaArquivos.length === 0 ? (
                         <p className="text-xs text-[#8B98B4] italic">
                           Nenhum arquivo anexado ainda neste grupo.
@@ -1695,7 +1704,7 @@ export default function Questionario() {
                       ) : (
                         <div className="space-y-1 pt-1">
                           <span className="text-[11px] uppercase tracking-wider text-[#5B9DFF] font-semibold block">
-                            Arquivos selecionados ({listaArquivos.length}/15):
+                            Arquivo selecionado:
                           </span>
                           <div className="flex flex-wrap gap-1.5">
                             {listaArquivos.map((nome, i) => (

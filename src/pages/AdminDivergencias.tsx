@@ -118,7 +118,7 @@ export const DIVERGENCIAS_GATE_0B: DivergenciaItem[] = [
     numero: 10,
     divergencia: 'Ordem das etapas finais divergia do PDF (documentação antes de Próximos Passos).',
     correcao:
-      'Etapa 11 = Seção 9 — Próximos Passos (9.1–9.4); Etapa 12 = Documentação Adicional & Anexos (págs. 44–45: 3 grupos, Word/PDF/Excel, 100MB, 15 arquivos, sem bloqueio de envio, LGPD) com submissão final; rascunhos antigos migrados automaticamente.',
+      'Etapa 11 = Seção 9 — Próximos Passos (9.1–9.4); Etapa 12 = Documentação Adicional & Anexos (págs. 44–45: 3 grupos, Word/PDF/Excel, 25 MB por arquivo, 1 arquivo por campo, sem bloqueio de envio, LGPD) com submissão final; rascunhos antigos migrados automaticamente.',
     status: 'Corrigida',
     versao: 'v0.0.84/85',
   },
@@ -409,7 +409,7 @@ export const REVALIDACAO_DELTA_GATE_0: RevalidacaoDeltaItem[] = [
     secao: 'Gate 0 Delta #3',
     calibracao: 'Bloco Final de Documentação nos 12 Setores',
     regra:
-      'Sem menções a "obrigatório" ou "opcional" sobre documentos; formatos exclusivos Word (.doc, .docx), PDF (.pdf) e Excel (.xls, .xlsx); imagens bloqueadas; 100MB por arquivo e 15 arquivos/campo; 3 grupos de anexos; LGPD.',
+      'Sem menções a "obrigatório" ou "opcional" sobre documentos; formatos exclusivos Word (.doc, .docx), PDF (.pdf) e Excel (.xls, .xlsx); imagens bloqueadas; 25 MB por arquivo e 1 arquivo por campo; 3 grupos de anexos; sem bloqueio do fluxo; LGPD.',
     conformidadeApp:
       'Paridade Total. Constante BLOCO_DOCUMENTACAO_FINAL presente nos 12 setores; zero ocorrências de "obrigatório"/"opcional" em labels/badges.',
     status: 'Conforme',
@@ -600,7 +600,7 @@ export const MARKDOWN_LOG_DIVERGENCIAS = `# Log de Divergências — Paridade V7
 | 07 | Trading 1.9 sem a complementação da política de repasse. | Campo condicional incluído — quando "Sim", textarea literal "Em caso afirmativo, descreva a política: critérios, percentuais e forma de repasse (ex.: …)" — obrigatória antes de avançar. | ✅ Corrigida (v0.0.84/85) |
 | 08 | Trading 1.10 continha a palavra "não" (erro do PDF, já corrigido nele). | Enunciado alinhado ao PDF corrigido. | ✅ Corrigida (v0.0.84/85) |
 | 09 | Trading 1.13 sem a subpergunta condicional. | Quando "Não": "Em caso negativo, as operações são estruturadas como Importação por Encomenda? ( ) Sim ( ) Não". | ✅ Corrigida (v0.0.84/85) |
-| 10 | Ordem das etapas finais divergia do PDF (documentação antes de Próximos Passos). | Etapa 11 = Seção 9 — Próximos Passos (9.1–9.4); Etapa 12 = Documentação Adicional & Anexos (págs. 44–45: 3 grupos, Word/PDF/Excel, 100MB, 15 arquivos, sem bloqueio de envio, LGPD) com submissão final; rascunhos antigos migrados automaticamente. | ✅ Corrigida (v0.0.84/85) |
+| 10 | Ordem das etapas finais divergia do PDF (documentação antes de Próximos Passos). | Etapa 11 = Seção 9 — Próximos Passos (9.1–9.4); Etapa 12 = Documentação Adicional & Anexos (págs. 44–45: 3 grupos, Word/PDF/Excel, 25 MB por arquivo, 1 arquivo por campo, sem bloqueio de envio, LGPD) com submissão final; rascunhos antigos migrados automaticamente. | ✅ Corrigida (v0.0.84/85) |
 | 11 | Onda 2 — Skill "Roteiro de Execução 13 Prompts": Anexo B na versão anterior à correção de 16/10/2026. | Atualizado para o padrão canônico A9: tabela EREC com colunas Ação (Eliminar/Reduzir/Elevar/Criar) | Item de Intervenção | Base Conclusiva + Dimensão setorial adicional. Versão aplicada seguiu a descrição canônica da especificação, pendente de conferência literal pelo expert. | ✅ Corrigida (Onda 2 / Migração 0067) |
 | 12 | Onda 2 — Canal de Mensageria: Envio por WhatsApp não suportado nesta plataforma. | Cadência e teasers de nutrição (D+3/D+10/D+25) enviados via e-mail transacional ($mails). Limitação de plataforma registrada para decisão do expert fora do app. | ⚠️ Mitigada / Documentada |
 
