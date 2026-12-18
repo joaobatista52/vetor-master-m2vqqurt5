@@ -161,6 +161,11 @@ globalThis.$ponteFormato1E3A2 = (function () {
   ]
   const PADRAO_PERGUNTA = /_\d+_\d+/
   const PADRAO_CHAVE_NUMERICA = /^\d+$/
+  // FORMATO 1 Rev.2: cabeçalho do bloco secoes = metadados, nunca seção; a
+  // validação continua aceitando ambos os formatos (dossiê sem cabeçalho é
+  // LEGADO — marcado a jusante em tempo de leitura, nunca reescrito aqui).
+  const CHAVES_CABECALHO_REV2 = ['instrumento_versao', 'instrumento_hash']
+  const PADRAO_PERGUNTA_ID_REV2 = /^[^.]+\.[^.]+\.[^.]+$/
 
   // ---------- DETETOR DE BYTES — TRÊS FORMAS DO CAMPO JSON NA JSVM ----------
   // (a) bytes/arranjo com propriedade length numérica (todos os índices
@@ -338,7 +343,7 @@ globalThis.$ponteFormato1E3A2 = (function () {
         delete secoes[chave]
         continue
       }
-      if (PADRAO_PERGUNTA.test(chave)) validasPergunta++
+      if (PADRAO_PERGUNTA.test(chave) || PADRAO_PERGUNTA_ID_REV2.test(chave)) validasPergunta++
     }
     return { validasPergunta: validasPergunta, rejeitadas: rejeitadas }
   }
@@ -346,7 +351,8 @@ globalThis.$ponteFormato1E3A2 = (function () {
   // Extrai seções de pergunta de um mapa de respostas (aninhado no payload ou
   // da coluna respostas). INTERPRETAÇÃO DECLARADA (E3-A rev.2): cada seção de
   // pergunta é gravada como objeto { resposta: <valor original> } — satisfaz a
-  // regra (ii) sem inventar dados.
+  // regra (ii) sem inventar dados. Rev.2: chaves de pergunta_id composto
+  // (setor.secao.item) e de cabeçalho também são reconhecidas.
   function extrairSecoesDeRespostas(mapaRespostas) {
     const secoes = {}
     if (!mapaRespostas || typeof mapaRespostas !== 'object' || Array.isArray(mapaRespostas))
@@ -354,7 +360,9 @@ globalThis.$ponteFormato1E3A2 = (function () {
     const chaves = Object.keys(mapaRespostas)
     for (let i = 0; i < chaves.length; i++) {
       const chave = chaves[i]
-      if (typeof chave !== 'string' || !PADRAO_PERGUNTA.test(chave)) continue
+      if (CHAVES_CABECALHO_REV2.indexOf(chave) !== -1) continue // Rev.2: metadados de cabeçalho, nunca seção
+      if (typeof chave !== 'string') continue
+      if (!PADRAO_PERGUNTA.test(chave) && !PADRAO_PERGUNTA_ID_REV2.test(chave)) continue
       if (mapaRespostas[chave] === undefined || mapaRespostas[chave] === null) continue
       secoes[chave] = { resposta: mapaRespostas[chave] }
     }
@@ -477,11 +485,14 @@ globalThis.$ponteFormato1E3A2 = (function () {
         Object.keys(conteudo).length === 0
       )
         continue
+      if (CHAVES_CABECALHO_REV2.indexOf(chave) !== -1) continue // Rev.2: metadados de cabeçalho, nunca seção
       secoes[chave] = conteudo
     }
     if (p.secoes && typeof p.secoes === 'object' && !Array.isArray(p.secoes)) {
       const chavesS = Object.keys(p.secoes)
       for (let j = 0; j < chavesS.length; j++) {
+        // Rev.2: chaves de cabeçalho dentro de secoes são metadados — nunca seção.
+        if (CHAVES_CABECALHO_REV2.indexOf(chavesS[j]) !== -1) continue
         secoes[chavesS[j]] = p.secoes[chavesS[j]]
       }
     }
@@ -589,6 +600,11 @@ onRecordUpdateRequest((e) => {
   ]
   const PADRAO_PERGUNTA = /_\d+_\d+/
   const PADRAO_CHAVE_NUMERICA = /^\d+$/
+  // FORMATO 1 Rev.2: cabeçalho do bloco secoes = metadados, nunca seção; a
+  // validação continua aceitando ambos os formatos (dossiê sem cabeçalho é
+  // LEGADO — marcado a jusante em tempo de leitura, nunca reescrito aqui).
+  const CHAVES_CABECALHO_REV2 = ['instrumento_versao', 'instrumento_hash']
+  const PADRAO_PERGUNTA_ID_REV2 = /^[^.]+\.[^.]+\.[^.]+$/
 
   // ---------- DETETOR DE BYTES — TRÊS FORMAS DO CAMPO JSON NA JSVM ----------
   // (a) bytes/arranjo com propriedade length numérica (todos os índices
@@ -760,7 +776,7 @@ onRecordUpdateRequest((e) => {
         delete secoes[chave]
         continue
       }
-      if (PADRAO_PERGUNTA.test(chave)) validasPergunta++
+      if (PADRAO_PERGUNTA.test(chave) || PADRAO_PERGUNTA_ID_REV2.test(chave)) validasPergunta++
     }
     return { validasPergunta: validasPergunta, rejeitadas: rejeitadas }
   }
@@ -772,7 +788,9 @@ onRecordUpdateRequest((e) => {
     const chaves = Object.keys(mapaRespostas)
     for (let i = 0; i < chaves.length; i++) {
       const chave = chaves[i]
-      if (typeof chave !== 'string' || !PADRAO_PERGUNTA.test(chave)) continue
+      if (CHAVES_CABECALHO_REV2.indexOf(chave) !== -1) continue // Rev.2: metadados de cabeçalho, nunca seção
+      if (typeof chave !== 'string') continue
+      if (!PADRAO_PERGUNTA.test(chave) && !PADRAO_PERGUNTA_ID_REV2.test(chave)) continue
       if (mapaRespostas[chave] === undefined || mapaRespostas[chave] === null) continue
       secoes[chave] = { resposta: mapaRespostas[chave] }
     }
@@ -1207,6 +1225,8 @@ onRecordUpdateRequest((e) => {
     for (let i = 0; i < chavesPayload.length; i++) {
       const chave = chavesPayload[i]
       if (CHAVES_NAO_SECAO.indexOf(chave) !== -1) continue
+      // Rev.2: chaves de cabeçalho do bloco secoes são metadados — nunca seção.
+      if (CHAVES_CABECALHO_REV2.indexOf(chave) !== -1) continue
       const conteudo = p[chave]
       if (conteudo === undefined || conteudo === null) continue
       if (
@@ -1220,6 +1240,8 @@ onRecordUpdateRequest((e) => {
     if (p.secoes && typeof p.secoes === 'object' && !Array.isArray(p.secoes)) {
       const chavesS = Object.keys(p.secoes)
       for (let j = 0; j < chavesS.length; j++) {
+        // Rev.2: chaves de cabeçalho dentro de secoes são metadados — nunca seção.
+        if (CHAVES_CABECALHO_REV2.indexOf(chavesS[j]) !== -1) continue
         secoes[chavesS[j]] = p.secoes[chavesS[j]]
       }
     }
@@ -1275,9 +1297,50 @@ onRecordUpdateRequest((e) => {
     // funcionando para quem já a usa — apenas o ponto de chamada muda.
     const classificacao = classificarAnexosFusionadoRI(p, ctx)
 
+    // FORMATO 1 Rev.2: o cabeçalho (instrumento_versao + instrumento_hash) é
+    // transportado UMA vez, no nível do objeto formato1 — nunca como seção e
+    // nunca injetado nas respostas. Fonte: chaves de topo do payload ou dentro
+    // do bloco secoes do payload. Sua ausência é permitida (dossiê LEGADO).
+    const cabecalhoRev2 = {}
+    const fontesCabecalho = [p, p.secoes && typeof p.secoes === 'object' ? p.secoes : {}]
+    for (let f = 0; f < fontesCabecalho.length; f++) {
+      const fonteCab = fontesCabecalho[f] || {}
+      for (let c = 0; c < CHAVES_CABECALHO_REV2.length; c++) {
+        const chaveCab = CHAVES_CABECALHO_REV2[c]
+        const valorCab = fonteCab[chaveCab]
+        if (
+          cabecalhoRev2[chaveCab] === undefined &&
+          typeof valorCab === 'string' &&
+          valorCab.trim() !== ''
+        ) {
+          cabecalhoRev2[chaveCab] = valorCab.trim()
+        }
+      }
+    }
+    if (cabecalhoRev2.instrumento_versao || cabecalhoRev2.instrumento_hash) {
+      // anexado apenas quando presente — legado segue sem cabeçalho, intocado.
+      return {
+        ok: true,
+        formato1: {
+          dossie: dossie,
+          cliente: cliente,
+          secoes: secoes,
+          anexos: classificacao.anexos,
+          instrumento_versao: cabecalhoRev2.instrumento_versao || null,
+          instrumento_hash: cabecalhoRev2.instrumento_hash || null,
+        },
+        anexos_fora: classificacao.fora,
+      }
+    }
+
     return {
       ok: true,
-      formato1: { dossie: dossie, cliente: cliente, secoes: secoes, anexos: classificacao.anexos },
+      formato1: {
+        dossie: dossie,
+        cliente: cliente,
+        secoes: secoes,
+        anexos: classificacao.anexos,
+      },
       anexos_fora: classificacao.fora,
     }
   }

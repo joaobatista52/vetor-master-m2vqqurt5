@@ -130,6 +130,12 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
     }
 
     // Aurora: Formato 1 válido = 4 chaves + ≥20 seções no padrão _n_n.
+    // FORMATO 1 Rev.2: seção no padrão pergunta_id composto (setor.secao.item)
+    // TAMBÉM conta como pergunta válida; chaves de cabeçalho (instrumento_versao/
+    // instrumento_hash) são metadados e nunca contam como seção. Dossiê legado
+    // (padrão _n_n) continua válido — nada aqui reescreve dados armazenados.
+    const CHAVES_CABECALHO_REV2 = ['instrumento_versao', 'instrumento_hash']
+    const PADRAO_PERGUNTA_ID_REV2 = /^[^.]+\.[^.]+\.[^.]+$/
     const secoesFormato1Validas = (fc) => {
       if (!fc || typeof fc !== 'object' || Array.isArray(fc)) return false
       for (let i = 0; i < CHAVES_FORMATO1.length; i++) {
@@ -139,7 +145,9 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
       const chavesSecoes = Object.keys(fc.secoes)
       let perguntas = 0
       for (let j = 0; j < chavesSecoes.length; j++) {
-        if (PADRAO_PERGUNTA.test(chavesSecoes[j])) perguntas++
+        const chaveS = chavesSecoes[j]
+        if (CHAVES_CABECALHO_REV2.indexOf(chaveS) !== -1) continue // Rev.2: metadados
+        if (PADRAO_PERGUNTA.test(chaveS) || PADRAO_PERGUNTA_ID_REV2.test(chaveS)) perguntas++
       }
       return perguntas >= MIN_PERGUNTAS_FORMATO1_VALIDO
     }
@@ -529,12 +537,21 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
       }
       // (i) Seções = chaves de pergunta _n_n do objeto respostas. Chaves de controle e
       // cadastro NÃO viram seção (lista de exclusão cumprida por construção).
+      // FORMATO 1 Rev.2: instrumento_versao/instrumento_hash (cabeçalho do bloco
+      // secoes, uma declaração única) e chaves de pergunta_id composto
+      // (setor.secao.item) são lidos como metadados — nunca viram seção; dossiê
+      // sem cabeçalho/pergunta_id é LEGADO, marcado a jusante em tempo de
+      // leitura/compilação — o dados_completos armazenado NUNCA é reescrito
+      // (Beatek legado/intocada, idempotência 0→1).
+      const CHAVES_CABECALHO_REV2 = ['instrumento_versao', 'instrumento_hash']
+      const PADRAO_PERGUNTA_ID_REV2 = /^[^.]+\.[^.]+\.[^.]+$/
       const secoes = {}
       const resp = obj(p.respostas)
       const chavesResp = Object.keys(resp)
       for (let r = 0; r < chavesResp.length; r++) {
         const k = chavesResp[r]
-        if (!PADRAO_PERGUNTA.test(k)) continue
+        if (CHAVES_CABECALHO_REV2.indexOf(k) !== -1) continue // Rev.2: metadados de cabeçalho
+        if (!PADRAO_PERGUNTA.test(k) && !PADRAO_PERGUNTA_ID_REV2.test(k)) continue
         if (resp[k] === undefined || resp[k] === null) continue
         secoes[k] = { resposta: resp[k] }
       }
@@ -586,35 +603,57 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
       const classificacaoRH = classificarAnexosFusionadoRH(p, ctx)
       const anexos = classificacaoRH.anexos
       const fora = classificacaoRH.fora
-      return {
-        ok: true,
-        formato1: {
-          dossie: {
-            id: dossieId,
-            protocolo: str(p.protocolo || meta.protocolo || ctx.protocolo),
-            criado_em: dossieCriadoEm || null,
-            formato_interesse: str(p.formato_interesse || ctx.formato_interesse),
-          },
-          // (ii) cliente: REGISTRO gravado prevalece sobre o payload — o payload é
-          // consultado APENAS quando o campo estiver presente nele (p.X || ctx.X).
-          cliente: {
-            razao_social: str(p.razao_social || ctx.razao_social),
-            cnpj: str(p.cnpj || ctx.cnpj),
-            respondente: str(p.nome_completo || p.responsavel_envio || ctx.nome_completo),
-            cargo: str(p.cargo || ctx.cargo),
-            email: str(p.email || ctx.email),
-            whatsapp: str(p.whatsapp || ctx.whatsapp),
-            setor: str(p.setor || ctx.setor),
-            segmento: str(p.segmento || ctx.segmento),
-            autorizacao_devolutiva: str(p.autorizacao_devolutiva || ctx.autorizacao_devolutiva),
-            formato_interesse: str(p.formato_interesse || ctx.formato_interesse),
-            versao_questionario: str(p.versao_questionario || meta.versao_questionario || 'V7.2'),
-          },
-          secoes: secoes,
-          anexos: anexos,
+      // FORMATO 1 Rev.2: cabeçalho (instrumento_versao + instrumento_hash)
+      // transportado UMA vez no nível do objeto formato1 — fonte: chave de topo
+      // do payload ou dentro do bloco secoes. Ausente ⇒ dossiê legado (sem
+      // invenção de versão/hash; nada reescreve dados armazenados).
+      const secoesPayloadRev2 = p.secoes && typeof p.secoes === 'object' ? p.secoes : {}
+      const instrumentoVersaoRev2 =
+        (typeof p.instrumento_versao === 'string' && p.instrumento_versao.trim() !== ''
+          ? p.instrumento_versao.trim()
+          : undefined) ||
+        (typeof secoesPayloadRev2.instrumento_versao === 'string' &&
+        secoesPayloadRev2.instrumento_versao.trim() !== ''
+          ? secoesPayloadRev2.instrumento_versao.trim()
+          : undefined)
+      const instrumentoHashRev2 =
+        (typeof p.instrumento_hash === 'string' && p.instrumento_hash.trim() !== ''
+          ? p.instrumento_hash.trim()
+          : undefined) ||
+        (typeof secoesPayloadRev2.instrumento_hash === 'string' &&
+        secoesPayloadRev2.instrumento_hash.trim() !== ''
+          ? secoesPayloadRev2.instrumento_hash.trim()
+          : undefined)
+      const formato1Rev2 = {
+        dossie: {
+          id: dossieId,
+          protocolo: str(p.protocolo || meta.protocolo || ctx.protocolo),
+          criado_em: dossieCriadoEm || null,
+          formato_interesse: str(p.formato_interesse || ctx.formato_interesse),
         },
-        anexos_fora: fora,
+        // (ii) cliente: REGISTRO gravado prevalece sobre o payload — o payload é
+        // consultado APENAS quando o campo estiver presente nele (p.X || ctx.X).
+        cliente: {
+          razao_social: str(p.razao_social || ctx.razao_social),
+          cnpj: str(p.cnpj || ctx.cnpj),
+          respondente: str(p.nome_completo || p.responsavel_envio || ctx.nome_completo),
+          cargo: str(p.cargo || ctx.cargo),
+          email: str(p.email || ctx.email),
+          whatsapp: str(p.whatsapp || ctx.whatsapp),
+          setor: str(p.setor || ctx.setor),
+          segmento: str(p.segmento || ctx.segmento),
+          autorizacao_devolutiva: str(p.autorizacao_devolutiva || ctx.autorizacao_devolutiva),
+          formato_interesse: str(p.formato_interesse || ctx.formato_interesse),
+          versao_questionario: str(p.versao_questionario || meta.versao_questionario || 'V7.2'),
+        },
+        secoes: secoes,
+        anexos: anexos,
       }
+      if (instrumentoVersaoRev2 || instrumentoHashRev2) {
+        formato1Rev2.instrumento_versao = instrumentoVersaoRev2 || null
+        formato1Rev2.instrumento_hash = instrumentoHashRev2 || null
+      }
+      return { ok: true, formato1: formato1Rev2, anexos_fora: fora }
     }
 
     // ---------- AUTENTICAÇÃO (401 antes de ler o corpo) ----------

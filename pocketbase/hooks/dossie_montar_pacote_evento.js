@@ -1034,6 +1034,27 @@ onRecordAfterUpdateSuccess((e) => {
       }
     }
 
+    // ===== FORMATO 1 Rev.2 — CABEÇALHO do bloco secoes + pergunta_id composto =====
+    // docs/ESPECIFICACAO_FORMATO1_SECOES.md (espelho V1.0): instrumento_versao +
+    // instrumento_hash são declarados UMA vez no CABEÇALHO do bloco secoes ("um
+    // fato, uma declaração"). São metadados, não seções: lidos aqui e NUNCA
+    // tratados como seção. pergunta_id composto = setor.secao.item. Dossiê sem
+    // cabeçalho/pergunta_id é LEGADO — marcado em tempo de leitura/compilação;
+    // o dados_completos armazenado NUNCA é reescrito (Beatek legado/intocada,
+    // idempotência 0→1 e chavesFormato1Presentes preservadas).
+    const CHAVES_CABECALHO_REV2 = ['instrumento_versao', 'instrumento_hash']
+    const PADRAO_PERGUNTA_ID_REV2 = /^[^.]+\.[^.]+\.[^.]+$/
+    const cabecalhoRev2Evt = {}
+    for (let h = 0; h < CHAVES_CABECALHO_REV2.length; h++) {
+      const chaveCab = CHAVES_CABECALHO_REV2[h]
+      const valorCab = fcSecoes ? fcSecoes[chaveCab] : undefined
+      if (typeof valorCab === 'string' && valorCab.trim() !== '') {
+        cabecalhoRev2Evt[chaveCab] = valorCab.trim()
+      }
+    }
+    const cabecalhoRev2Presente =
+      !!cabecalhoRev2Evt.instrumento_versao && !!cabecalhoRev2Evt.instrumento_hash
+
     // Seções (mesma canonicalização case-insensitive do POST /dossie/normalizar)
     const NOMES_CANONICOS_E3 = [
       'estrategia',
@@ -1050,6 +1071,8 @@ onRecordAfterUpdateSuccess((e) => {
     const chavesSecoesE3 = Object.keys(fcSecoes || {})
     for (let i = 0; i < chavesSecoesE3.length; i++) {
       const chave = chavesSecoesE3[i]
+      // Rev.2: chaves do CABEÇALHO do bloco secoes são metadados — nunca seção.
+      if (CHAVES_CABECALHO_REV2.indexOf(chave) !== -1) continue
       const conteudo = fcSecoes[chave]
       const chaveNorm = String(chave).trim().toLowerCase()
       let nomeCanonico = chaveNorm
@@ -1073,6 +1096,16 @@ onRecordAfterUpdateSuccess((e) => {
       } else {
         perguntas = { _valor: conteudo }
       }
+      // Rev.2: contagem declarativa de pergunta_id composto (setor.secao.item) —
+      // na própria chave da seção ou nas respostas internas. Leitura apenas:
+      // nunca reescreve o dados_completos armazenado.
+      let totalPerguntaIdRev2 = PADRAO_PERGUNTA_ID_REV2.test(chave) ? 1 : 0
+      if (totalPerguntaIdRev2 === 0 && perguntas && typeof perguntas === 'object') {
+        const chavesPerg = Object.keys(perguntas)
+        for (let p2 = 0; p2 < chavesPerg.length; p2++) {
+          if (PADRAO_PERGUNTA_ID_REV2.test(chavesPerg[p2])) totalPerguntaIdRev2++
+        }
+      }
       secoesNormalizadasE3.push({
         chave_original: chave,
         nome: nomeCanonico,
@@ -1084,7 +1117,22 @@ onRecordAfterUpdateSuccess((e) => {
         perguntas: perguntas,
         total_perguntas:
           perguntas && typeof perguntas === 'object' ? Object.keys(perguntas).length : 0,
+        total_perguntas_com_pergunta_id: totalPerguntaIdRev2,
+        legado: totalPerguntaIdRev2 === 0,
       })
+    }
+    // Rev.2 — marcação legado em tempo de leitura (verificação declarativa,
+    // Tabela 5.1 server-side; o dados_completos armazenado permanece intocado).
+    let secoesSemPerguntaIdRev2 = 0
+    for (let s2 = 0; s2 < secoesNormalizadasE3.length; s2++) {
+      if (secoesNormalizadasE3[s2].legado) secoesSemPerguntaIdRev2++
+    }
+    const formato1Rev2 = {
+      cabecalho_presente: cabecalhoRev2Presente,
+      instrumento_versao: cabecalhoRev2Evt.instrumento_versao || null,
+      instrumento_hash: cabecalhoRev2Evt.instrumento_hash || null,
+      secoes_sem_pergunta_id: secoesSemPerguntaIdRev2,
+      legado: !cabecalhoRev2Presente || secoesSemPerguntaIdRev2 === secoesNormalizadasE3.length,
     }
     if (secoesNormalizadasE3.length === 0) {
       return {
@@ -1127,8 +1175,24 @@ onRecordAfterUpdateSuccess((e) => {
       nivel: nivelInfo,
       secoes: secoesNormalizadasE3,
       total_secoes: secoesNormalizadasE3.length,
+      formato1_rev2: formato1Rev2,
       dados_completos: fc,
       avisos: [],
+    }
+    // Rev.2: aviso declarativo quando o dossiê é legado (sem cabeçalho ou sem
+    // pergunta_id em todas as seções). Nunca reescreve dados_completos.
+    if (formato1Rev2.legado) {
+      normalizado.avisos.push(
+        'FORMATO1_LEGADO: ' +
+          (formato1Rev2.cabecalho_presente
+            ? 'cabeçalho Rev.2 presente'
+            : 'cabeçalho Rev.2 (instrumento_versao/instrumento_hash) ausente no bloco secoes') +
+          ' e ' +
+          formato1Rev2.secoes_sem_pergunta_id +
+          '/' +
+          secoesNormalizadasE3.length +
+          ' seções sem pergunta_id composto — dossiê marcado legado em tempo de leitura; dados_completos armazenado permanece intocado.',
+      )
     }
 
     const nivel = normalizado.nivel.nivel
