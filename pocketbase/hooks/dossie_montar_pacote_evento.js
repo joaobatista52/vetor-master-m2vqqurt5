@@ -620,6 +620,20 @@ onRecordAfterUpdateSuccess((e) => {
           return !!conv
         })()
         const ehModoCtaE3A2 = !leadConvertidaE3A2
+        // PARTE 2-A — PORTÃO CTA LEVE: estado do portão exposto à rota (usado no
+        // payload da resposta do modo CTA, ~l.1640). Declarado ANTES da chamada
+        // de montarPacoteV2E3A2; a função da montagem lê e preenche (variáveis
+        // de escopo da função externa — padrão do arquivo).
+        let portaoEstadoEvt = {
+          qualificada: true,
+          criterios: {
+            respostas_validas: true,
+            total_perguntas_validas: 0,
+            lead_nao_processada: true,
+            rastreabilidade: 'ausente',
+          },
+          avisos: [],
+        }
         if (ehModoCtaE3A2) {
           // ===== PARTE 2-A — PORTÃO CTA LEVE (docs/ESPECIFICACAO_FORMATO1_SECOES.md,
           // espelho V1.0): no modo CTA pré-conversão a montagem é QUALIFICADA com
@@ -629,7 +643,9 @@ onRecordAfterUpdateSuccess((e) => {
           // FORMATO1_LEGADO (nunca bloqueado). O portão Formato 1 Rev.2 completo
           // permanece ABSOLUTO para o pacote completo pós-conversão (nada muda
           // abaixo, no ramo completo). NUNCA reescreve dados_completos armazenado
-          // (Beatek intocada — leitura apenas).
+          // (Beatek intocada — leitura apenas). O estado do portão (critérios +
+          // avisos) fica em `portaoEstadoEvt` (l.627, escopo da rota) — a rota
+          // preenche ANTES da montagem e o usa no payload (portao_cta).
           const respostaFormato1Evt = (normalizado && normalizado.dados_completos) || null
           const chavesF1Evt =
             respostaFormato1Evt &&
@@ -671,6 +687,18 @@ onRecordAfterUpdateSuccess((e) => {
           }
           if (!temPerguntaIdEvt && !legadoEvt) {
             avisosCtaEvt.push('PERGUNTA_ID_AUSENTE_CTA')
+          }
+          // PARTE 2-A — expõe o estado real do portão (criterios + avisos) para a
+          // rota via `portaoEstadoEvt` (escopo da função externa, l.627).
+          portaoEstadoEvt = {
+            qualificada: !!chavesF1Evt && temRespostasValidasEvt && !processadaEvt,
+            criterios: {
+              respostas_validas: temRespostasValidasEvt,
+              total_perguntas_validas: totalPerguntasValidasEvt,
+              lead_nao_processada: !processadaEvt,
+              rastreabilidade: temPerguntaIdEvt ? 'pergunta_id' : legadoEvt ? 'legado' : 'ausente',
+            },
+            avisos: avisosCtaEvt,
           }
           const ctaQualificada = !!chavesF1Evt && temRespostasValidasEvt && !processadaEvt
           if (!ctaQualificada) {
@@ -1637,18 +1665,9 @@ onRecordAfterUpdateSuccess((e) => {
             detalhe:
               'FONTE: ia_consumo (funcao=fase2_etapa_a.bloco_cta, dia atual) — conferível por consulta. logs_auditoria (CTA_IA_EXECUTADO_F2_ETAPA_A) espelha.',
           },
-          avisos: (normalizado.avisos || []).concat(avisosCtaEvt),
+          avisos: (normalizado.avisos || []).concat(portaoEstadoEvt.avisos),
           formato1_rev2: normalizado.formato1_rev2 || null,
-          portao_cta: {
-            qualificada: true,
-            criterios: {
-              respostas_validas: temRespostasValidasEvt,
-              total_perguntas_validas: totalPerguntasValidasEvt,
-              lead_nao_processada: !processadaEvt,
-              rastreabilidade: temPerguntaIdEvt ? 'pergunta_id' : legadoEvt ? 'legado' : 'ausente',
-            },
-            avisos: avisosCtaEvt,
-          },
+          portao_cta: portaoEstadoEvt,
           duracao_ms: Date.now() - T0,
         },
       }

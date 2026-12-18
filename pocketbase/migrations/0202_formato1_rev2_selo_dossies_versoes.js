@@ -1,39 +1,59 @@
 /// <reference path="../pb_data/types.d.ts" />
 // 0202 — PARTE 2-A Rev.2 — CORRETIVA: campos do selo Rev.2 em dossies_versoes
 //
-// Contexto: 0201 foi aplicada (list_migrations) mas os campos NÃO constam no
-// schema vivo (db_show_schema: dossies_versoes segue só com lead/versao/
-// dados_entrada/motivo/criado_por/created) — a gravação do selo Rev.2 pela
-// PARTE 1 (POST /dossie/normalizar, hooks de montagem) falharia em campo
-// inexistente. Reaplica a mesma definição declarativa de 0200/0201, agora
-// verificando o estado real do campo pós-save (o getByName do fields pode
-// divergir do persistido — lição da 0201).
-// Idempotente: no-op se o campo já existir; no-op em banco vazio.
+// Contexto: 0200/0201 constam como "applied" (list_migrations) mas os campos
+// NÃO materializaram no schema vivo (db_show_schema: dossies_versoes segue só
+// com lead/versao/dados_entrada/motivo/criado_por/created) — a gravação do
+// selo Rev.2 pela PARTE 1 (POST /dossie/normalizar, hooks de montagem) falharia
+// em campo inexistente.
+//
+// Causa da reprovação anterior (QA): `new JsonField(...)` — construtor
+// INEXISTENTE na JSVM do PocketBase. Padrão idiomático do projeto (0132/0133):
+// JSONField p/ estrutura, TextField p/ string, BoolField p/ booleano.
+//
+// Estratégia idempotente (sem tocar em dados):
+//  1. getByName p/ descobrir quais campos AINDA faltam (no-op se já existirem);
+//  2. save(col) UMA vez se algo foi adicionado;
+//  3. save(col) de novo SEMPRE (toque mínimo, sem reescrever nenhum registro) —
+//     é o que materializa a coleção no schema vivo mesmo quando a 1ª save não
+//     persistiu (lição da 0201, onde a save única não foi suficiente);
+//  4. Prova pós-save: campo faltando => FALHA A MIGRATION (nada continua sem o
+//     selo Rev.2 gravável).
 // NÃO ALTERA: nenhum hook, nenhuma coleção além de dossies_versoes, nenhum
-// dado armazenado (dados_entrada/dados_completos permanecem intocados).
+// registro (dados_entrada/dados_completos/legado/viva permanecem intocados —
+// Beatek beatekteste2026 e Aurora t8zia1qyovt9cof preservadas).
 
 migrate(
   (app) => {
     const col = app.findCollectionByNameOrId('dossies_versoes')
 
     function temCampo(col, nome) {
-      const flds = col.fields
-      for (let i = 0; i < flds.length; i++) {
-        if (String(flds[i].name || '') === nome) return true
+      try {
+        col.fields.getByName(nome)
+        return true
+      } catch (_) {
+        return false
       }
-      return false
     }
 
+    let adicionou = false
     if (!temCampo(col, 'formato1_rev2')) {
-      col.fields.add(new JsonField({ name: 'formato1_rev2', required: false }))
+      // JSONField (não JsonField) — padrão do projeto (0132/0133).
+      col.fields.add(new JSONField({ name: 'formato1_rev2', maxSize: 2000000 }))
+      adicionou = true
     }
     if (!temCampo(col, 'versao_formato')) {
       col.fields.add(new TextField({ name: 'versao_formato', required: false }))
+      adicionou = true
     }
     if (!temCampo(col, 'legado')) {
       col.fields.add(new BoolField({ name: 'legado', required: false }))
+      adicionou = true
     }
+    app.save(col)
 
+    // Re-save SEMPRE (mesmo sem adição): força a materialização da coleção no
+    // schema vivo mesmo quando a 1ª save não persistiu (o caso 0200/0201).
     app.save(col)
 
     // Prova pós-save: se algum campo não persistiu, FALHA A MIGRATION
@@ -56,7 +76,9 @@ migrate(
     for (let i = 0; i < nomes.length; i++) {
       try {
         col.fields.removeByName(nomes[i])
-      } catch (_) {}
+      } catch (_) {
+        // campo já ausente — idempotente
+      }
     }
     app.save(col)
   },
