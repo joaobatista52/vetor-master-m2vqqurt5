@@ -242,7 +242,21 @@ routerAdd('POST', '/backend/v1/dossie/normalizar', (e) => {
     }
   }
 
-  // --------------------- (c) as nove seções ---------------------
+  // --------------------- (c) as nove seções — FORMATO 1 Rev.2 ---------------------
+  // Fonte: docs/ESPECIFICACAO_FORMATO1_SECOES.md (espelho V1.0, 18/12/26):
+  //   §3.3 — instrumento_versao + instrumento_hash no CABEÇALHO do bloco secoes,
+  //          UMA única vez (decisão do titular: "um fato, uma declaração").
+  //          Hash LIDO de setores.questionario.instrumento, gravado pela migration
+  //          0133 (FNV-1a 32 bits) — NUNCA recomputado aqui.
+  //   §3.2 — pergunta_id composto <setor_slug>.<secao>.<item> por resposta;
+  //          bloco de identificação usa secao=0 (setor.0.item, itens 1..6, §5.2).
+  //   §2   — campo numero com deslocamento +1 (secao_identificacao=1; secao_N=N+1).
+  //   §2.1 — total_perguntas/total_respondidas RECALCULADOS do array.
+  //   §5.1 — Tabela 5.1 server-side como verificação DECLARATIVA de divergência
+  //          (SEM portão nesta rodada — divergência apenas registrada, §7.4).
+  //   §8.2 — dossiê armazenado sem pergunta_id é LEGADO; marca em tempo de
+  //          LEITURA — dados_completos armazenado NUNCA é reescrito (Beatek
+  //          permanece byte a byte igual).
   // Estrutura original preservada; canonicalização apenas por nome (case-insensitive).
   const NOMES_CANONICOS = [
     'estrategia',
