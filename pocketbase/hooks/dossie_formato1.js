@@ -340,6 +340,9 @@ routerAdd('POST', '/backend/v1/dossie/normalizar', (e) => {
   }
   // Rev.2 — marcação legado em tempo de leitura (verificação declarativa,
   // Tabela 5.1 server-side; o dados_completos armazenado permanece intocado).
+  // avisosAnexos declarado AQUI (antes do primeiro uso no aviso legado abaixo) —
+  // na JSVM, const usado antes da declaração em bloco posterior é TDZ/ReferenceError.
+  const avisosAnexos = []
   let secoesSemPerguntaIdRev2 = 0
   for (let s2 = 0; s2 < secoesNormalizadas.length; s2++) {
     if (secoesNormalizadas[s2].legado) secoesSemPerguntaIdRev2++
