@@ -390,7 +390,6 @@ routerAdd('POST', '/backend/v1/dossie/normalizar', (e) => {
     },
   }
   const anexosNormalizados = {}
-  const avisosAnexos = []
   const chavesGrupos = Object.keys(grupoAnexos)
   for (let i = 0; i < chavesGrupos.length; i++) {
     const grupo = chavesGrupos[i]
