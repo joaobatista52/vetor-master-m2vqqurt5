@@ -103,9 +103,7 @@ migrate(
       }
       console.log('[0202] selo Rev.2 materializado em dossies_versoes: ' + esperados.join(', '))
     } catch (err) {
-      console.error(
-        '[0202] falhou: ' + (err && err.message ? err.message : String(err)),
-      )
+      console.error('[0202] falhou: ' + (err && err.message ? err.message : String(err)))
       throw err
     }
   },
