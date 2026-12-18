@@ -104,6 +104,30 @@ migrate(
       }
     }
     console.log('[0205] backfill legado: ' + backfill + ' registro(s) regravado(s)')
+
+    // Sonda de execução: prova no banco que o código desta migration RODOU
+    // (mesmo que o campo não persista, o registro de execução fica consultável
+    // — distingue "migration não executada" de "save do campo falhou").
+    try {
+      const colLog = app.findCollectionByNameOrId('logs_auditoria')
+      const recLog = new Record(colLog)
+      recLog.set('action', 'MIGRATION_0205_EXECUTADA')
+      recLog.set('resource', 'dossies_versoes')
+      recLog.set(
+        'details',
+        '0205 executada em ' +
+          new Date().toISOString() +
+          ' — adicionados: ' +
+          adicionou.join(', ') +
+          ' | backfill: ' +
+          backfill +
+          ' | re-fetch pós-save: ' +
+          NOMES_SELO.join(','),
+      )
+      app.save(recLog)
+    } catch (_) {
+      // sonda nunca bloqueia a migration
+    }
   },
   (app) => {
     // DOWN: no-op deliberado (precedente 0123/0202) — o selo Rev.2 é permanente;
