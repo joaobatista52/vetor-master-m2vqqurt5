@@ -22,6 +22,15 @@
  *   - dossie_montar_pacote_evento.js — cópia inline do mesmo núcleo.
  *
  * Registro de boot: globalThis.$e3a2MontarPacoteCore + module.exports.
+ *
+ * E3-A-3 (comando do titular, 17/12/26): o filtro origem_tipo='teste' da
+ * qualificação vivia SOMENTE no EVENTO (dossie_montar_pacote_evento.js,
+ * função leadQualificaParaMontagem) — este módulo NUNCA filtrou por origem
+ * (sem mudança de lógica aqui nesta rodada). Com a liberação, leads de
+ * TODAS as origens válidas (site, parceiro, direto e teste) qualificam
+ * para a montagem pelo gatilho de status 'montagem_solicitada'. O gatilho
+ * CTA×completo (conversão em `conversoes`, regra do titular 17/12/26 /
+ * commit 0.0.333) segue intacto: pré-conversão sai CTA.
  */
 
 // ===================== NÚCLEO DE MONTAGEM (versão CLOSE-8F) =====================

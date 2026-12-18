@@ -131,7 +131,28 @@ grava); 5 no evento, que é o escritor real: trava de idempotência gravada na
 lead ANTES da execução (l.1903), lida na qualificação (l.170), citada na
 evidência (l.1974).
 
-## 8. Vedacões cumpridas
+(Nota E3-A-3, 17/12/26: linhas de referência acima pertencem à cópia ANTERIOR
+do evento; nesta rodada a qualificação mudou de lugar — ver §8.)
+
+## 8. E3-A-3 — LIBERADA (comando do titular, 17/12/26: "libera E3-A-3")
+
+- Estado: **LIBERADA** em 17/12/26. O filtro `origem_tipo='teste'` da
+  qualificação de montagem foi REMOVIDO do gatilho de evento
+  (dossie_montar_pacote_evento.js, função `leadQualificaParaMontagem`) — leads
+  de TODAS as origens válidas (site, parceiro, direto e teste) qualificam para
+  a montagem pelo gatilho PATCH de status → `montagem_solicitada`. O motivo de
+  rejeição `origem_tipo_diferente_de_teste` está EXTINTO.
+- Intactos (requisitos do comando): trava de idempotência (`processado_em`),
+  guarda de transição de status, lead existente, dossiê Formato 1 obrigatório
+  e o gatilho CTA×completo por conversão (REV.5, item 7a / commit 0.0.333).
+- Núcleo (dossie_montar_pacote_core.js): NUNCA filtrou por origem — sem
+  mudança de lógica; cabeçalho documentado.
+- Prova pendente do titular (runtime): lead Aurora Trading (CaaS declarado,
+  origem 'site', SEM registro em `conversoes`) — PATCH de status para
+  `montagem_solicitada` na tela de leads → esperado: montagem disparada e
+  `tipo_pacote = 'cta'` (P3, sem Parte B), NÃO pacote completo.
+
+## 9. Vedacões cumpridas
 
 Nenhuma regra alterada (16 regras e contagem intactas); R12 nos dois sentidos,
 R14, R15, R16 intactos; contrato de anexos (5-B.1 e 5-B.6) intocado; documentos

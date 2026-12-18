@@ -39,9 +39,13 @@
  * chamadas até a rodada de unificação (rota manual autenticada, não acionada
  * por cron — sem risco de consumo automático de créditos).
  *
- * Escopo desta rodada: somente leads com origem_tipo='teste' qualificam para
- * a montagem por evento (prova E3-A-2). Habilitar leads de produção é
- * E3-A-3 (desenho aprovado pós-CLOSE-7 REV02).
+ * Escopo a partir de E3-A-3 (comando do titular, 17/12/26): leads de TODAS as
+ * origens válidas qualificam para a montagem por evento — o filtro antigo
+ * origem_tipo='teste' foi REMOVIDO (motivo 'origem_tipo_diferente_de_teste'
+ * extinto). Bloqueios válidos que permanecem: lead do Site imune à réplica do
+ * sync (site_lead_id preenchido), trava de idempotência (processado_em) e
+ * dossiê Formato 1 ausente. Intactos: guarda de transição de status, gatilho
+ * CTA×completo por conversão (0.0.333) e todo o restante do núcleo.
  *
  * R-11 (CONSOLIDAÇÃO): provas empíricas R-9/R-10 (04/12/2026) — cada callback
  * roda em VM poolada isolada: top-level, globalThis de boot, require entre
@@ -174,9 +178,12 @@ onRecordAfterUpdateSuccess((e) => {
 
   function leadQualificaParaMontagem(rec) {
     try {
-      if (String(rec.get('origem_tipo') || '') !== 'teste') {
-        return { qualifica: false, motivo: 'origem_tipo_diferente_de_teste' }
-      }
+      // E3-A-3 (comando do titular, 17/12/26): filtro origem_tipo='teste'
+      // REMOVIDO — leads de TODAS as origens válidas (site, parceiro, direto e
+      // teste) qualificam para a montagem por evento. Motivo
+      // 'origem_tipo_diferente_de_teste' EXTINTO. Intactos: imune_regra_sync
+      // (site_lead_id), trava de idempotência (processado_em) e dossiê
+      // Formato 1.
       if (String(rec.get('site_lead_id') || '') !== '') {
         return { qualifica: false, motivo: 'lead_do_site_imune_regra_sync' }
       }
