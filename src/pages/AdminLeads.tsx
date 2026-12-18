@@ -19,6 +19,7 @@ import {
   Filter,
   Clock,
   Sparkles,
+  Package,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -53,6 +54,7 @@ import {
 import { LeadDetailsDialog } from '@/components/admin/lead-details-dialog'
 import { ApoioOperador } from '@/components/admin/apoio-operador'
 import { interesseDaLead, rotuloNivel } from '@/services/conversoes'
+import { ConfirmarMontagemDialog } from '@/components/admin/confirmar-montagem-dialog'
 
 export default function AdminLeads() {
   const [leads, setLeads] = useState<LeadRecord[]>([])
@@ -83,6 +85,8 @@ export default function AdminLeads() {
     type: 'success' | 'error'
     message: string
   } | null>(null)
+  const [montagemLead, setMontagemLead] = useState<LeadRecord | null>(null)
+  const [montagemLoading, setMontagemLoading] = useState(false)
 
   const loadData = useCallback(async () => {
     try {
@@ -192,6 +196,36 @@ export default function AdminLeads() {
         message: err?.message || `Erro ao atualizar status do lead para '${newStatus}'.`,
       })
     } finally {
+      setActionLoadingId(null)
+    }
+  }
+
+  // Solicitar montagem do pacote (gatilho canônico: status 'montagem_solicitada' + trava processado_em)
+  const handleSolicitarMontagem = async () => {
+    if (!montagemLead) return
+    const lead = montagemLead
+    setMontagemLoading(true)
+    setActionLoadingId(lead.id)
+    setFeedback(null)
+    try {
+      await updateLeadStatus(lead.id, 'montagem_solicitada')
+      setFeedback({
+        type: 'success',
+        message: `Montagem solicitada com sucesso! A lead ${
+          lead.razao_social || lead.nome_completo || lead.protocolo
+        } foi para o status 'montagem_solicitada' e o motor vai montar o pacote.`,
+      })
+      setMontagemLead(null)
+      await loadLeads()
+    } catch (err: any) {
+      setFeedback({
+        type: 'error',
+        message:
+          err?.message ||
+          `Falha ao solicitar a montagem da lead ${lead.razao_social || lead.protocolo}. Tente novamente.`,
+      })
+    } finally {
+      setMontagemLoading(false)
       setActionLoadingId(null)
     }
   }
@@ -986,6 +1020,16 @@ export default function AdminLeads() {
                                     <span>Marcar como teste</span>
                                   </DropdownMenuItem>
 
+                                  {!lead.processado_em && (
+                                    <DropdownMenuItem
+                                      onClick={() => setMontagemLead(lead)}
+                                      className="gap-2 cursor-pointer text-[#5B9DFF] hover:bg-[#16213A] focus:bg-[#16213A] focus:text-[#5B9DFF] font-semibold"
+                                    >
+                                      <Package className="w-3.5 h-3.5 text-[#5B9DFF]" />
+                                      <span>Solicitar montagem do pacote</span>
+                                    </DropdownMenuItem>
+                                  )}
+
                                   {(lead.status || '').toLowerCase() !== 'lista_espera' && (
                                     <DropdownMenuItem
                                       onClick={() => handleSetStatus(lead, 'lista_espera')}
@@ -1021,7 +1065,17 @@ export default function AdminLeads() {
         onLeadUpdated={() => {
           loadLeads()
         }}
-      />{' '}
+      />
+      {/* Confirmação de montagem do pacote (gatilho canônico: status 'montagem_solicitada') */}
+      <ConfirmarMontagemDialog
+        lead={montagemLead}
+        open={Boolean(montagemLead)}
+        onOpenChange={(open) => {
+          if (!open) setMontagemLead(null)
+        }}
+        onConfirm={handleSolicitarMontagem}
+        loading={montagemLoading}
+      />
     </div>
   )
 }
