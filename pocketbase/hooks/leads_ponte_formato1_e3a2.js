@@ -1583,6 +1583,68 @@ onRecordUpdateRequest((e) => {
       respostasObj.payload_original_site = bruto
     }
 
+    // ===== PARTE 2-A — PORTÃO CTA LEVE (docs/ESPECIFICACAO_FORMATO1_SECOES.md,
+    // espelho V1.0): rastreabilidade do dossiê declarada em tempo de conversão —
+    // AVISO, NUNCA BLOQUEIO. Dossiê sem cabeçalho Rev.2 (instrumento_versao/
+    // instrumento_hash) OU sem nenhuma pergunta_id composto (setor.secao.item)
+    // é LEGADO (FORMATO1_LEGADO) e qualifica para montagem CTA pré-conversão a
+    // jusante (núcleo/evento). A conversão NUNCA é abortada por isso.
+    let totalPerguntaIdPonte = 0
+    const secoesF1Ponte = (res.formato1 && res.formato1.secoes) || {}
+    const chavesF1Ponte = Object.keys(secoesF1Ponte)
+    for (let kP = 0; kP < chavesF1Ponte.length; kP++) {
+      if (PADRAO_PERGUNTA_ID_REV2.test(chavesF1Ponte[kP])) {
+        totalPerguntaIdPonte++
+      } else {
+        const conteudoSecPonte = secoesF1Ponte[chavesF1Ponte[kP]]
+        if (
+          conteudoSecPonte &&
+          typeof conteudoSecPonte === 'object' &&
+          !Array.isArray(conteudoSecPonte)
+        ) {
+          const chavesPergPonte = Object.keys(conteudoSecPonte)
+          for (let qP = 0; qP < chavesPergPonte.length; qP++) {
+            if (PADRAO_PERGUNTA_ID_REV2.test(chavesPergPonte[qP])) totalPerguntaIdPonte++
+          }
+        }
+      }
+    }
+    const cabecalhoPontePresente = !!(
+      res.formato1.instrumento_versao && res.formato1.instrumento_hash
+    )
+    const legadoPonte = !cabecalhoPontePresente || totalPerguntaIdPonte === 0
+    if (legadoPonte) {
+      console.log(
+        '[E3A2_PONTE_F1] FORMATO1_LEGADO lead=' +
+          leadId +
+          ' cabecalho=' +
+          cabecalhoPontePresente +
+          ' secoes_com_pergunta_id=' +
+          totalPerguntaIdPonte +
+          '/' +
+          chavesF1Ponte.length +
+          ' — aviso apenas; conversão segue (qualifica para CTA, nunca bloqueada)',
+      )
+      try {
+        const colLgPonte = $app.findCollectionByNameOrId('logs_auditoria')
+        const lgPonte = new Record(colLgPonte)
+        lgPonte.set('user', '4ttxs3b1k4kmu8l')
+        lgPonte.set('action', 'FORMATO1_LEGADO')
+        lgPonte.set('resource', 'leads_ponte_formato1_e3a2')
+        lgPonte.set(
+          'details',
+          JSON.stringify({
+            lead_id: leadId,
+            cabecalho_presente: cabecalhoPontePresente,
+            secoes_com_pergunta_id: totalPerguntaIdPonte,
+            total_secoes: chavesF1Ponte.length,
+            portao: 'cta_qualifica_com_aviso',
+          }),
+        )
+        $app.save(lgPonte)
+      } catch (_) {}
+    }
+
     rec.set('dados_completos', JSON.stringify(res.formato1))
     rec.set('respostas', JSON.stringify(respostasObj))
     rec.set('origem', 'convertido')

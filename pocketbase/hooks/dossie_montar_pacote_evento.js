@@ -621,6 +621,78 @@ onRecordAfterUpdateSuccess((e) => {
         })()
         const ehModoCtaE3A2 = !leadConvertidaE3A2
         if (ehModoCtaE3A2) {
+          // ===== PARTE 2-A — PORTÃO CTA LEVE (docs/ESPECIFICACAO_FORMATO1_SECOES.md,
+          // espelho V1.0): no modo CTA pré-conversão a montagem é QUALIFICADA com
+          // (a) respostas válidas do questionário V7.5, (b) lead não processada e
+          // (c) rastreabilidade até a pergunta de origem — SEM exigir dossiê
+          // Formato 1 Rev.2 completo. Dossiê legado QUALIFICA com aviso
+          // FORMATO1_LEGADO (nunca bloqueado). O portão Formato 1 Rev.2 completo
+          // permanece ABSOLUTO para o pacote completo pós-conversão (nada muda
+          // abaixo, no ramo completo). NUNCA reescreve dados_completos armazenado
+          // (Beatek intocada — leitura apenas).
+          const respostaFormato1Evt = (normalizado && normalizado.dados_completos) || null
+          const chavesF1Evt =
+            respostaFormato1Evt &&
+            typeof respostaFormato1Evt === 'object' &&
+            respostaFormato1Evt.dossie &&
+            respostaFormato1Evt.cliente &&
+            respostaFormato1Evt.secoes &&
+            respostaFormato1Evt.anexos
+          // (a) respostas válidas: ≥1 pergunta (chave _n_n do questionário ou
+          // pergunta_id composto Rev.2) em qualquer seção do dossiê
+          let totalPerguntasValidasEvt = 0
+          const secoesEvt = (normalizado && normalizado.secoes) || []
+          for (let sP = 0; sP < secoesEvt.length; sP++) {
+            totalPerguntasValidasEvt += Number(
+              (secoesEvt[sP] && secoesEvt[sP].total_perguntas) || 0,
+            )
+          }
+          const temRespostasValidasEvt = totalPerguntasValidasEvt > 0
+          // (b) lead não processada (pré-conversão: sem devolutiva entregue)
+          let processadaEvt = false
+          try {
+            processadaEvt = String(leadRec.getString('processado_em') || '').trim() !== ''
+          } catch (_) {
+            processadaEvt = false
+          }
+          // (c) rastreabilidade: pergunta_id composto presente em ≥1 seção OU
+          // dossiê legado qualificado em tempo de leitura (aviso, nunca bloqueio)
+          const temPerguntaIdEvt =
+            (normalizado.formato1_rev2 &&
+              normalizado.formato1_rev2.secoes_sem_pergunta_id < secoesEvt.length) ||
+            false
+          const legadoEvt = !!(normalizado.formato1_rev2 && normalizado.formato1_rev2.legado)
+          const avisosCtaEvt = []
+          if (legadoEvt) {
+            avisosCtaEvt.push('FORMATO1_LEGADO')
+          }
+          if (!chavesF1Evt) {
+            avisosCtaEvt.push('FORMATO1_INCOMPLETO_CTA')
+          }
+          if (!temPerguntaIdEvt && !legadoEvt) {
+            avisosCtaEvt.push('PERGUNTA_ID_AUSENTE_CTA')
+          }
+          const ctaQualificada = !!chavesF1Evt && temRespostasValidasEvt && !processadaEvt
+          if (!ctaQualificada) {
+            const motivosRejeicaoCta = []
+            if (!chavesF1Evt)
+              motivosRejeicaoCta.push('dados_completos sem as 4 chaves do Formato 1')
+            if (!temRespostasValidasEvt)
+              motivosRejeicaoCta.push('nenhuma resposta de questionário válida no dossiê')
+            if (processadaEvt) motivosRejeicaoCta.push('lead já processada (devolutiva entregue)')
+            return {
+              status: 422,
+              payload: {
+                ok: false,
+                codigo_erro: 'CTA_NAO_QUALIFICADA',
+                motivo:
+                  'PORTÃO CTA LEVE — montagem pré-conversão não qualificada. Nada foi processado. Motivos: ' +
+                  motivosRejeicaoCta.join('; '),
+                motivos_rejeicao: motivosRejeicaoCta,
+                avisos: avisosCtaEvt,
+              },
+            }
+          }
           for (let iCta = 0; iCta < conteudoFases.length; iCta++) {
             conteudoFases[iCta].status = iCta < 4 ? 'pendente_execucao' : 'nao_executada'
           }
@@ -1565,7 +1637,18 @@ onRecordAfterUpdateSuccess((e) => {
             detalhe:
               'FONTE: ia_consumo (funcao=fase2_etapa_a.bloco_cta, dia atual) — conferível por consulta. logs_auditoria (CTA_IA_EXECUTADO_F2_ETAPA_A) espelha.',
           },
-          avisos: normalizado.avisos || [],
+          avisos: (normalizado.avisos || []).concat(avisosCtaEvt),
+          formato1_rev2: normalizado.formato1_rev2 || null,
+          portao_cta: {
+            qualificada: true,
+            criterios: {
+              respostas_validas: temRespostasValidasEvt,
+              total_perguntas_validas: totalPerguntasValidasEvt,
+              lead_nao_processada: !processadaEvt,
+              rastreabilidade: temPerguntaIdEvt ? 'pergunta_id' : legadoEvt ? 'legado' : 'ausente',
+            },
+            avisos: avisosCtaEvt,
+          },
           duracao_ms: Date.now() - T0,
         },
       }

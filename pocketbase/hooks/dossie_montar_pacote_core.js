@@ -485,6 +485,78 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam, opcoesProva) {
         ? !!(normalizado.nivel && normalizado.nivel.fallback === true)
         : !leadConvertidaE3A2()
       if (ehModoCtaE3A2) {
+        // ===== PARTE 2-A — PORTÃO CTA LEVE (docs/ESPECIFICACAO_FORMATO1_SECOES.md,
+        // espelho V1.0): no modo CTA pré-conversão a montagem é QUALIFICADA com
+        // (a) respostas válidas do questionário V7.5, (b) lead não processada e
+        // (c) rastreabilidade até a pergunta de origem — SEM exigir dossiê
+        // Formato 1 Rev.2 completo. Dossiê legado QUALIFICA com aviso
+        // FORMATO1_LEGADO (já emitido acima em normalizado.avisos; nunca
+        // bloqueado). O portão Formato 1 Rev.2 completo permanece ABSOLUTO para
+        // o pacote completo pós-conversão (ramo abaixo, intocado). NUNCA
+        // reescreve dados_completos armazenado (Beatek intocada — leitura apenas).
+        // Em modo_prova leadRec está fora de execução (TDZ): referência guardada
+        // por try/catch => sem lead, critério (b) não bloqueia a prova.
+        const dadosCompletosCtaCore = normalizado.dados_completos || null
+        const chavesF1Core =
+          !!dadosCompletosCtaCore &&
+          typeof dadosCompletosCtaCore === 'object' &&
+          !!dadosCompletosCtaCore.dossie &&
+          !!dadosCompletosCtaCore.cliente &&
+          !!dadosCompletosCtaCore.secoes &&
+          !!dadosCompletosCtaCore.anexos
+        // (a) respostas válidas: ≥1 pergunta em qualquer seção do dossiê
+        let totalPerguntasValidasCore = 0
+        const secoesCore = normalizado.secoes || []
+        for (let sC = 0; sC < secoesCore.length; sC++) {
+          totalPerguntasValidasCore += Number(
+            (secoesCore[sC] && secoesCore[sC].total_perguntas) || 0,
+          )
+        }
+        const temRespostasValidasCore = totalPerguntasValidasCore > 0
+        // (b) lead não processada (pré-conversão: sem devolutiva entregue)
+        let processadaCore = false
+        try {
+          if (leadRec) {
+            processadaCore = String(leadRec.getString('processado_em') || '').trim() !== ''
+          }
+        } catch (_) {
+          processadaCore = false
+        }
+        // (c) rastreabilidade: pergunta_id composto em ≥1 seção OU dossiê legado
+        // (aviso FORMATO1_LEGADO já em normalizado.avisos — nunca bloqueio)
+        const f1r2Core = normalizado.formato1_rev2 || null
+        const temPerguntaIdCore =
+          !!f1r2Core &&
+          typeof f1r2Core.secoes_sem_pergunta_id === 'number' &&
+          f1r2Core.secoes_sem_pergunta_id < secoesCore.length
+        const legadoCore = !!(f1r2Core && f1r2Core.legado)
+        const avisosCtaCore = []
+        if (!chavesF1Core) avisosCtaCore.push('FORMATO1_INCOMPLETO_CTA')
+        if (!temPerguntaIdCore && !legadoCore) avisosCtaCore.push('PERGUNTA_ID_AUSENTE_CTA')
+        const ctaQualificadaCore = !!chavesF1Core && temRespostasValidasCore && !processadaCore
+        if (!ctaQualificadaCore) {
+          const motivosRejeicaoCtaCore = []
+          if (!chavesF1Core)
+            motivosRejeicaoCtaCore.push('dados_completos sem as 4 chaves do Formato 1')
+          if (!temRespostasValidasCore)
+            motivosRejeicaoCtaCore.push('nenhuma resposta de questionário válida no dossiê')
+          if (processadaCore)
+            motivosRejeicaoCtaCore.push('lead já processada (devolutiva entregue)')
+          return {
+            ok: false,
+            codigo_erro: 'CTA_NAO_QUALIFICADA',
+            motivo:
+              'PORTÃO CTA LEVE — montagem pré-conversão não qualificada. Nada foi processado. Motivos: ' +
+              motivosRejeicaoCtaCore.join('; '),
+            detalhe: {
+              motivos_rejeicao: motivosRejeicaoCtaCore,
+              avisos: avisosCtaCore,
+            },
+          }
+        }
+        for (let aC = 0; aC < avisosCtaCore.length; aC++) {
+          normalizado.avisos.push(avisosCtaCore[aC])
+        }
         for (let iCta = 0; iCta < conteudoFases.length; iCta++) {
           conteudoFases[iCta].status = iCta < 4 ? 'pendente_execucao' : 'nao_executada'
         }
@@ -523,6 +595,20 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam, opcoesProva) {
             parte_b: null,
             contagens: contagensCta,
             integridade: { fk_orfas: [], total_fk_orfas: 0, teste_integridade_passou: true },
+            portao_cta: {
+              qualificada: true,
+              criterios: {
+                respostas_validas: temRespostasValidasCore,
+                total_perguntas_validas: totalPerguntasValidasCore,
+                lead_nao_processada: !processadaCore,
+                rastreabilidade: temPerguntaIdCore
+                  ? 'pergunta_id'
+                  : legadoCore
+                    ? 'legado'
+                    : 'ausente',
+              },
+              avisos: avisosCtaCore,
+            },
           },
         }
       }
