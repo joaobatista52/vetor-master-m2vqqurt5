@@ -174,7 +174,8 @@ routerAdd('POST', '/backend/v1/dossie/normalizar', (e) => {
 
   const fcDossie = fc.dossie || {}
   const fcCliente = fc.cliente || {}
-  const fcSecoes = fc.secoes || {}
+  const fcSecoes =
+    fc.secoes && typeof fc.secoes === 'object' && !Array.isArray(fc.secoes) ? fc.secoes : {}
   const fcAnexos = fc.anexos || {}
   const fcMeta = fc.metadados || fc.meta || {}
 
@@ -258,6 +259,18 @@ routerAdd('POST', '/backend/v1/dossie/normalizar', (e) => {
   //          LEITURA — dados_completos armazenado NUNCA é reescrito (Beatek
   //          permanece byte a byte igual).
   // Estrutura original preservada; canonicalização apenas por nome (case-insensitive).
+  const CHAVES_CABECALHO_REV2 = ['instrumento_versao', 'instrumento_hash']
+  const PADRAO_PERGUNTA_ID_REV2 = /^[^.]+\.[^.]+\.[^.]+$/
+  const cabecalhoRev2 = {}
+  for (let h = 0; h < CHAVES_CABECALHO_REV2.length; h++) {
+    const chaveCab = CHAVES_CABECALHO_REV2[h]
+    const valorCab = fcSecoes ? fcSecoes[chaveCab] : undefined
+    if (typeof valorCab === 'string' && valorCab.trim() !== '') {
+      cabecalhoRev2[chaveCab] = valorCab.trim()
+    }
+  }
+  const cabecalhoRev2Presente =
+    !!cabecalhoRev2.instrumento_versao && !!cabecalhoRev2.instrumento_hash
   const NOMES_CANONICOS = [
     'estrategia',
     'financas',
@@ -273,6 +286,8 @@ routerAdd('POST', '/backend/v1/dossie/normalizar', (e) => {
   const chavesSecoes = Object.keys(fcSecoes || {})
   for (let i = 0; i < chavesSecoes.length; i++) {
     const chave = chavesSecoes[i]
+    // Rev.2: chaves do CABEÇALHO do bloco secoes são metadados — nunca seção.
+    if (CHAVES_CABECALHO_REV2.indexOf(chave) !== -1) continue
     const conteudo = fcSecoes[chave]
     const chaveNorm = String(chave).trim().toLowerCase()
     // canonicaliza nome sem alterar conteúdo
@@ -298,6 +313,16 @@ routerAdd('POST', '/backend/v1/dossie/normalizar', (e) => {
     } else {
       perguntas = { _valor: conteudo }
     }
+    // Rev.2: contagem declarativa de pergunta_id composto (setor.secao.item) —
+    // na própria chave da seção ou nas respostas internas. Leitura apenas:
+    // nunca reescreve o dados_completos armazenado.
+    let totalPerguntaIdRev2 = PADRAO_PERGUNTA_ID_REV2.test(chave) ? 1 : 0
+    if (totalPerguntaIdRev2 === 0 && perguntas && typeof perguntas === 'object') {
+      const chavesPerg = Object.keys(perguntas)
+      for (let p2 = 0; p2 < chavesPerg.length; p2++) {
+        if (PADRAO_PERGUNTA_ID_REV2.test(chavesPerg[p2])) totalPerguntaIdRev2++
+      }
+    }
     secoesNormalizadas.push({
       chave_original: chave,
       nome: nomeCanonico,
@@ -309,7 +334,37 @@ routerAdd('POST', '/backend/v1/dossie/normalizar', (e) => {
       perguntas: perguntas,
       total_perguntas:
         perguntas && typeof perguntas === 'object' ? Object.keys(perguntas).length : 0,
+      total_perguntas_com_pergunta_id: totalPerguntaIdRev2,
+      legado: totalPerguntaIdRev2 === 0,
     })
+  }
+  // Rev.2 — marcação legado em tempo de leitura (verificação declarativa,
+  // Tabela 5.1 server-side; o dados_completos armazenado permanece intocado).
+  let secoesSemPerguntaIdRev2 = 0
+  for (let s2 = 0; s2 < secoesNormalizadas.length; s2++) {
+    if (secoesNormalizadas[s2].legado) secoesSemPerguntaIdRev2++
+  }
+  const formato1Rev2 = {
+    cabecalho_presente: cabecalhoRev2Presente,
+    instrumento_versao: cabecalhoRev2.instrumento_versao || null,
+    instrumento_hash: cabecalhoRev2.instrumento_hash || null,
+    secoes_sem_pergunta_id: secoesSemPerguntaIdRev2,
+    legado: !cabecalhoRev2Presente || secoesSemPerguntaIdRev2 === secoesNormalizadas.length,
+  }
+  // Rev.2: aviso declarativo quando o dossiê é legado (sem cabeçalho ou sem
+  // pergunta_id em todas as seções). Nunca reescreve dados_completos.
+  if (formato1Rev2.legado) {
+    avisosAnexos.push(
+      'FORMATO1_LEGADO: ' +
+        (formato1Rev2.cabecalho_presente
+          ? 'cabeçalho Rev.2 presente'
+          : 'cabeçalho Rev.2 (instrumento_versao/instrumento_hash) ausente no bloco secoes') +
+        ' e ' +
+        formato1Rev2.secoes_sem_pergunta_id +
+        '/' +
+        secoesNormalizadas.length +
+        ' seções sem pergunta_id composto — dossiê marcado legado em tempo de leitura; dados_completos armazenado permanece intocado.',
+    )
   }
   if (secoesNormalizadas.length === 0) {
     return e.json(422, {
@@ -416,6 +471,7 @@ routerAdd('POST', '/backend/v1/dossie/normalizar', (e) => {
     },
     secoes: secoesNormalizadas,
     total_secoes: secoesNormalizadas.length,
+    formato1_rev2: formato1Rev2,
     anexos: anexosNormalizados,
     autorizacao: {
       autorizacao_devolutiva:
