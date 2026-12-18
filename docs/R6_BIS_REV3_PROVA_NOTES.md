@@ -147,10 +147,21 @@ do evento; nesta rodada a qualificação mudou de lugar — ver §8.)
   e o gatilho CTA×completo por conversão (REV.5, item 7a / commit 0.0.333).
 - Núcleo (dossie_montar_pacote_core.js): NUNCA filtrou por origem — sem
   mudança de lógica; cabeçalho documentado.
-- Prova pendente do titular (runtime): lead Aurora Trading (CaaS declarado,
-  origem 'site', SEM registro em `conversoes`) — PATCH de status para
-  `montagem_solicitada` na tela de leads → esperado: montagem disparada e
-  `tipo_pacote = 'cta'` (P3, sem Parte B), NÃO pacote completo.
+- Prova pendente do titular (runtime): PATCH de status para
+  `montagem_solicitada` na tela de leads, em uma lead SEM `site_lead_id`
+  (origem direta/parceiro) e SEM registro em `conversoes` → esperado: montagem
+  disparada e `tipo_pacote = 'cta'` (P3, sem Parte B), NÃO pacote completo.
+- ADVERTÊNCIA HONESTA — a Aurora Trading NÃO dispara a montagem nesta rodada:
+  ela TEM `site_lead_id = z9ujo741orkxf61` preenchido e o 2º bloqueio da
+  qualificação (imune à réplica do sync do Site, intacto por exigência do
+  comando) a rejeita como `lead_do_site_imune_regra_sync`. Isto é um achado
+  de banco (db_query leads), não conjectura. Com a E3-A-3 liberada, a única
+  barreira entre a Aurora e a montagem é esse 2º bloqueio — removê-lo é
+  decisão do titular (impacta a imunidade à réplica do sync), fora do escopo.
+- Como provar a Aurora em runtime SEM tocar no banco: se o titular quiser
+  exercer o critério CTA×completo (0.0.333) com a Aurora, o caminho é a
+  devolutiva/conversão normal (o pacote completo pós-conversão sai pelo nível
+  CaaS) — ou a liberação explícita do 2º bloqueio em rodada futura.
 
 ## 9. Vedacões cumpridas
 

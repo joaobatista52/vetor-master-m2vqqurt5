@@ -44,8 +44,16 @@
  * origem_tipo='teste' foi REMOVIDO (motivo 'origem_tipo_diferente_de_teste'
  * extinto). Bloqueios válidos que permanecem: lead do Site imune à réplica do
  * sync (site_lead_id preenchido), trava de idempotência (processado_em) e
- * dossiê Formato 1 ausente. Intactos: guarda de transição de status, gatilho
- * CTA×completo por conversão (0.0.333) e todo o restante do núcleo.
+ * dossiê Formato 1 ausente. Intactos: guarda de transição de status (dispara
+ * só na PRIMEIRA entrada em 'montagem_solicitada'), gatilho CTA×completo por
+ * conversão (0.0.333) e todo o restante do núcleo.
+ * NOTA DE PROVA (E3-A-3): a Aurora Trading (t8zia1qyovt9cof, origem_tipo=
+ * 'site') TEM site_lead_id preenchido (z9ujo741orkxf61) — o 2º bloqueio a
+ * rejeita como 'lead_do_site_imune_regra_sync'. Prova de runtime do evento
+ * com lead de SITE exige reavaliar esse 2º bloqueio com o titular (fora do
+ * escopo deste comando); o que esta rodada prova por banco: Aurora SEM
+ * registro em `conversoes` → se a montagem um dia disparar para ela, sai CTA
+ * (critério 0.0.333), nunca completo.
  *
  * R-11 (CONSOLIDAÇÃO): provas empíricas R-9/R-10 (04/12/2026) — cada callback
  * roda em VM poolada isolada: top-level, globalThis de boot, require entre
