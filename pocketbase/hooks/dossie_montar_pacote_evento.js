@@ -39,21 +39,26 @@
  * chamadas até a rodada de unificação (rota manual autenticada, não acionada
  * por cron — sem risco de consumo automático de créditos).
  *
- * Escopo a partir de E3-A-3 (comando do titular, 17/12/26): leads de TODAS as
- * origens válidas qualificam para a montagem por evento — o filtro antigo
- * origem_tipo='teste' foi REMOVIDO (motivo 'origem_tipo_diferente_de_teste'
- * extinto). Bloqueios válidos que permanecem: lead do Site imune à réplica do
- * sync (site_lead_id preenchido), trava de idempotência (processado_em) e
- * dossiê Formato 1 ausente. Intactos: guarda de transição de status (dispara
- * só na PRIMEIRA entrada em 'montagem_solicitada'), gatilho CTA×completo por
- * conversão (0.0.333) e todo o restante do núcleo.
- * NOTA DE PROVA (E3-A-3): a Aurora Trading (t8zia1qyovt9cof, origem_tipo=
- * 'site') TEM site_lead_id preenchido (z9ujo741orkxf61) — o 2º bloqueio a
- * rejeita como 'lead_do_site_imune_regra_sync'. Prova de runtime do evento
- * com lead de SITE exige reavaliar esse 2º bloqueio com o titular (fora do
- * escopo deste comando); o que esta rodada prova por banco: Aurora SEM
- * registro em `conversoes` → se a montagem um dia disparar para ela, sai CTA
- * (critério 0.0.333), nunca completo.
+ * Escopo E3-A-3 fase 2 (comando do titular, 18/12/26): o 2º bloqueio de
+ * qualificação — lead do Site imune à réplica do sync (site_lead_id
+ * preenchido, motivo 'lead_do_site_imune_regra_sync') — foi REMOVIDO. Leads do
+ * Site passam a disparar a montagem por evento como as demais origens. A
+ * proteção original existia contra a réplica do CRON DE PULL do sync de leads
+ * (sync_site_leads_cron, STOP-1 v0.0.220); esse cron NÃO EXISTE MAIS —
+ * verificado no backend vivo em 18/12/26, o único job agendado é
+ * cadencia_nutricao_leads (diário 9h) — e o Site hoje usa PUSH por lead via
+ * rota leads_push_receptor (POST /backend/v1/leads/push). O caso de retry de
+ * push fica coberto pela TRAVA DE IDEMPOTÊNCIA processado_em. Bloqueios que
+ * permanecem: trava de idempotência (processado_em) e dossiê Formato 1
+ * ausente. Intactos: guarda de transição de status (dispara só na PRIMEIRA
+ * entrada em 'montagem_solicitada'), gatilho CTA×completo por conversão
+ * (0.0.333) e todo o restante do núcleo.
+ * NOTA DE PROVA (E3-A-3 fase 2): a Aurora Trading (t8zia1qyovt9cof,
+ * origem_tipo='site', site_lead_id z9ujo741orkxf61, SEM registro em
+ * `conversoes`) agora QUALIFICA — pelo critério 0.0.333 sai tipo_pacote='cta'
+ * (nunca completo). Prova de runtime exige PATCH do titular em
+ * status='montagem_solicitada' (GET-only nesta rodada; runbook em
+ * docs/R6_BIS_REV3_PROVA_NOTES.md).
  *
  * R-11 (CONSOLIDAÇÃO): provas empíricas R-9/R-10 (04/12/2026) — cada callback
  * roda em VM poolada isolada: top-level, globalThis de boot, require entre
@@ -186,15 +191,13 @@ onRecordAfterUpdateSuccess((e) => {
 
   function leadQualificaParaMontagem(rec) {
     try {
-      // E3-A-3 (comando do titular, 17/12/26): filtro origem_tipo='teste'
-      // REMOVIDO — leads de TODAS as origens válidas (site, parceiro, direto e
-      // teste) qualificam para a montagem por evento. Motivo
-      // 'origem_tipo_diferente_de_teste' EXTINTO. Intactos: imune_regra_sync
-      // (site_lead_id), trava de idempotência (processado_em) e dossiê
-      // Formato 1.
-      if (String(rec.get('site_lead_id') || '') !== '') {
-        return { qualifica: false, motivo: 'lead_do_site_imune_regra_sync' }
-      }
+      // E3-A-3 fase 2 (comando do titular, 18/12/26): 2º bloqueio REMOVIDO —
+      // leads do Site (site_lead_id preenchido) TAMBÉM qualificam para a
+      // montagem por evento. Motivo 'lead_do_site_imune_regra_sync' EXTINTO: o
+      // cron de pull do sync não existe mais (push por lead via
+      // leads_push_receptor) e o retry de push fica coberto pela trava de
+      // idempotência processado_em abaixo. Intactos: trava de idempotência
+      // (processado_em) e dossiê Formato 1.
       if (String(rec.get('processado_em') || '') !== '') {
         return { qualifica: false, motivo: 'trava_idempotencia_ja_processada' }
       }

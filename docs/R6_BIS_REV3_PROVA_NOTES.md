@@ -132,7 +132,9 @@ lead ANTES da execução (l.1903), lida na qualificação (l.170), citada na
 evidência (l.1974).
 
 (Nota E3-A-3, 17/12/26: linhas de referência acima pertencem à cópia ANTERIOR
-do evento; nesta rodada a qualificação mudou de lugar — ver §8.)
+do evento; nesta rodada a qualificação mudou de lugar — ver §8. Em 18/12/26,
+§10: a qualificação volta a viver em `leadQualificaParaMontagem` (l.192) —
+`processado_em` em l.201, dossiê Formato 1 em l.204.)
 
 ## 8. E3-A-3 — LIBERADA (comando do titular, 17/12/26: "libera E3-A-3")
 
@@ -162,11 +164,97 @@ do evento; nesta rodada a qualificação mudou de lugar — ver §8.)
   exercer o critério CTA×completo (0.0.333) com a Aurora, o caminho é a
   devolutiva/conversão normal (o pacote completo pós-conversão sai pelo nível
   CaaS) — ou a liberação explícita do 2º bloqueio em rodada futura.
+- **RESOLVIDO em 18/12/26 (E3-A-3 fase 2)**: o 2º bloqueio foi removido
+  (ver §10); a Aurora qualifica e a prova de runtime em tela segue o
+  roteiro do §10 (PATCH do titular → `tipo_pacote = 'cta'`).
 
-## 9. Vedacões cumpridas
+## 9. Vedações cumpridas
 
 Nenhuma regra alterada (16 regras e contagem intactas); R12 nos dois sentidos,
 R14, R15, R16 intactos; contrato de anexos (5-B.1 e 5-B.6) intocado; documentos
 do kit intocados; nenhuma rota removida; `r4_prova_temp.js` apenas declarado
 (existe no working tree; rota GET com token literal; nem removido nem usado
 como porta).
+
+## 10. E3-A-3 FASE 2 — 2º BLOQUEIO REMOVIDO (comando do titular, 18/12/26)
+
+**LIBERADO em 18/12/26**: o 2º bloqueio de qualificação
+(`lead_do_site_imune_regra_sync` — lead do Site imune à réplica do sync,
+`site_lead_id` preenchido) foi REMOVIDO de `leadQualificaParaMontagem` em
+`pocketbase/hooks/dossie_montar_pacote_evento.js`. Leads do Site passam a
+disparar a montagem por evento como as demais origens.
+
+Evidência da liberação (fato de backend vivo, verificado 18/12/26):
+
+- **NÃO existe mais cron de pull do sync de leads** — o único job agendado
+  no backend é `cadencia_nutricao_leads` (diário, 9h); o
+  `sync_site_leads_cron` foi desativado no STOP-1 (v0.0.220, 3e62acb).
+- **O Site usa PUSH por lead** via rota `leads_push_receptor`
+  (POST `/backend/v1/leads/push`) — cada lead chega uma única vez; não há
+  varredura periódica que re-replique leads do Site.
+- **Retry de push fica coberto pela trava de idempotência
+  `processado_em`** (gravada na lead ANTES da execução; lida na
+  qualificação em l.201) — uma segunda entrada em `montagem_solicitada`
+  não gera segunda montagem. A proteção que o bloqueio dava (contra a
+  réplica do cron de pull) não é mais necessária.
+
+Qualificação APÓS a liberação (função `leadQualificaParaMontagem`, l.192):
+
+1. Trava de idempotência — `processado_em` preenchido → rejeita
+   (`trava_idempotencia_ja_processada`) — INTACTA.
+2. Dossiê Formato 1 — chaves `dossie`/`cliente`/`secoes`/`anexos`
+   ausentes em `dados_completos` → rejeita
+   (`sem_dossie_submetido_formato1`) — INTACTA.
+3. Qualifica (`evento_montagem_solicitada`).
+
+O motivo `lead_do_site_imune_regra_sync` está EXTINTO do código (varredura
+grep: zero ocorrências). Intactos: guarda de transição de status (dispara
+só na PRIMEIRA entrada em `montagem_solicitada`), gatilho CTA×completo por
+conversão (0.0.333), 16 regras, contagens, contrato de anexos, Etapa A
+(ia_consumo), Fase 1, skills, questionário e frontend.
+
+### Prova por banco (realizada nesta rodada, 18/12/26 — GET-only)
+
+Aurora Trading (`t8zia1qyovt9cof`, db_query produção):
+
+- `origem_tipo = 'site'` · `site_lead_id = z9ujo741orkxf61` PRESENCHIDO
+  (era exatamente o que o 2º bloqueio rejeitava) ·
+  `processado_em` VAZIO · `status = 'novo'`.
+- `formato_interesse = 'CaaS'` (Bespoke declarado) — pela precedência de
+  5 fontes, contagens/labels do nível Bespoke CaaS.
+- `conversoes` com `lead = 't8zia1qyovt9cof'`: **0 registros**
+  (db_query) → pré-conversão → pelo critério 0.0.333, sai
+  **`tipo_pacote = 'cta'`** (P3, sem Parte B), NUNCA completo.
+- Conclusão: com o bloqueio removido, a Aurora QUALIFICA para a
+  montagem no evento e produziria pacote CTA.
+
+### ROTEIRO DE PROVA EM TELA (execução do titular — PATCH vedado ao agente)
+
+A prova de runtime da Aurora exige PATCH de status e o canal do agente é
+GET-only (o runbook veda repetir PATCH). Roteiro para o titular:
+
+1. Abrir a tela de leads do App (Admin → Leads) e localizar
+   **Aurora Trading** (`t8zia1qyovt9cof`).
+2. Aplicar PATCH de `status` → **`montagem_solicitada`**
+   (única entrada — a guarda de transição dispara só na primeira).
+3. Resultado esperado (imediato, pelo evento):
+   - `status` da lead → `montagem_em_execucao` e `processado_em`
+     preenchido (trava de idempotência gravada antes da execução).
+   - Pacote gravado em `pacotes_v2` com `lead = t8zia1qyovt9cof`,
+     `raiz.tipo_pacote = 'cta'`, `raiz.parte = 'A'`,
+     `parte_b` nula, contagens Parte B zeradas, P1–P4
+     `pendente_execucao` e P5–P13 `nao_executada`.
+   - `logs_auditoria`: registro `E3A2_CLOSE7REV02` /
+     `MONTAGEM_EVENTO_EXECUTADA` com `lead_id = t8zia1qyovt9cof`.
+4. Conferência por banco (db_query):
+   - `pacotes_v2`: `lead='t8zia1qyovt9cof'` → 1 registro novo,
+     `tipo_pacote = 'cta'` no payload.
+   - `conversoes`: continua 0 registros para a lead (a montagem CTA não
+     converte; a conversão segue acontecendo só na devolutiva).
+5. Se `tipo_pacote` sair `completo`: FALHA — violaria o critério 0.0.333
+   (Aurora é pré-conversão); registrar divergência e reverter.
+6. Se a montagem NÃO disparar (lead permanece `montagem_solicitada` sem
+   `processado_em`): verificar `logs_auditoria`/hooks logs pelo motivo
+   registrado — os únicos motivos válidos restantes são
+   `trava_idempotencia_ja_processada` e
+   `sem_dossie_submetido_formato1`.

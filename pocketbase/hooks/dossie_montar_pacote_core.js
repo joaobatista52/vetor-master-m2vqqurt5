@@ -31,6 +31,11 @@
  * para a montagem pelo gatilho de status 'montagem_solicitada'. O gatilho
  * CTA×completo (conversão em `conversoes`, regra do titular 17/12/26 /
  * commit 0.0.333) segue intacto: pré-conversão sai CTA.
+ *
+ * E3-A-3 fase 2 (comando do titular, 18/12/26): o 2º bloqueio da
+ * qualificação — 'lead_do_site_imune_regra_sync' (site_lead_id
+ * preenchido) — foi REMOVIDO do EVENTO. Nenhuma lógica deste módulo muda:
+ * segue puro-biblioteca, nunca filtrou por site_lead_id nem por origem.
  */
 
 // ===================== NÚCLEO DE MONTAGEM (versão CLOSE-8F) =====================
