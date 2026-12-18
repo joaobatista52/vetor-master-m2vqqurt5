@@ -443,17 +443,33 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam, opcoesProva) {
         valuation: cont.valuation,
       }
 
-      // R-6 bis rev.2 — MODO CTA ATIVADO (D30 sentido (ii) da R12): o pacote é
-      // CTA quando o nível derivou por FALLBACK (formato_interesse não decidido
-      // — "Ainda não sei" ou ausente em todas as fontes). Nesse modo a Parte B
-      // NÃO é emitida (parte_b nula; os 6 arrays de Parte B não trafegam —
-      // projetos_e_planos permanece nulo na Parte A), P1–P4 ficam com status
-      // válido (pendente_execucao) e P5–P13 com status nao_executada, e os
-      // artefatos_financeiros seguem presentes. Com isso o espelho D30 já
-      // existente no consolidado (pacote.raiz.tipo_pacote === 'cta') passa a
-      // produzir a resposta do modo CTA — zero chamada de IA. Pacotes com
-      // nível decidido continuam tipo_pacote 'completo', inalterados.
-      const ehModoCtaE3A2 = !!(normalizado.nivel && normalizado.nivel.fallback === true)
+      // R-6 bis rev.3 — PORTÃO CTA × COMPLETO (regra do titular, 17/12/26):
+      // modo CTA (P3) para TODO lead PRÉ-CONVERSÃO, independentemente do
+      // formato_interesse declarado — a conversão só ocorre na devolutiva.
+      // O pacote completo só é montado APÓS a conversão (portão P4
+      // pós-assinatura), conforme o nível fechado em conversoes. No modo CTA a
+      // Parte B NÃO é emitida (parte_b nula; os 6 arrays de Parte B não
+      // trafegam — projetos_e_planos permanece nulo na Parte A), P1–P4 ficam
+      // com status válido (pendente_execucao) e P5–P13 com status
+      // nao_executada, e os artefatos_financeiros seguem presentes.
+      // Lead convertida (registro em conversoes) => pacote completo do nível.
+      // Em modo_prova (normalizado sintético, sem conversão consultável) o
+      // gatilho antigo por fallback é preservado p/ prova do pacote completo.
+      function leadConvertidaE3A2() {
+        try {
+          $app.findFirstRecordByFilter(
+            'conversoes',
+            "lead = '" + String(leadIdAtualE3A2 || '') + "'",
+          )
+          return true
+        } catch (_) {
+          return false
+        }
+      }
+      const emModoProvaE3A2 = typeof opcoesProva !== 'undefined' && !!opcoesProva
+      const ehModoCtaE3A2 = emModoProvaE3A2
+        ? !!(normalizado.nivel && normalizado.nivel.fallback === true)
+        : !leadConvertidaE3A2()
       if (ehModoCtaE3A2) {
         for (let iCta = 0; iCta < conteudoFases.length; iCta++) {
           conteudoFases[iCta].status = iCta < 4 ? 'pendente_execucao' : 'nao_executada'

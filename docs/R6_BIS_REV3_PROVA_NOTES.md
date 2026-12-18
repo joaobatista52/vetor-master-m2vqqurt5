@@ -111,15 +111,21 @@ coleções pela via de leitura; diferença após as provas = falha (conferir).
 
 ## 7. Três declarações
 
-a) Critério CTA × Completo: exclusivamente a derivação do nível por fallback
-(`nivel.fallback === true` — `formato_interesse` não decidido ou ausente nas
-5 fontes: leads.nivel_assinatura → leads.formato_interesse →
-dados_completos.cliente → metadados → dossie). Não é o estado de conversão:
-a Parte B só tem contagens válidas com nível decidido (tabela
-CONTAGENS_POR_NIVEL_E3A2); sem nível decidido, emitir 6/12/116/7/7/5 seria
-fabricar dado.
-b) Lead que DECLAROU nível e não converteu sai **Completo** (Parte B emitida,
-2 chamadas de IA) — não-conversão não ativa o modo CTA.
+a) Critério CTA × Completo (REV.5 — regra do titular, 17/12/26): estado de
+CONVERSÃO, não derivação de nível. TODO lead PRÉ-CONVERSÃO (sem registro em
+`conversoes` com `lead = <id>`) sai **CTA** — inclusive as que declararam
+formato_interesse (MaaS/CaaS); a conversão só ocorre na devolutiva, e o
+pacote **completo** só é montado APÓS a conversão (portão P4 pós-assinatura),
+conforme o nível fechado em `conversoes.nivel`. A precedência de 5 fontes
+continua valendo APENAS para escolher as contagens e a P1–P4 do nível
+(Bespoke/MaaS/SaaS) — nunca para escolher CTA × completo. Exceção única: em
+modo_prova (normalizado sintético, sem lead consultável) o gatilho antigo por
+fallback é preservado p/ prova do pacote completo no core.
+b) REVOGADO (era: "lead que DECLAROU nível e não converteu sai Completo").
+A partir de 17/12/26 essa lead sai **CTA** (P3), sem Parte B — a montagem
+completa fica para depois da conversão (portão P4). A Parte B continua só com
+nível decidido (tabela CONTAGENS_POR_NIVEL_E3A2) — sem nível decidido, emitir
+6/12/116/7/7/5 seria fabricar dado.
 c) `processado_em`: zero ocorrências no core (módulo puro-biblioteca — nunca
 grava); 5 no evento, que é o escritor real: trava de idempotência gravada na
 lead ANTES da execução (l.1903), lida na qualificação (l.170), citada na
