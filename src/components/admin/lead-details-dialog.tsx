@@ -43,6 +43,12 @@ import { setores, type Setor, type PerguntaItemLiteral } from '@/data/setores-qu
 import type { FaseExecucaoPrompt } from '@/services/diagnosticos'
 import { gerarRelatorioCompletoPDF } from '@/services/relatorio-pdf'
 import { interesseDaLead, rotuloNivel } from '@/services/conversoes'
+import {
+  SeloDossieBadge,
+  PortaoCtaBadge,
+  extrairSeloDossie,
+  calcularEstadoPortaoCta,
+} from './dossie-selo'
 
 interface LeadDetailsDialogProps {
   lead: LeadRecord | null
@@ -680,6 +686,11 @@ export function LeadDetailsDialog({
 
   const lead = currentLead || initialLead
 
+  // Selo de versão do dossiê (Rev.2) + estado do portão de qualificação pré-conversão
+  // — derivados somente em memória, para exibição; nada é gravado.
+  const selo = extrairSeloDossie(lead?.dados_completos)
+  const portao = lead ? calcularEstadoPortaoCta(lead, selo) : null
+
   // Estado dos itens da Auditoria Humana A8 contra o Expert (Fase A5) — para os 3 níveis (SaaS, MaaS, Bespoke)
   const [statusItensA8, setStatusItensA8] = useState<
     Record<string, 'CONFORME' | 'REJEITADO' | 'PENDENTE'>
@@ -1223,6 +1234,8 @@ export function LeadDetailsDialog({
                     <Paperclip className="w-3 h-3" /> {totalAnexos} anexo(s)
                   </Badge>
                 )}
+                <SeloDossieBadge selo={selo} />
+                {portao && <PortaoCtaBadge estado={portao} />}
               </div>
               <div className="flex items-center gap-2 mt-2">
                 <DialogTitle className="text-xl font-bold text-[#F8FAFC]">
@@ -1462,16 +1475,20 @@ export function LeadDetailsDialog({
             <div className="flex-1 min-h-0 overflow-y-auto pr-2">
               {/* ABA 1: QUESTIONÁRIO COMPLETO */}
               <TabsContent value="questionario" className="mt-0 space-y-4 pb-4">
-                <div className="p-3 bg-[#16213A] border border-[#5B9DFF]/40 rounded-[4px] flex items-center justify-between text-xs">
+                <div className="p-3 bg-[#16213A] border border-[#5B9DFF]/40 rounded-[4px] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-[#3DDC74]" />
                     <span className="font-semibold text-[#F8FAFC]">
                       Dossiê Estratégico Consolidado (11 Etapas)
                     </span>
                   </div>
-                  <Badge className="bg-[#0066CC]/20 text-[#5B9DFF] border border-[#5B9DFF]/40">
-                    Setor: {lead.setor || 'Geral'}
-                  </Badge>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <SeloDossieBadge selo={selo} />
+                    {portao && <PortaoCtaBadge estado={portao} />}
+                    <Badge className="bg-[#0066CC]/20 text-[#5B9DFF] border border-[#5B9DFF]/40">
+                      Setor: {lead.setor || 'Geral'}
+                    </Badge>
+                  </div>
                 </div>
                 <div className="space-y-4">
                   {SECOES_QUESTIONARIO_CONFIG.map((secao) => {

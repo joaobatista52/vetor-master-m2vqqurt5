@@ -52,6 +52,12 @@ import {
   type E2ETestResult,
 } from '@/services/site-leads-sync'
 import { LeadDetailsDialog } from '@/components/admin/lead-details-dialog'
+import {
+  SeloDossieBadge,
+  PortaoCtaBadge,
+  extrairSeloDossie,
+  calcularEstadoPortaoCta,
+} from '@/components/admin/dossie-selo'
 import { ApoioOperador } from '@/components/admin/apoio-operador'
 import { interesseDaLead, rotuloNivel } from '@/services/conversoes'
 import { ConfirmarMontagemDialog } from '@/components/admin/confirmar-montagem-dialog'
@@ -751,10 +757,31 @@ export default function AdminLeads() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <div className="space-y-0.5">
+                        <div className="space-y-1">
                           <div className="text-xs text-[#C7D0E0]">{lead.setor || '—'}</div>
                           <div className="text-[10px] text-[#FFB84D]">
                             {rotuloNivel(interesseDaLead(lead))}
+                          </div>
+                          <div className="flex flex-wrap gap-1 pt-0.5">
+                            <SeloDossieBadge
+                              selo={extrairSeloDossie(lead.dados_completos)}
+                              className="border-[#5B9DFF]/60 text-[#5B9DFF] bg-[#0066CC]/15 text-[9px] font-semibold gap-1 max-w-[180px]"
+                            />
+                            <PortaoCtaBadge
+                              estado={calcularEstadoPortaoCta(
+                                lead,
+                                extrairSeloDossie(lead.dados_completos),
+                              )}
+                              className={
+                                'border-[#24334F] text-[9px] font-semibold gap-1 max-w-[200px] ' +
+                                (calcularEstadoPortaoCta(
+                                  lead,
+                                  extrairSeloDossie(lead.dados_completos),
+                                ).qualificada
+                                  ? 'text-[#3DDC74] bg-[#3DDC74]/10'
+                                  : 'text-[#C7D0E0] bg-[#16213A]')
+                              }
+                            />
                           </div>
                         </div>
                       </TableCell>
