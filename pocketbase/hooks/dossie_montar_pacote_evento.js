@@ -221,6 +221,22 @@ onRecordAfterUpdateSuccess((e) => {
     const T0 = Date.now()
     // E3-A-2-GUARD-1b: id do lead corrente, lido pelo gate dentro de chatIaE3A2
     var leadIdAtualE3A2 = leadId || null
+    // PROVA FINAL (fix de escopo): portaoEstadoEvt e medicaoCta eram
+    // declarados com let DENTRO de blocos internos (montarPacoteV2E3A2 / gate
+    // de IA) e eram referenciados AQUI FORA (payload CTA, ~l.1668/1662) —
+    // ReferenceError na primeira execução real do modo CTA. Declarados no
+    // escopo da função externa (var — closure com as funções internas).
+    var portaoEstadoEvt = {
+      qualificada: true,
+      criterios: {
+        respostas_validas: true,
+        total_perguntas_validas: 0,
+        lead_nao_processada: true,
+        rastreabilidade: 'ausente',
+      },
+      avisos: [],
+    }
+    var medicaoCta = { chamadas: 0, tokens_entrada: null, tokens_saida: null, custo_usd: null }
 
     // ---------- Tabela de contagens por nível (Comando E3-A-2 item 4b — Comando 0 V2.2) ----------
     const CONTAGENS_POR_NIVEL_E3A2 = {
@@ -624,16 +640,9 @@ onRecordAfterUpdateSuccess((e) => {
         // payload da resposta do modo CTA, ~l.1640). Declarado ANTES da chamada
         // de montarPacoteV2E3A2; a função da montagem lê e preenche (variáveis
         // de escopo da função externa — padrão do arquivo).
-        let portaoEstadoEvt = {
-          qualificada: true,
-          criterios: {
-            respostas_validas: true,
-            total_perguntas_validas: 0,
-            lead_nao_processada: true,
-            rastreabilidade: 'ausente',
-          },
-          avisos: [],
-        }
+        // PROVA FINAL — sem redeclaração: portaoEstadoEvt já existe no escopo da
+        // função externa (l.229, var); redeclarar aqui sombreava (let) e o
+        // payload do CTA lia undefined (ReferenceError).
         if (ehModoCtaE3A2) {
           // ===== PARTE 2-A — PORTÃO CTA LEVE (docs/ESPECIFICACAO_FORMATO1_SECOES.md,
           // espelho V1.0): no modo CTA pré-conversão a montagem é QUALIFICADA com
@@ -665,9 +674,19 @@ onRecordAfterUpdateSuccess((e) => {
           }
           const temRespostasValidasEvt = totalPerguntasValidasEvt > 0
           // (b) lead não processada (pré-conversão: sem devolutiva entregue)
+          // PROVA FINAL — trava ANTES da leitura: o evento grava processado_em
+          // antes de executar o núcleo (l.2278 do evento); ler o campo AQUI
+          // sempre devolveria 'já processada' e rejeitaria o portão CTA em
+          // TODA primeira execução. O estado pré-trava é lido do registro
+          // original() (pré-save da trava) e passado por leadRecParam.
           let processadaEvt = false
           try {
-            processadaEvt = String(leadRec.getString('processado_em') || '').trim() !== ''
+            const origEvt = leadRecParam && leadRecParam.original ? leadRecParam.original() : null
+            const procOriginal = String(
+              (origEvt && origEvt.get && origEvt.get('processado_em')) || '',
+            ).trim()
+            processadaEvt =
+              procOriginal !== '' || String(leadRec.getString('processado_em') || '').trim() !== ''
           } catch (_) {
             processadaEvt = false
           }
@@ -1352,8 +1371,12 @@ onRecordAfterUpdateSuccess((e) => {
       } catch (_) {
         autorizacaoCta = ''
       }
+      // PROVA FINAL — case-insensitive: a Aurora tem 'AUTORIZO' (caixa alta da
+      // ficha de contato); o teste exacto 'Autorizo' bloqueava o portão de
+      // documentos para TODO o fluxo CTA dessa lead.
       var portaoLiberado =
-        autorizacaoCta.indexOf('Autorizo') !== -1 && autorizacaoCta.indexOf('Não autorizo') === -1
+        autorizacaoCta.toLowerCase().indexOf('autorizo') !== -1 &&
+        autorizacaoCta.toLowerCase().indexOf('não autorizo') === -1
       if (!portaoLiberado) {
         blocoCtaIa = {
           preenchido: false,
@@ -1473,12 +1496,9 @@ onRecordAfterUpdateSuccess((e) => {
           // --- 4. Chamada única de IA (modelo de menor custo — CTA é extração
           //        estruturada, conforme consolidação 4→2 chamadas) ---
           const tCta = Date.now()
-          let medicaoCta = {
-            chamadas: 0,
-            tokens_entrada: null,
-            tokens_saida: null,
-            custo_usd: null,
-          }
+          // PROVA FINAL — sem redeclaração: medicaoCta já existe no escopo da
+          // função externa (l.239, var); redeclarar aqui sombreava e o payload
+          // do CTA lia undefined (ReferenceError).
           let respCta = null
           try {
             respCta = $ai.chat({

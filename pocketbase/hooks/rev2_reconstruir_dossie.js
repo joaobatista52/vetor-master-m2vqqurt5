@@ -132,7 +132,7 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
       beatekAntes = null
     }
 
-    const rec = $app.findFirstRecordByFilter('leads', "id = '" + leadId + "'")
+    let rec = $app.findFirstRecordByFilter('leads', "id = '" + leadId + "'")
     if (!rec || !rec.id) return e.json(404, { ok: false, erro: 'LEAD_NAO_ENCONTRADA' })
 
     const estadoAnterior = {
@@ -279,9 +279,24 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
     $app.save(regVers)
 
     // ---------- 4. grava o dossiê na lead e DISPARA a montagem ----------
+    // PROVA FINAL — correção da causa-raiz da 2ª falha (montagem não executou):
+    // rec era o objeto carregado ANTES da transição ('montagem_solicitada' →
+    // 'novo' via e.record.original() do EVENTO viu 'novo'→'novo' = sem
+    // transição). CORREÇÃO: recarregar a lead do banco DEPOIS do 1º save, de
+    // forma que o EVENTO veja original()='novo' → novo save
+    // 'montagem_solicitada' = transição REAL → EVENTO dispara de fato.
     rec.set('dados_completos', JSON.stringify(dossieReconstruido))
     rec.set('status', 'novo') // reabre para a transição do evento disparar
     $app.save(rec)
+    // recarregar do banco para o save abaixo ser transição real aos olhos do
+    // EVENTO (original() = 'novo')
+    let recParaDisparo = null
+    try {
+      recParaDisparo = $app.findFirstRecordByFilter('leads', "id = '" + leadId + "'")
+    } catch (_) {
+      recParaDisparo = rec
+    }
+    rec = recParaDisparo
 
     let disparo = { evento_disparado: false, detalhe: null }
     try {
