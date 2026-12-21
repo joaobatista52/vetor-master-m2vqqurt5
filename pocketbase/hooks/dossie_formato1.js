@@ -2,6 +2,15 @@
 
 /**
  * E3-A-1 / ETAPA 3 — LEITURA E NORMALIZAÇÃO DO FORMATO 1 (backend only)
+ * PARTE 1-B (Rev.2 do Formato 1): comportamento Rev.2 implementado no bloco
+ * "(c) as nove seções" abaixo — espelho do núcleo dossie_montar_pacote_core.js
+ * (e do evento dossie_montar_pacote_evento.js): (a) CABEÇALHO instrumento_
+ * versao/instrumento_hash no bloco secoes, lido UMA única vez; (b) contagem de
+ * pergunta_id composto setor.secao.item por resposta; (c) verificação
+ * declarativa da Tabela 5.1; (d) objeto formato1_rev2 (cabecalho_presente/
+ * legado/secoes_sem_pergunta_id) na resposta. Marcação legado em tempo de
+ * LEITURA — dados_completos armazenado NUNCA é reescrito (Beatek intocada).
+ *
  * Rota: POST /backend/v1/dossie/normalizar  (body: { lead_id } )
  *       GET  /backend/v1/dossie/normalizar/{lead_id}
  *
@@ -12,7 +21,7 @@
  *   1. Valida chaves de 1º nível do FORMATO 1: dossie, cliente, secoes, anexos.
  *      Qualquer ausente => rejeição nomeada FORMATO1_CHAVE_AUSENTE_{CHAVE} (HTTP 422),
  *      sem processamento parcial.
- *   2. Devolve objeto normalizado:
+ *   2. Devolve objeto normalizado (incl. formato1_rev2 — PARTE 1-B Rev.2):
  *      (a) identificacao (id dossiê, razão social, CNPJ, respondente, cargo,
  *          e-mail, whatsapp, setor, segmento, versão do questionário);
  *      (b) nível derivado pela regra da Etapa 2 (Bespoke ANTES de CaaS), com
