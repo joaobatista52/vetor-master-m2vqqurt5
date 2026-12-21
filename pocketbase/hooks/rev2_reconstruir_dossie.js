@@ -150,28 +150,101 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
       .replace(/^_|_$/g, '')
       .substring(0, 24)
 
-    // Selo: fonte de verdade = instrumento do setor na coleção `setores` (0133)
+    // Selo: fonte de verdade = instrumento do setor na coleção `setores` (0133).
+    // DÍVIDA "casamento de setor" (plano_governanca ordem 210) RESOLVIDA: o
+    // casamento por nome EXATO falhava quando a lead gravava o setor com
+    // pontuação diferente do cadastro (caso Aurora: lead "Comércio Internacional
+    // - Trading Company" com hífen vs cadastro "Comércio Internacional / Trading
+    // Company" com barra, slug comercio-internacional-trading) e caía
+    // SILENCIOSAMENTE no fallback FNV. Ordem de tentativa agora:
+    //   1) nome exato → 2) nome normalizado (caixa/acento/pontuação/espaços) →
+    //   3) slug do cadastro casando com slug derivado do nome da lead →
+    //   4) fallback FNV inline — ÚLTIMO RECURSO, nunca silencioso (console +
+    //   selo_origem/aviso em logs_auditoria e no JSON da resposta).
+    function normalizarNomeSetorParaCasamento(v) {
+      let s = String(v || '')
+        .toLowerCase()
+        .trim()
+      s = s
+        .replace(/[áàâãä]/g, 'a')
+        .replace(/[éèêë]/g, 'e')
+        .replace(/[íìîï]/g, 'i')
+        .replace(/[óòôõö]/g, 'o')
+        .replace(/[úùûü]/g, 'u')
+        .replace(/ç/g, 'c')
+        .replace(/ñ/g, 'n')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim()
+      return s
+    }
+    function encontrarSetorCadastro(nomeLead) {
+      const alvo = normalizarNomeSetorParaCasamento(nomeLead)
+      const slugAlvo = alvo.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+      let candidatos = []
+      try {
+        candidatos = $app.findRecordsByFilter('setores', '', 'ordem', 50, 0) || []
+      } catch (_) {
+        candidatos = []
+      }
+      for (let i = 0; i < candidatos.length; i++) {
+        if (String(candidatos[i].get('nome') || '') === String(nomeLead || '')) {
+          return { rec: candidatos[i], criterio: 'nome_exato' }
+        }
+      }
+      if (!alvo) return null
+      for (let i = 0; i < candidatos.length; i++) {
+        if (normalizarNomeSetorParaCasamento(candidatos[i].get('nome')) === alvo) {
+          return { rec: candidatos[i], criterio: 'nome_normalizado' }
+        }
+      }
+      for (let i = 0; i < candidatos.length; i++) {
+        if (String(candidatos[i].get('slug') || '') === slugAlvo) {
+          return { rec: candidatos[i], criterio: 'slug_derivado' }
+        }
+      }
+      return null
+    }
+    const nomeSetorLead = String(rec.get('setor') || '')
     let seloVersao = 'V7.5'
     let seloHash = ''
     let seloOrigem = ''
+    let casamentoSetor = null
     try {
-      const setorRec = $app.findFirstRecordByFilter('setores', 'nome = {:n}', {
-        n: rec.get('setor') || '',
-      })
-      const q = lerJsonCampo(setorRec.get('questionario')) || {}
+      casamentoSetor = encontrarSetorCadastro(nomeSetorLead)
+    } catch (_) {
+      casamentoSetor = null
+    }
+    if (casamentoSetor && casamentoSetor.rec) {
+      const q = lerJsonCampo(casamentoSetor.rec.get('questionario')) || {}
       const inst = q.instrumento || q.instrumento_v75 || {}
       const hv = inst.instrumento_versao || inst.versao || ''
       const hh = inst.instrumento_hash || inst.hash || ''
       if (hh) {
         seloVersao = String(hv || 'V7.5')
         seloHash = String(hh)
-        seloOrigem = 'setores.questionario.instrumento (migration 0133)'
+        seloOrigem =
+          'setores.questionario.instrumento (migration 0133) — casamento por ' +
+          casamentoSetor.criterio +
+          ' (cadastro: "' +
+          String(casamentoSetor.rec.get('nome') || '') +
+          '")'
       }
-    } catch (_) {}
+    }
+    let caiuFallback = false
     if (!seloHash) {
+      // ÚLTIMO RECURSO — caiu no fallback: registro EXPLÍCITO (console + marca
+      // propagada para o resultado e para logs_auditoria).
+      caiuFallback = true
       const chaves = Object.keys(respostas).sort()
       seloHash = hashFnv1a(JSON.stringify({ v: seloVersao, s: slugSetor, r: chaves }))
       seloOrigem = 'fallback_fnv1a_inline (sobre chaves de resposta + versão)'
+      console.log(
+        '[REV2][SELO_FALLBACK] lead=' +
+          leadId +
+          ' setor_lead="' +
+          nomeSetorLead +
+          '" — setor NÃO casou com o cadastro setores (nome exato/normalizado/slug); selo calculado pelo método alternativo FNV inline. Verificar nomenclatura do setor no cadastro.',
+      )
     }
 
     // Agrupa respostas por seção e anexa pergunta_id oficial (setor.secao.item)
@@ -265,6 +338,8 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
           secoes_sem_pergunta_id: semPerguntaId,
           secoes_com_pergunta_id: secoesLista.length,
           selo_origem: seloOrigem,
+          selo_fallback: caiuFallback,
+          setor_lead: nomeSetorLead,
         },
         respostas: respostas,
         dados_completos: dossieReconstruido,
@@ -395,6 +470,8 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
       versao: proximaVersao,
       instrumento_versao: seloVersao,
       instrumento_hash: seloHash,
+      selo_origem: seloOrigem,
+      selo_fallback: caiuFallback,
       secoes_com_pergunta_id: secoesLista.length,
       aviso_pre_reconstrucao: 'FORMATO1_LEGADO_PRE_RECONSTRUCAO',
       beatek_antes: beatekAntes,
@@ -409,7 +486,12 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
         instrumento_versao: seloVersao,
         instrumento_hash: seloHash,
         origem: seloOrigem,
+        fallback: caiuFallback,
+        setor_lead: nomeSetorLead,
         cabecalho_presente: true,
+        aviso: caiuFallback
+          ? 'SELO_FALLBACK_FNV — setor da lead NÃO casou com o cadastro setores; selo calculado pelo método alternativo. Verificar nomenclatura.'
+          : null,
       },
       formato1_rev2: {
         versao_formato: 'rev2',
