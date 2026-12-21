@@ -54,6 +54,51 @@ const SeloGovernanca = ({ status }: { status: StatusGovernanca }) => {
   )
 }
 
+const GrupoEtapas = ({
+  titulo,
+  itens,
+  total,
+}: {
+  titulo: string
+  itens: RegistroGovernanca[]
+  total: number
+}) => {
+  if (itens.length === 0) return null
+  return (
+    <div>
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
+        {titulo} ({itens.length} de {total})
+      </p>
+      <div className="space-y-3">
+        {itens.map((e) => (
+          <div key={e.id} className="rounded-[4px] border border-[#24334F] bg-[#111A2E]/60 p-3">
+            <div className="flex items-start gap-3 flex-wrap">
+              <div className="flex-1 min-w-[220px]">
+                <p className="text-sm font-medium">{e.titulo}</p>
+                {e.descricao && <p className="text-xs text-muted-foreground">{e.descricao}</p>}
+                {e.detalhes?.provas && (
+                  <ul className="list-disc list-inside text-xs text-muted-foreground mt-1 space-y-0.5">
+                    {e.detalhes.provas.map((p: string, i: number) => (
+                      <li key={i}>{p}</li>
+                    ))}
+                  </ul>
+                )}
+                <p className="text-xs text-muted-foreground mt-1">
+                  {formatarDataEvento(e.dataEvento)
+                    ? `Data do evento: ${formatarDataEvento(e.dataEvento)} • `
+                    : ''}
+                  atualizado em {formatarDataEvento(e.atualizadaEm) || e.atualizadaEm}
+                </p>
+              </div>
+              <SeloGovernanca status={e.status} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 const formatarDataEvento = (iso: string) => {
   if (!iso) return null
   const d = new Date(iso)
@@ -97,6 +142,14 @@ export default function AdminPlano() {
   // Governança: dívida = registro cujo título começa com "Dívida:"; demais = etapas.
   const etapas = (governanca || []).filter((r) => !r.titulo.toLowerCase().startsWith('dívida:'))
   const dividas = (governanca || []).filter((r) => r.titulo.toLowerCase().startsWith('dívida:'))
+  const ordem = (a: RegistroGovernanca, b: RegistroGovernanca) => (a.ordem || 0) - (b.ordem || 0)
+  const etapasRealizadas = etapas.filter((e) => e.status === 'concluida').sort(ordem)
+  const etapasEmAndamento = etapas
+    .filter((e) => e.status === 'em_andamento' || e.status === 'bloqueada')
+    .sort(ordem)
+  const etapasAFazer = etapas
+    .filter((e) => e.status === 'pendente' || e.status === undefined)
+    .sort(ordem)
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -302,30 +355,14 @@ export default function AdminPlano() {
               painel Skip Cloud.
             </p>
           )}
-          {etapas.map((e) => (
-            <div key={e.id} className="rounded-[4px] border border-[#24334F] bg-[#111A2E]/60 p-3">
-              <div className="flex items-start gap-3 flex-wrap">
-                <div className="flex-1 min-w-[220px]">
-                  <p className="text-sm font-medium">{e.titulo}</p>
-                  {e.descricao && <p className="text-xs text-muted-foreground">{e.descricao}</p>}
-                  {e.detalhes?.provas && (
-                    <ul className="list-disc list-inside text-xs text-muted-foreground mt-1 space-y-0.5">
-                      {e.detalhes.provas.map((p: string, i: number) => (
-                        <li key={i}>{p}</li>
-                      ))}
-                    </ul>
-                  )}
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {formatarDataEvento(e.dataEvento)
-                      ? `Data do evento: ${formatarDataEvento(e.dataEvento)} • `
-                      : ''}
-                    atualizado em {formatarDataEvento(e.atualizadaEm) || e.atualizadaEm}
-                  </p>
-                </div>
-                <SeloGovernanca status={e.status} />
-              </div>
-            </div>
-          ))}
+
+          <GrupoEtapas titulo="Concluídas" itens={etapasRealizadas} total={etapas.length} />
+          <GrupoEtapas
+            titulo="Em andamento / bloqueadas"
+            itens={etapasEmAndamento}
+            total={etapas.length}
+          />
+          <GrupoEtapas titulo="A realizar" itens={etapasAFazer} total={etapas.length} />
         </CardContent>
       </Card>
 
