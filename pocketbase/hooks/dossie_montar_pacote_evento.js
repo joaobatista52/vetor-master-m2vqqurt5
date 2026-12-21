@@ -737,14 +737,21 @@ onRecordAfterUpdateSuccess((e) => {
             if (!temRespostasValidasEvt)
               motivosRejeicaoCta.push('nenhuma resposta de questionário válida no dossiê')
             if (processadaEvt) motivosRejeicaoCta.push('lead já processada (devolutiva entregue)')
+            // CORREÇÃO (contrato de falha): esta cópia embutida devolvia a falha
+            // na forma EMBULHADA {status, payload:{...}} — forma do ROUTER, não
+            // da função. O chamador (l.~1328) consome a forma PLANA e lia
+            // codigo_erro/motivo undefined => o log de falha saía vazio
+            // ({"ok":false,"detalhe":null} — caso Aurora). Corrigido para a
+            // forma PLANA, idêntica ao núcleo dossie_montar_pacote_core.js
+            // (detalhe = {motivos_rejeicao, avisos}). Nada mais muda: portão,
+            // trava e dados_completos intocados.
             return {
-              status: 422,
-              payload: {
-                ok: false,
-                codigo_erro: 'CTA_NAO_QUALIFICADA',
-                motivo:
-                  'PORTÃO CTA LEVE — montagem pré-conversão não qualificada. Nada foi processado. Motivos: ' +
-                  motivosRejeicaoCta.join('; '),
+              ok: false,
+              codigo_erro: 'CTA_NAO_QUALIFICADA',
+              motivo:
+                'PORTÃO CTA LEVE — montagem pré-conversão não qualificada. Nada foi processado. Motivos: ' +
+                motivosRejeicaoCta.join('; '),
+              detalhe: {
                 motivos_rejeicao: motivosRejeicaoCta,
                 avisos: avisosCtaEvt,
               },
@@ -1327,12 +1334,18 @@ onRecordAfterUpdateSuccess((e) => {
     const nivel = normalizado.nivel.nivel
     const respMontagem = montarPacoteV2E3A2(normalizado)
     if (!respMontagem.ok) {
+      // Contrato de falha (garantia): TODO ok:false desta função chega ao
+      // evento com codigo_erro e motivo PREENCHIDOS — se algum caminho futuro
+      // devolver falha sem campos, o motivo descreve o que faltou em vez de
+      // registrar vazio (caso Aurora: {"ok":false,"detalhe":null}).
       return {
         status: 422,
         payload: {
           ok: false,
-          codigo_erro: respMontagem.codigo_erro,
-          motivo: respMontagem.motivo,
+          codigo_erro: respMontagem.codigo_erro || 'MONTAGEM_FALHA_SEM_CODIGO',
+          motivo:
+            respMontagem.motivo ||
+            'Montagem do pacote falhou sem motivo informado pelo núcleo — verificar resposta interna da montagem.',
           detalhe: respMontagem.detalhe || null,
         },
       }
