@@ -2,24 +2,27 @@ import { useEffect, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { RefreshCw, CheckCircle2, XCircle, Clock, Circle } from 'lucide-react'
+import { RefreshCw, CheckCircle2, XCircle, Clock, Circle, Ban } from 'lucide-react'
 import {
   verificarSkills,
   verificarAgente,
   verificarAnexos,
+  anexosConformeRegraGravada,
   provarInteresseFundadoras,
+  buscarGovernanca,
   type SkillVerificacao,
   type AgenteVerificacao,
   type AnexosSetor,
   type ProvaInteresse,
+  type RegistroGovernanca,
+  type StatusGovernanca,
 } from '@/services/plano-desenvolvimento'
-import { FASES_PLANO, DIVIDAS_ABERTAS, type StatusEtapa } from '@/data/plano-desenvolvimento'
 
 /**
  * /admin/plano — Plano de Desenvolvimento do App.
- * Status AO VIVO do banco (skills, agentes_versoes, setores, leads) — verificação
- * automática, não estático. Estado das fases em constantes simples em código
- * (src/data/plano-desenvolvimento.ts), fáceis de atualizar em rodadas futuras.
+ * TUDO lido ao vivo do banco: skills, agentes_versoes, setores, leads e — Seções
+ * 4 e 5 — a coleção plano_governanca (decisão do titular: nenhum roadmap fixo em
+ * código; editar o registro no painel Skip Cloud muda a tela).
  */
 
 const seloStatus = (ok: boolean, okText = 'OK', failText = 'Divergência') =>
@@ -33,53 +36,55 @@ const seloStatus = (ok: boolean, okText = 'OK', failText = 'Divergência') =>
     </Badge>
   )
 
-const seloEtapa = (s: StatusEtapa) => {
-  if (s === 'concluida')
-    return (
-      <Badge className="bg-green-600">
-        <CheckCircle2 className="w-3 h-3 mr-1" /> Concluída
-      </Badge>
-    )
-  if (s === 'proxima')
-    return (
-      <Badge className="bg-blue-600">
-        <Clock className="w-3 h-3 mr-1" /> Próxima
-      </Badge>
-    )
-  if (s === 'adiada')
-    return (
-      <Badge variant="outline">
-        <Clock className="w-3 h-3 mr-1" /> Adiada
-      </Badge>
-    )
+const SELO_GOVERNANCA: Record<StatusGovernanca, { texto: string; className: string; icone: any }> =
+  {
+    concluida: { texto: 'Concluída', className: 'bg-green-600', icone: CheckCircle2 },
+    em_andamento: { texto: 'Em andamento', className: 'bg-blue-600', icone: Clock },
+    bloqueada: { texto: 'Bloqueada', className: 'bg-red-900 text-red-100', icone: Ban },
+    pendente: { texto: 'Pendente', className: '', icone: Circle },
+  }
+
+const SeloGovernanca = ({ status }: { status: StatusGovernanca }) => {
+  const s = SELO_GOVERNANCA[status] || SELO_GOVERNANCA.pendente
+  const Icone = s.icone
   return (
-    <Badge variant="secondary">
-      <Circle className="w-3 h-3 mr-1" /> Pendente
+    <Badge className={s.className} variant={status === 'pendente' ? 'secondary' : 'default'}>
+      <Icone className="w-3 h-3 mr-1" /> {s.texto}
     </Badge>
   )
 }
 
-const FORMATOS_OK = ['word', 'pdf', 'excel']
+const formatarDataEvento = (iso: string) => {
+  if (!iso) return null
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) return iso
+  return d.toLocaleDateString('pt-BR')
+}
 
 export default function AdminPlano() {
   const [skills, setSkills] = useState<SkillVerificacao | null>(null)
   const [agente, setAgente] = useState<AgenteVerificacao | null>(null)
   const [anexos, setAnexos] = useState<AnexosSetor[] | null>(null)
   const [provas, setProvas] = useState<ProvaInteresse[] | null>(null)
+  const [governanca, setGovernanca] = useState<RegistroGovernanca[] | null>(null)
+  const [governancaErro, setGovernancaErro] = useState<string | null>(null)
   const [carregando, setCarregando] = useState(true)
 
   const carregar = async () => {
     setCarregando(true)
-    const [s, a, an, p] = await Promise.all([
+    const [s, a, an, p, g] = await Promise.all([
       verificarSkills(),
       verificarAgente(),
       verificarAnexos(),
       provarInteresseFundadoras(),
+      buscarGovernanca(),
     ])
     setSkills(s)
     setAgente(a)
     setAnexos(an)
     setProvas(p)
+    setGovernanca(g.registros)
+    setGovernancaErro(g.erro)
     setCarregando(false)
   }
 
@@ -87,17 +92,11 @@ export default function AdminPlano() {
     carregar()
   }, [])
 
-  const anexosOk =
-    anexos !== null &&
-    anexos.length > 0 &&
-    anexos.every(
-      (a) =>
-        !a.erro &&
-        a.limiteMb === 25 &&
-        a.maxPorCampo === 1 &&
-        !a.bloqueiaEnvio &&
-        FORMATOS_OK.every((f) => a.formatos.some((x) => x.toLowerCase().includes(f))),
-    )
+  const anexosOk = anexosConformeRegraGravada(anexos)
+
+  // Governança: dívida = registro cujo título começa com "Dívida:"; demais = etapas.
+  const etapas = (governanca || []).filter((r) => !r.titulo.toLowerCase().startsWith('dívida:'))
+  const dividas = (governanca || []).filter((r) => r.titulo.toLowerCase().startsWith('dívida:'))
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -106,7 +105,7 @@ export default function AdminPlano() {
           <h1 className="text-3xl font-bold tracking-tight">Plano de Desenvolvimento</h1>
           <p className="text-muted-foreground mt-1">
             Status ao vivo do plano do App — verificação automática lida do banco, sem painel
-            técnico.
+            técnico e sem texto fixo em código.
           </p>
         </div>
         <Button variant="outline" onClick={carregar} disabled={carregando}>
@@ -173,35 +172,40 @@ export default function AdminPlano() {
             {agente?.erro ? (
               <p className="text-sm text-red-400">Erro ao ler agentes_versoes: {agente.erro}</p>
             ) : (
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-sm">Versão ativa:</span>
-                <Badge
-                  className={
-                    agente?.versaoAtiva.includes('7.5') ? 'bg-green-600' : 'variant-destructive'
-                  }
-                >
-                  {agente?.versaoAtiva || '—'}
-                </Badge>
-                {seloStatus(!!agente?.versaoAtiva.includes('7.5'), 'V7.5 ativo', 'Verificar')}
-                <span className="text-xs text-muted-foreground">
-                  {agente?.versoes.length || 0} versão(ões) registrada(s) na collection
-                  agentes_versoes.
-                </span>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-sm">
+                    Versão ativa: <strong>{agente?.versaoAtiva || '—'}</strong>
+                  </span>
+                  {seloStatus(
+                    agente?.versaoAtiva.toLowerCase().includes('7.5') ?? false,
+                    'V7.5 ativo',
+                    'Verificar',
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {agente?.versoes.find((v) => v.ativo)?.titulo || '—'} • lido ao vivo da collection
+                  agentes_versoes (campo slug_agente, versão ativa=true).
+                </p>
               </div>
             )}
           </div>
         </CardContent>
       </Card>
 
-      {/* Seção 2 — Selo de anexos (etapa 12) */}
+      {/* Seção 2 — Selo de anexos (regra gravada) */}
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <CardTitle>Seção 2 — Selo de anexos (etapa 12)</CardTitle>
+            <CardTitle>Seção 2 — Selo de anexos (regra gravada no instrumento)</CardTitle>
             {anexos && seloStatus(anexosOk, 'Regra V7.5 vigente', 'Verificar')}
           </div>
         </CardHeader>
         <CardContent>
+          <p className="text-xs text-muted-foreground mb-3">
+            Fonte verdadeira: o texto da regra gravado em
+            setores.questionario.instrumento.anexos.regras_vigentes (migration 0139).
+          </p>
           {anexos && anexos.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -209,9 +213,7 @@ export default function AdminPlano() {
                   <tr className="text-left text-muted-foreground border-b">
                     <th className="py-2 pr-3">Setor</th>
                     <th className="py-2 pr-3">Grupos</th>
-                    <th className="py-2 pr-3">Formatos</th>
-                    <th className="py-2 pr-3">Limite</th>
-                    <th className="py-2">Regra</th>
+                    <th className="py-2">Regra vigente (gravada)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -221,13 +223,12 @@ export default function AdminPlano() {
                       <td className="py-2 pr-3">
                         {a.grupos.length > 0 ? a.grupos.join(', ') : '—'}
                       </td>
-                      <td className="py-2 pr-3">{a.formatos.join(', ') || '—'}</td>
-                      <td className="py-2 pr-3">
-                        {a.limiteMb > 0 ? `${a.limiteMb} MB por arquivo` : '—'}
-                      </td>
                       <td className="py-2">
-                        {a.maxPorCampo} arquivo(s) por campo •{' '}
-                        {a.bloqueiaEnvio ? 'bloqueia envio' : 'sem bloqueio'}
+                        {a.erro ? (
+                          <span className="text-red-400">Erro: {a.erro}</span>
+                        ) : (
+                          a.regrasVigentes || '—'
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -283,66 +284,88 @@ export default function AdminPlano() {
         </CardContent>
       </Card>
 
-      {/* Seção 4 — Fases do plano */}
+      {/* Seção 4 — Etapas do plano (coleção plano_governanca, ao vivo) */}
       <Card>
         <CardHeader>
-          <CardTitle>Seção 4 — Fases do plano</CardTitle>
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <CardTitle>Seção 4 — Etapas do plano</CardTitle>
+            <span className="text-xs text-muted-foreground">
+              lida ao vivo da coleção plano_governanca (ordem, status, data, detalhes)
+            </span>
+          </div>
         </CardHeader>
-        <CardContent className="space-y-5">
-          {FASES_PLANO.map((f) => (
-            <div key={f.id}>
-              <div className="flex items-center gap-2 flex-wrap mb-2">
-                <h3 className="text-sm font-semibold">
-                  {f.numero} — {f.titulo}
-                </h3>
-                {seloEtapa(f.status)}
-              </div>
-              <div className="grid gap-2 md:grid-cols-2">
-                {f.etapas.map((e) => (
-                  <div
-                    key={e.id}
-                    className="flex items-start gap-3 rounded-[4px] border border-[#24334F] bg-[#111A2E]/60 p-3"
-                  >
-                    <div className="flex-1">
-                      <p className="text-sm font-medium">{e.titulo}</p>
-                      <p className="text-xs text-muted-foreground">{e.descricao}</p>
-                    </div>
-                    {seloEtapa(e.status)}
-                  </div>
-                ))}
+        <CardContent className="space-y-3">
+          {governancaErro && <p className="text-sm text-red-400">Erro: {governancaErro}</p>}
+          {!governancaErro && etapas.length === 0 && !carregando && (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma etapa em plano_governanca. Cadastre registros (sem "Dívida:" no título) no
+              painel Skip Cloud.
+            </p>
+          )}
+          {etapas.map((e) => (
+            <div key={e.id} className="rounded-[4px] border border-[#24334F] bg-[#111A2E]/60 p-3">
+              <div className="flex items-start gap-3 flex-wrap">
+                <div className="flex-1 min-w-[220px]">
+                  <p className="text-sm font-medium">{e.titulo}</p>
+                  {e.descricao && <p className="text-xs text-muted-foreground">{e.descricao}</p>}
+                  {e.detalhes?.provas && (
+                    <ul className="list-disc list-inside text-xs text-muted-foreground mt-1 space-y-0.5">
+                      {e.detalhes.provas.map((p: string, i: number) => (
+                        <li key={i}>{p}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {formatarDataEvento(e.dataEvento)
+                      ? `Data do evento: ${formatarDataEvento(e.dataEvento)} • `
+                      : ''}
+                    atualizado em {formatarDataEvento(e.atualizadaEm) || e.atualizadaEm}
+                  </p>
+                </div>
+                <SeloGovernanca status={e.status} />
               </div>
             </div>
           ))}
         </CardContent>
       </Card>
 
-      {/* Seção 5 — Dívidas abertas */}
+      {/* Seção 5 — Dívidas (coleção plano_governanca, ao vivo) */}
       <Card>
         <CardHeader>
-          <CardTitle>Seção 5 — Dívidas abertas</CardTitle>
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <CardTitle>Seção 5 — Dívidas</CardTitle>
+            <span className="text-xs text-muted-foreground">
+              lida ao vivo da coleção plano_governanca
+            </span>
+          </div>
         </CardHeader>
         <CardContent className="space-y-2">
-          {DIVIDAS_ABERTAS.map((d) => (
+          {!governancaErro && dividas.length === 0 && !carregando && (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma dívida em plano_governanca. Cadastre registros com título começando em
+              "Dívida:" no painel Skip Cloud.
+            </p>
+          )}
+          {dividas.map((d) => (
             <div
               key={d.id}
               className="flex items-start gap-3 rounded-[4px] border border-[#24334F] bg-[#111A2E]/60 p-3"
             >
               <div className="flex-1">
-                <p className="text-sm font-medium">{d.titulo}</p>
-                <p className="text-xs text-muted-foreground">{d.descricao}</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  <strong>Motivo:</strong> {d.motivo}
-                </p>
+                <p className="text-sm font-medium">{d.titulo.replace(/^Dívida:\s*/i, '')}</p>
+                {d.descricao && <p className="text-xs text-muted-foreground">{d.descricao}</p>}
+                {d.detalhes?.resolucao && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    <strong>Resolução:</strong> {d.detalhes.resolucao}
+                  </p>
+                )}
+                {d.detalhes?.bloqueio && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    <strong>Bloqueio:</strong> {d.detalhes.bloqueio}
+                  </p>
+                )}
               </div>
-              {d.status === 'resolvida' ? (
-                <Badge className="bg-green-600">
-                  <CheckCircle2 className="w-3 h-3 mr-1" /> Resolvida
-                </Badge>
-              ) : (
-                <Badge variant="secondary">
-                  <Clock className="w-3 h-3 mr-1" /> Pendente
-                </Badge>
-              )}
+              <SeloGovernanca status={d.status} />
             </div>
           ))}
         </CardContent>

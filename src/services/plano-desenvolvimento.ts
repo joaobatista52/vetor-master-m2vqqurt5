@@ -3,7 +3,9 @@ import pb from '@/lib/pocketbase/client'
 /**
  * Página /admin/plano — Plano de Desenvolvimento do App (V7.5).
  * Leitura em tempo real do banco: verificação automática, não estático.
- * Zero IA, zero gateway, zero migração — somente leitura + estado em constantes.
+ * Zero IA, zero gateway — somente leitura.
+ * Governança (fases/etapas e dívidas) agora vem da coleção `plano_governanca`
+ * (decisão do titular: nenhum texto de roadmap em código).
  */
 
 export interface SkillStatus {
@@ -21,7 +23,8 @@ export interface SkillVerificacao {
 }
 
 export interface AgenteVersaoInfo {
-  agente: string
+  slugAgente: string
+  titulo: string
   versao: string
   ativo: boolean
   atualizadaEm: string
@@ -36,10 +39,7 @@ export interface AgenteVerificacao {
 export interface AnexosSetor {
   setor: string
   grupos: string[]
-  formatos: string[]
-  limiteMb: number
-  maxPorCampo: number
-  bloqueiaEnvio: boolean
+  regrasVigentes: string
   erro: string | null
 }
 
@@ -51,6 +51,19 @@ export interface ProvaInteresse {
   interesseRotulado: string
   ok: boolean
   erro: string | null
+}
+
+export type StatusGovernanca = 'pendente' | 'em_andamento' | 'concluida' | 'bloqueada'
+
+export interface RegistroGovernanca {
+  id: string
+  titulo: string
+  descricao: string
+  status: StatusGovernanca
+  dataEvento: string
+  ordem: number
+  detalhes: Record<string, any> | null
+  atualizadaEm: string
 }
 
 const strDe = (v: any): string => (v === undefined || v === null ? '' : String(v))
@@ -73,17 +86,18 @@ export async function verificarSkills(): Promise<SkillVerificacao> {
   }
 }
 
-/** Lê as versões do agente em `agentes_versoes` (deve mostrar V7.5 ativo). */
+/** Lê as versões do agente em `agentes_versoes` — identificador real no campo `slug_agente`. */
 export async function verificarAgente(): Promise<AgenteVerificacao> {
   try {
     const recs = await pb.collection('agentes_versoes').getFullList<any>({ sort: '-updated' })
     const versoes: AgenteVersaoInfo[] = recs.map((r) => ({
-      agente: strDe(r.agente) || strDe(r.nome) || r.id,
+      slugAgente: strDe(r.slug_agente),
+      titulo: strDe(r.titulo) || r.id,
       versao: strDe(r.versao),
       ativo: !!r.ativo,
       atualizadaEm: strDe(r.updated),
     }))
-    const doAgente = versoes.filter((v) => v.agente.toLowerCase().includes('jbp-gestao-master'))
+    const doAgente = versoes.filter((v) => v.slugAgente.toLowerCase() === 'jbp-gestao-master')
     const ativas = doAgente.filter((v) => v.ativo)
     return {
       versoes,
@@ -96,7 +110,13 @@ export async function verificarAgente(): Promise<AgenteVerificacao> {
   }
 }
 
-/** Lê a regra de anexos (etapa 12) do JSON de setores. */
+/**
+ * Lê a regra de anexos (Seção 2) do JSON de setores.
+ * Fonte verdadeira: o TEXTO da regra gravada em
+ * `setores.questionario.instrumento.anexos.regras_vigentes` (migration 0139):
+ * "Word/PDF/Excel, sem imagens, 25 MB por arquivo, 1 arquivo por campo,
+ *  sem bloqueio do fluxo (...)". Valida por palavras-chave nesse texto.
+ */
 export async function verificarAnexos(): Promise<AnexosSetor[]> {
   try {
     const recs = await pb.collection('setores').getFullList<any>({ sort: 'nome' })
@@ -115,17 +135,10 @@ export async function verificarAnexos(): Promise<AnexosSetor[]> {
       const grupos = Array.isArray(anexos.grupos)
         ? anexos.grupos.map((g: any) => strDe(g?.titulo ?? g?.nome ?? g))
         : []
-      const formatos: string[] = Array.isArray(anexos.formatos) ? anexos.formatos : []
-      const limiteMb = Number(anexos.limite_mb ?? anexos.limiteMb ?? 0) || 0
-      const maxPorCampo = Number(anexos.max_por_campo ?? anexos.maxPorCampo ?? 0) || 0
-      const bloqueiaEnvio = !!anexos.bloqueia_envio
       resultado.push({
         setor: strDe(r.nome) || strDe(r.titulo) || r.id,
         grupos,
-        formatos,
-        limiteMb,
-        maxPorCampo,
-        bloqueiaEnvio,
+        regrasVigentes: strDe(anexos.regras_vigentes ?? anexos.regrasVigentes),
         erro: null,
       })
     }
@@ -136,14 +149,32 @@ export async function verificarAnexos(): Promise<AnexosSetor[]> {
       {
         setor: '—',
         grupos: [],
-        formatos: [],
-        limiteMb: 0,
-        maxPorCampo: 0,
-        bloqueiaEnvio: false,
+        regrasVigentes: '',
         erro: err?.message || String(err),
       },
     ]
   }
+}
+
+/**
+ * Validação do selo da Seção 2 pela REGRA GRAVADA (texto é a fonte verdadeira).
+ * Exige os pontos da regra V7.5 no texto de cada setor.
+ */
+export function anexosConformeRegraGravada(anexos: AnexosSetor[] | null): boolean {
+  if (!anexos || anexos.length === 0) return false
+  const textoOk = (t: string) => {
+    const s = t.toLowerCase()
+    return (
+      s.includes('word') &&
+      s.includes('pdf') &&
+      s.includes('excel') &&
+      s.includes('sem imagens') &&
+      s.includes('25 mb') &&
+      s.includes('1 arquivo por campo') &&
+      s.includes('sem bloqueio')
+    )
+  }
+  return anexos.every((a) => !a.erro && textoOk(a.regrasVigentes))
 }
 
 /**
@@ -188,5 +219,41 @@ export async function provarInteresseFundadoras(): Promise<ProvaInteresse[]> {
         erro: err?.message || String(err),
       },
     ]
+  }
+}
+
+/** Lê a governança (fases/etapas + dívidas) da coleção `plano_governanca`, ao vivo. */
+export async function buscarGovernanca(): Promise<{
+  registros: RegistroGovernanca[]
+  erro: string | null
+}> {
+  try {
+    const recs = await pb.collection('plano_governanca').getFullList<any>({
+      sort: 'ordem,-created',
+    })
+    const registros: RegistroGovernanca[] = recs.map((r) => {
+      let d: any = r.detalhes
+      if (typeof d === 'string') {
+        try {
+          d = JSON.parse(d)
+        } catch (_) {
+          d = null
+        }
+      }
+      return {
+        id: r.id,
+        titulo: strDe(r.titulo) || r.id,
+        descricao: strDe(r.descricao),
+        status: (strDe(r.status) || 'pendente') as StatusGovernanca,
+        dataEvento: strDe(r.data_evento),
+        ordem: Number(r.ordem) || 0,
+        detalhes: d && typeof d === 'object' ? d : null,
+        atualizadaEm: strDe(r.updated),
+      }
+    })
+    return { registros, erro: null }
+  } catch (err: any) {
+    console.error('Falha ao ler plano_governanca:', err)
+    return { registros: [], erro: err?.message || String(err) }
   }
 }
