@@ -351,40 +351,193 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
       )
     }
 
-    // Agrupa respostas por seção e anexa pergunta_id oficial (setor.secao.item)
-    const secoesMap = {}
+    // ---------- 2-B. FORMATO 1 — ESPECIFICAÇÃO V1.0 (docs/ESPECIFICACAO_FORMATO1_SECOES.md) ----------
+    // §1.2/§1.3 — nove blocos canônicos (secao_identificacao + secao_1..8), chaves fixas;
+    // §2      — bloco com id/numero (deslocamento +1)/secao_instrumento/titulo/subtitulo/perguntas;
+    // §2.1    — total_perguntas/total_respondidas DERIVADOS do conteúdo;
+    // §3.1    — pergunta com pergunta_id/enunciado/tipo/status/resposta/opcoes/requer_verificacao;
+    // §3.2    — pergunta_id composto <setor_slug>.<secao>.<item>; identificação usa
+    //           secao=0 (<setor_slug>.0.<item>, itens 1..6, §5.2);
+    // §3.3    — instrumento_versao + instrumento_hash UMA vez no CABEÇALHO de `secoes`
+    //           (um fato, uma declaração — NUNCA por resposta);
+    // §4.5    — chave com sufixo (ex.: trade_1_13_encomenda) vira subitem da pergunta composta;
+    // §6.1/§6.4 — resposta sem origem é DECLARADA (requer_verificacao true), nunca preenchida;
+    // §6.5    — ordem crescente por seção e item.
+    function inferirTipoResposta(valor) {
+      const s = String(valor === null || valor === undefined ? '' : valor).trim()
+      if (s === 'Sim' || s === 'Não' || s === 'Parcialmente') return 'escala_3'
+      if (s.length > 200) return 'textarea'
+      return 'text'
+    }
+
+    // Enunciados literais do instrumento em vigor (cadastro `setores`, questionário
+    // V7.5 gravado pela 0133): mapa "secao.item" → texto literal. Correspondência
+    // pela numeração OFICIAL seção.item (§3.2e — leitura por comparação, nunca
+    // por semelhança/posição, §8.3).
+    const mapaEnunciados = {}
+    try {
+      if (casamentoSetor && casamentoSetor.rec) {
+        const qCad = lerJsonCampo(casamentoSetor.rec.get('questionario')) || {}
+        const chavesQ = Object.keys(qCad)
+        for (let iq = 0; iq < chavesQ.length; iq++) {
+          const blocoQ = qCad[chavesQ[iq]]
+          if (!blocoQ || typeof blocoQ !== 'object' || typeof blocoQ.length !== 'number') continue
+          for (let jp = 0; jp < blocoQ.length; jp++) {
+            const itemQ = blocoQ[jp]
+            const txtQ = String((itemQ && itemQ.texto) || '')
+            const mmQ = txtQ.match(/^(\d+)\.(\d+)(\D|$)/)
+            if (mmQ && !mapaEnunciados[mmQ[1] + '.' + mmQ[2]]) {
+              mapaEnunciados[mmQ[1] + '.' + mmQ[2]] = txtQ
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    const secoesBlocos = {}
+    function blocoDe(secaoNum) {
+      const chave = secaoNum === 0 ? 'secao_identificacao' : 'secao_' + secaoNum
+      if (!secoesBlocos[chave]) {
+        secoesBlocos[chave] = {
+          id: chave,
+          numero: secaoNum + 1,
+          secao_instrumento: secaoNum === 0 ? null : secaoNum,
+          titulo: secaoNum === 0 ? 'Identificação da Empresa' : 'Seção ' + secaoNum,
+          subtitulo: null,
+          perguntas: {},
+        }
+      }
+      return secoesBlocos[chave]
+    }
+
+    // §5.2 — os seis campos canônicos de identificação (secao=0, itens 1..6);
+    // e-mail e telefone NÃO entram aqui (são do bloco cliente — §5.2).
+    const camposIdentificacao = [
+      { item: 1, enunciado: 'Razão Social', campo: 'razao_social' },
+      { item: 2, enunciado: 'CNPJ', campo: 'cnpj' },
+      { item: 3, enunciado: 'Data', campo: 'created' },
+      { item: 4, enunciado: 'Segmento', campo: 'segmento' },
+      { item: 5, enunciado: 'Respondente', campo: 'nome_completo' },
+      { item: 6, enunciado: 'Cargo', campo: 'cargo' },
+    ]
+    for (let ci = 0; ci < camposIdentificacao.length; ci++) {
+      const cfg = camposIdentificacao[ci]
+      let valor = ''
+      try {
+        valor = String(rec.get(cfg.campo) || '')
+      } catch (_) {
+        valor = ''
+      }
+      const temValor = String(valor).trim() !== ''
+      const pidIdent = slugSetor + '.0.' + cfg.item
+      blocoDe(0).perguntas[pidIdent] = {
+        pergunta_id: pidIdent,
+        enunciado: cfg.enunciado,
+        tipo: 'text',
+        status: temValor ? 'respondido' : 'nao_respondido',
+        resposta: temValor ? valor : null,
+        opcoes: null,
+        requer_verificacao: !temValor,
+        chave_origem: 'leads.' + cfg.campo,
+      }
+    }
+
+    // Seções 1..8 — uma pergunta por resposta do questionário, com pergunta_id
+    // oficial <setor_slug>.<secao>.<item> (§3.2) e enunciado literal do cadastro
+    // (§6.3). Resposta sem correspondência é declarada sem origem (§6.1).
     let semPerguntaId = 0
-    Object.keys(respostas).forEach((k) => {
-      const m = String(k).match(/^([a-z0-9]+)_(\d+)_(\d+)$/)
+    const chavesSemOrigem = []
+    const chavesResposta = Object.keys(respostas).sort()
+    for (let ir = 0; ir < chavesResposta.length; ir++) {
+      const k = chavesResposta[ir]
+      const m = String(k).match(/^([a-z0-9]+)_(\d+)_(\d+)(?:_([a-z0-9_]+))?$/)
       if (!m) {
         semPerguntaId++
-        return
+        chavesSemOrigem.push(k)
+        continue
       }
-      const chaveSecao = m[1] + '_' + m[2]
-      if (!secoesMap[chaveSecao]) secoesMap[chaveSecao] = []
-      secoesMap[chaveSecao].push({
-        pergunta_id: m[1] + '.' + m[2] + '.' + m[3],
-        chave_original: k,
-        resposta: respostas[k],
-        instrumento_versao: seloVersao,
-        requer_verificacao: false,
-      })
-    })
-    const secoesLista = Object.keys(secoesMap)
-      .sort()
-      .map((ch) => ({
-        secao_id: ch,
-        pergunta_id_prefixo: ch.replace('_', '.'),
-        total_perguntas: secoesMap[ch].length,
-        perguntas: secoesMap[ch],
-      }))
+      const secNum = Number(m[2])
+      const itemNum = Number(m[3])
+      if (secNum < 1 || secNum > 8) {
+        semPerguntaId++
+        chavesSemOrigem.push(k)
+        continue
+      }
+      const pid = slugSetor + '.' + secNum + '.' + itemNum
+      const enun = mapaEnunciados[secNum + '.' + itemNum] || null
+      const valorR = respostas[k]
+      if (m[4]) {
+        // §4.5 — subitem de pergunta composta (ex.: 1.13 → encomenda/conta_e_ordem)
+        const bloco = blocoDe(secNum)
+        let base = bloco.perguntas[pid]
+        if (!base) {
+          base = {
+            pergunta_id: pid,
+            enunciado: enun,
+            tipo: 'composto',
+            status: 'respondido',
+            resposta: null,
+            opcoes: null,
+            requer_verificacao: !enun,
+            subitens: [],
+            chave_original: k,
+          }
+          bloco.perguntas[pid] = base
+        }
+        base.subitens.push({ nome: m[4], resposta: valorR })
+        base.status = 'respondido'
+        if (enun) base.requer_verificacao = false
+      } else {
+        blocoDe(secNum).perguntas[pid] = {
+          pergunta_id: pid,
+          enunciado: enun,
+          tipo: inferirTipoResposta(valorR),
+          status: 'respondido',
+          resposta: valorR,
+          opcoes: null,
+          requer_verificacao: !enun,
+          chave_original: k,
+        }
+      }
+    }
+
+    // CABEÇALHO de `secoes` (§3.3) + os NOVE blocos na ordem canônica (§1.2/§6.5).
+    // Os dois campos de controle são chaves de primeiro nível do bloco `secoes` —
+    // a forma que o verificador Rev.2 (dossie_formato1/dossie_montar_pacote_core)
+    // lê como cabeçalho presente; são metadados, nunca tratados como seção.
+    const secoesFinal = {
+      instrumento_versao: seloVersao,
+      instrumento_hash: seloHash,
+    }
+    let secoesComPerguntaId = 0
+    let totalRespostasPerguntas = 0
+    let totalRespondidas = 0
+    for (let sn = 0; sn <= 8; sn++) {
+      const bloco = blocoDe(sn) // presença estrutural dos NOVE blocos (§1.2)
+      let respondidasB = 0
+      const pidsB = Object.keys(bloco.perguntas)
+      for (let pb = 0; pb < pidsB.length; pb++) {
+        const pq = bloco.perguntas[pidsB[pb]]
+        if (pq && pq.status === 'respondido') respondidasB++
+      }
+      bloco.total_perguntas = pidsB.length
+      bloco.total_respondidas = respondidasB
+      secoesComPerguntaId += pidsB.length
+      totalRespostasPerguntas += pidsB.length
+      totalRespondidas += respondidasB
+      secoesFinal[bloco.id] = bloco
+    }
 
     const agoraIso = new Date().toISOString()
     const dossieReconstruido = {
       dossie: {
         id: rec.get('protocolo') || rec.id,
+        setor: slugSetor,
+        setor_exibido: rec.get('setor') || '',
+        segmento: rec.get('segmento') || '',
+        questionario_versao: seloVersao,
         criado_em: agoraIso,
-        metodo: 'reconstrucao_rev2_contra_instrumento_v75',
+        metodo: 'reconstrucao_rev2_contra_instrumento_v75_formato1_v10',
       },
       cliente: {
         nome_completo: rec.get('nome_completo') || '',
@@ -396,17 +549,7 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
         faturamento_mensal: rec.get('faturamento_mensal') || '',
         formato_interesse: rec.get('formato_interesse') || '',
       },
-      secoes: {
-        // CABEÇALHO — versão + hash do instrumento (um fato, uma declaração)
-        cabecalho: {
-          instrumento_versao: seloVersao,
-          instrumento_hash: seloHash,
-          formato1_rev2: '2.0',
-          data_reconstrucao: agoraIso,
-          motivo: 'reconstrucao_rev2',
-        },
-        secoes: secoesLista,
-      },
+      secoes: secoesFinal,
       anexos: {
         balanco_patrimonial: null,
         dre: null,
@@ -440,7 +583,10 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
           instrumento_versao: seloVersao,
           instrumento_hash: seloHash,
           secoes_sem_pergunta_id: semPerguntaId,
-          secoes_com_pergunta_id: secoesLista.length,
+          secoes_com_pergunta_id: secoesComPerguntaId,
+          formato1_versao: '1.0',
+          formato1_pergunta_id_padrao: 'setor.secao.item',
+          formato1_cabecalho_unico: true,
           selo_origem: seloOrigem,
           selo_fallback: caiuFallback,
           setor_lead: nomeSetorLead,
@@ -577,7 +723,10 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
       selo_origem: seloOrigem,
       selo_fallback: caiuFallback,
       casamento_setor_diagnostico: casamentoDiagnostico,
-      secoes_com_pergunta_id: secoesLista.length,
+      secoes_com_pergunta_id: secoesComPerguntaId,
+      chaves_sem_origem: chavesSemOrigem,
+      formato1_versao: '1.0',
+      formato1_pergunta_id_padrao: 'setor.secao.item',
       aviso_pre_reconstrucao: 'FORMATO1_LEGADO_PRE_RECONSTRUCAO',
       beatek_antes: beatekAntes,
       beatek_depois: beatekDepois,
@@ -601,18 +750,28 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
       },
       formato1_rev2: {
         versao_formato: 'rev2',
-        secoes_com_pergunta_id: secoesLista.length,
+        formato1_versao: '1.0',
+        pergunta_id_padrao: 'setor.secao.item',
+        cabecalho_unico: true,
+        blocos_secoes: 9,
+        secoes_com_pergunta_id: secoesComPerguntaId,
         secoes_sem_pergunta_id: semPerguntaId,
+        chaves_sem_origem: chavesSemOrigem,
         aviso:
-          'FORMATO1_LEGADO_PRE_RECONSTRUCAO — dossiê anterior era legado; o reconstruído recebe o selo V7.5.',
+          'FORMATO1_LEGADO_PRE_RECONSTRUCAO — dossiê anterior era legado; o reconstruído segue a ESPECIFICAÇÃO_FORMATO1_SECOES V1.0 (pergunta_id setor.secao.item; versão+hash só no cabeçalho).',
       },
       disparo_montagem: disparo,
       lead_depois: {
         status: recDepois.get('status'),
         processado_em: recDepois.get('processado_em'),
-        dados_completos_tem_cabecalho: !!(
-          (lerJsonCampo(recDepois.get('dados_completos')) || {}).secoes || {}
-        ).cabecalho,
+        dados_completos_tem_cabecalho:
+          !!((lerJsonCampo(recDepois.get('dados_completos')) || {}).secoes || {})
+            .instrumento_versao &&
+          !!((lerJsonCampo(recDepois.get('dados_completos')) || {}).secoes || {}).instrumento_hash,
+        formato1_v10_ok:
+          !!((lerJsonCampo(recDepois.get('dados_completos')) || {}).secoes || {})
+            .secao_identificacao &&
+          !!(lerJsonCampo(recDepois.get('dados_completos')) || {}).secoes.secao_8,
       },
       pacotes_v2: pacoteProva,
       ia_consumo: iaConsumoProva,
