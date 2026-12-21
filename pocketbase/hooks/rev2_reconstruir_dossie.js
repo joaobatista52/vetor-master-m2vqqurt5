@@ -281,6 +281,59 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
           '")'
       }
     }
+    // ALINHAMENTO selo ↔ diagnóstico: o casamento_diagnostico usa a
+    // normalização de nome; o escolhedor do selo tem que usar a MESMA
+    // comparação. Quando o diagnóstico achou correspondência normalizada
+    // (nomes_cadastro_normalizados_iguais não vazio), o selo vem desse setor
+    // do cadastro — fallback=false, origem=cadastro. O FNV inline segue
+    // sendo ÚLTIMO recurso, só para setor realmente sem casamento.
+    if (
+      !seloHash &&
+      casamentoDiagnostico &&
+      (casamentoDiagnostico.nomes_cadastro_normalizados_iguais || []).length > 0
+    ) {
+      try {
+        const alvoSelo = normalizarNomeSetorParaCasamento(nomeSetorLead)
+        let candidatosSelo = []
+        try {
+          candidatosSelo = $app.findRecordsByFilter('setores', '', 'ordem', 50, 0) || []
+        } catch (_) {
+          candidatosSelo = []
+        }
+        let recSelo = null
+        for (let i = 0; i < candidatosSelo.length; i++) {
+          if (normalizarNomeSetorParaCasamento(candidatosSelo[i].get('nome')) === alvoSelo) {
+            recSelo = candidatosSelo[i]
+            break
+          }
+        }
+        if (recSelo) {
+          const q2 = lerJsonCampo(recSelo.get('questionario')) || {}
+          const inst2 = (q2 && (q2.instrumento || q2.instrumento_v75)) || {}
+          const hv2 = inst2.instrumento_versao || inst2.versao || ''
+          const hh2 = inst2.instrumento_hash || inst2.hash || ''
+          if (hh2) {
+            seloVersao = String(hv2 || 'V7.5')
+            seloHash = String(hh2)
+            seloOrigem =
+              'setores.questionario.instrumento (migration 0133) — casamento por nome_normalizado (cadastro: "' +
+              String(recSelo.get('nome') || '') +
+              '")'
+          } else if (q2 && typeof q2 === 'object') {
+            // Instrumento não gravado nesse setor do cadastro: hash calculado
+            // sobre o questionário DO CADASTRO com o mesmo algoritmo da 0133
+            // — a origem do selo segue sendo o cadastro (fallback=false).
+            seloHash = hashFnv1a(
+              JSON.stringify({ v: seloVersao, s: String(recSelo.get('slug') || ''), q: q2 }),
+            )
+            seloOrigem =
+              'setores.questionario (cadastro) — instrumento não gravado no setor; hash calculado inline sobre o questionário do cadastro (mesmo algoritmo da migration 0133) — casamento por nome_normalizado (cadastro: "' +
+              String(recSelo.get('nome') || '') +
+              '")'
+          }
+        }
+      } catch (_) {}
+    }
     let caiuFallback = false
     if (!seloHash) {
       // ÚLTIMO RECURSO — caiu no fallback: registro EXPLÍCITO (console + marca
