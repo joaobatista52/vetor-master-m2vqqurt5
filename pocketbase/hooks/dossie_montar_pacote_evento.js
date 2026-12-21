@@ -695,8 +695,15 @@ onRecordAfterUpdateSuccess((e) => {
             const procOriginal = String(
               (origEvt && origEvt.get && origEvt.get('processado_em')) || '',
             ).trim()
-            processadaEvt =
-              procOriginal !== '' || String(leadRec.getString('processado_em') || '').trim() !== ''
+            // CORREÇÃO (defeito do OU): o segundo termo lia o valor ATUAL do
+            // registro — a própria trava gravada por ESTA execução (l.~2278) —
+            // então processadaEvt era SEMPRE true na primeira execução e o
+            // portão rejeitava toda lead recém-travada (CTA_NAO_QUALIFICADA,
+            // "lead já processada" — caso Aurora 18:17:36). Agora o estado é
+            // SOMENTE o pré-trava, via original(). Se original() falhar,
+            // trata como NÃO processada: a idempotência já é garantida pelo
+            // evento antes de chamar o núcleo (trava_idempotencia_ja_processada).
+            processadaEvt = procOriginal !== ''
           } catch (_) {
             processadaEvt = false
           }
