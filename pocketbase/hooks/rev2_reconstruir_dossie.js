@@ -70,13 +70,33 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
     try {
       if (v === null || v === undefined) return null
       if (typeof v === 'string') return JSON.parse(v)
+      // JSONField do PocketBase no JSVM pode chegar como array de bytes de um
+      // JSON UTF-8 (o decode por %hh acima CORROMPE acentos — "Comércio" vira
+      // mojibake, o casamento por nome normalizado nunca casa e a lead cai no
+      // fallback FNV). Decodificar como UTF-8 via TextDecoder cobre os dois
+      // caminhos: bytes brutos e bytes de uma string hex (%) já decodificada.
       if (typeof v === 'object' && typeof v.length === 'number' && v.length > 1) {
-        let hex = ''
-        for (let i = 0; i < v.length; i++) {
-          const h = (v[i] & 0xff).toString(16)
-          hex += h.length < 2 ? '0' + h : h
+        let bytes = null
+        if (typeof v[0] === 'number') {
+          bytes = []
+          for (let i = 0; i < v.length; i++) bytes.push(v[i] & 0xff)
+        } else {
+          const hex = String(v[0])
+          if (/^[0-9a-fA-F]+$/.test(hex.replace(/%(..)/g, '$1')) && hex.length % 2 === 0) {
+            const limpo = hex.replace(/%(..)/g, '$1')
+            for (let i = 0; i < limpo.length; i += 2) {
+              bytes.push(parseInt(limpo.substring(i, i + 2), 16))
+            }
+          } else {
+            return null
+          }
         }
-        return JSON.parse(decodeURIComponent(hex.replace(/(.{2})/g, '%$1')))
+        if (!bytes || bytes.length === 0) return null
+        try {
+          return JSON.parse(new TextDecoder('utf-8').decode(new Uint8Array(bytes)))
+        } catch (_) {
+          return null
+        }
       }
       if (typeof v === 'object') return v
     } catch (_) {}
@@ -179,44 +199,75 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
     }
     function encontrarSetorCadastro(nomeLead) {
       const alvo = normalizarNomeSetorParaCasamento(nomeLead)
-      const slugAlvo = alvo.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+      // Slug derivado com hifenização correta: seções contíguas de não
+      // alfanuméricos (" / ", " - ", " -- ", "//") colapsam em UM hífen, sem
+      // hífens nas pontas — "Comércio Internacional - Trading Company" deriva
+      // "comercio-internacional-trading", igual ao slug do cadastro (que tem
+      // " / " no lugar do hífen da lead). Espaços múltiplos também colapsam.
+      const slugAlvo = alvo
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim()
+        .replace(/ +/g, '-')
       let candidatos = []
       try {
         candidatos = $app.findRecordsByFilter('setores', '', 'ordem', 50, 0) || []
       } catch (_) {
         candidatos = []
       }
+      // Diagnóstico de casamento: grava na resposta por que cada nível falhou
+      // (nome exato? normalizado? slug? cadastro vazio?) — nunca mais cair no
+      // fallback FNV sem saber o motivo.
+      const nomeCadastroProva = []
+      for (let i = 0; i < candidatos.length; i++) {
+        const n = String(candidatos[i].get('nome') || '')
+        if (normalizarNomeSetorParaCasamento(n) === alvo) {
+          nomeCadastroProva.push(n)
+        }
+      }
+      const diag = {
+        setor_lead: String(nomeLead || ''),
+        alvo_normalizado: alvo,
+        slug_derivado_lead: slugAlvo,
+        total_cadastro: candidatos.length,
+        nomes_cadastro_normalizados_iguais: nomeCadastroProva,
+      }
       for (let i = 0; i < candidatos.length; i++) {
         if (String(candidatos[i].get('nome') || '') === String(nomeLead || '')) {
-          return { rec: candidatos[i], criterio: 'nome_exato' }
+          return { rec: candidatos[i], criterio: 'nome_exato', diagnostico: diag }
         }
       }
       if (!alvo) return null
       for (let i = 0; i < candidatos.length; i++) {
         if (normalizarNomeSetorParaCasamento(candidatos[i].get('nome')) === alvo) {
-          return { rec: candidatos[i], criterio: 'nome_normalizado' }
+          return { rec: candidatos[i], criterio: 'nome_normalizado', diagnostico: diag }
         }
       }
       for (let i = 0; i < candidatos.length; i++) {
         if (String(candidatos[i].get('slug') || '') === slugAlvo) {
-          return { rec: candidatos[i], criterio: 'slug_derivado' }
+          return { rec: candidatos[i], criterio: 'slug_derivado', diagnostico: diag }
         }
       }
-      return null
+      diag.nomes_cadastro = candidatos.map(function (c) {
+        return String(c.get('nome') || '')
+      })
+      return { rec: null, criterio: 'sem_casamento', diagnostico: diag }
     }
     const nomeSetorLead = String(rec.get('setor') || '')
     let seloVersao = 'V7.5'
     let seloHash = ''
     let seloOrigem = ''
     let casamentoSetor = null
+    let casamentoDiagnostico = null
     try {
       casamentoSetor = encontrarSetorCadastro(nomeSetorLead)
+      if (casamentoSetor) casamentoDiagnostico = casamentoSetor.diagnostico || null
     } catch (_) {
       casamentoSetor = null
+      casamentoDiagnostico = null
     }
     if (casamentoSetor && casamentoSetor.rec) {
       const q = lerJsonCampo(casamentoSetor.rec.get('questionario')) || {}
-      const inst = q.instrumento || q.instrumento_v75 || {}
+      const inst = (q && (q.instrumento || q.instrumento_v75)) || {}
       const hv = inst.instrumento_versao || inst.versao || ''
       const hh = inst.instrumento_hash || inst.hash || ''
       if (hh) {
@@ -472,6 +523,7 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
       instrumento_hash: seloHash,
       selo_origem: seloOrigem,
       selo_fallback: caiuFallback,
+      casamento_setor_diagnostico: casamentoDiagnostico,
       secoes_com_pergunta_id: secoesLista.length,
       aviso_pre_reconstrucao: 'FORMATO1_LEGADO_PRE_RECONSTRUCAO',
       beatek_antes: beatekAntes,
@@ -488,6 +540,7 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
         origem: seloOrigem,
         fallback: caiuFallback,
         setor_lead: nomeSetorLead,
+        casamento_diagnostico: casamentoDiagnostico,
         cabecalho_presente: true,
         aviso: caiuFallback
           ? 'SELO_FALLBACK_FNV — setor da lead NÃO casou com o cadastro setores; selo calculado pelo método alternativo. Verificar nomenclatura.'
