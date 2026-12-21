@@ -112,14 +112,18 @@ onRecordAfterUpdateSuccess((e) => {
 
   const TAG_PROVA = 'E3A2_CLOSE7REV02'
 
-  function truncar5000(obj) {
+  // Diagnóstico (titular): o truncamento passa a aceitar limite custom — o
+  // padrão segue 5000 para TODAS as chamadas existentes; só o ramo de falha
+  // `!ok` do evento passa limite maior, para o payload do core sair inteiro.
+  function truncar5000(obj, maxChars) {
     let s = ''
     try {
       s = typeof obj === 'string' ? obj : JSON.stringify(obj)
     } catch (_) {
       s = String(obj)
     }
-    return (s || '').substring(0, 5000)
+    const limite = typeof maxChars === 'number' && maxChars > 0 ? maxChars : 5000
+    return (s || '').substring(0, limite)
   }
 
   let idUsuarioAuditoriaResolvido = null
@@ -140,14 +144,20 @@ onRecordAfterUpdateSuccess((e) => {
     return idUsuarioAuditoriaResolvido
   }
 
-  function gravarLogAuditoria(resource, detailsObj) {
+  // Diagnóstico (titular): ramo de falha da montagem grava o PAYLOAD COMPLETO
+  // do core em JSON dentro do campo `details` (único campo de texto da coleção
+  // logs_auditoria — não há campo dedicado, e não se cria collection). O limite
+  // de truncamento continua 5000 para TODAS as chamadas existentes; só o ramo
+  // `!ok` do evento passa limite maior, para o payload sair inteiro.
+  function gravarLogAuditoria(resource, detailsObj, maxChars) {
     try {
+      const limite = typeof maxChars === 'number' && maxChars > 0 ? maxChars : 5000
       const col = $app.findCollectionByNameOrId('logs_auditoria')
       const rec = new Record(col)
       rec.set('user', idUsuarioAuditoria())
       rec.set('action', TAG_PROVA)
       rec.set('resource', String(resource || 'evento').substring(0, 200))
-      rec.set('details', truncar5000(detailsObj))
+      rec.set('details', truncar5000(detailsObj, limite))
       $app.save(rec)
       return rec.id
     } catch (errLog) {
@@ -2332,12 +2342,21 @@ onRecordAfterUpdateSuccess((e) => {
     )
 
     if (!ok) {
-      gravarLogAuditoria('falha_unico', {
-        resumo: 'FALHA_UNICA_SEM_RETRY',
-        lead_id: leadId,
-        codigo: payload.codigo_erro || null,
-        motivo: payload.motivo || null,
-      })
+      // Diagnóstico (titular): além de codigo/motivo, grava o PAYLOAD COMPLETO
+      // do core em JSON dentro de `details` (limite ampliado SÓ neste ramo —
+      // as demais chamadas de gravarLogAuditoria seguem com 5000). Zero mudança
+      // de lógica de montagem/portão/trava: é engordar o registro de falha.
+      gravarLogAuditoria(
+        'falha_unico',
+        {
+          resumo: 'FALHA_UNICA_SEM_RETRY',
+          lead_id: leadId,
+          codigo: payload.codigo_erro || null,
+          motivo: payload.motivo || null,
+          payload_completo: payload,
+        },
+        120000,
+      )
       return e.next()
     }
 
