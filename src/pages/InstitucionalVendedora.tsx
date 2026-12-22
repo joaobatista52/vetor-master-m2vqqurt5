@@ -823,10 +823,10 @@ export default function InstitucionalVendedora() {
                 </Badge>
               </div>
               <h3 className="text-base font-bold text-[#F8FAFC]">
-                2. Checkpoint mensal de acompanhamento — 12 meses
+                2. Checkpoint trimestral de acompanhamento — 12 meses
               </h3>
               <p className="text-xs sm:text-sm text-[#C7D0E0] leading-relaxed">
-                sessão mensal de 20 a 30 minutos com o time de Customer Success para revisar o
+                sessão trimestral de 20 a 30 minutos com o time de Customer Success para revisar o
                 progresso do seu plano de ação e destravar o próximo passo.
               </p>
             </Card>
@@ -885,13 +885,13 @@ export default function InstitucionalVendedora() {
           <div className="p-4 sm:p-5 rounded-[4px] bg-[#0B1120] border border-[#24334F] text-[11px] sm:text-xs text-[#8B98B4] leading-relaxed">
             <span className="font-semibold text-[#C7D0E0] block mb-1">Nota Legal:</span>
             Condição de Membro Fundador exclusiva para adesões à Lista de Prioridade durante a fase
-            fundadora. Checkpoint mensal e prioridade na fila: válidos por 12 meses contados da
+            fundadora. Checkpoint trimestral e prioridade na fila: válidos por 12 meses contados da
             assinatura (prioridade: ou enquanto durar a fase fundadora, o que ocorrer primeiro).
             Trava de preço e acesso antecipado: válidos enquanto a assinatura estiver ativa e
-            contínua. Em caso de upgrade de plano, o checkpoint mensal é substituído pelas sessões
-            consultivas do plano contratado. O checkpoint é sessão de acompanhamento de sucesso do
-            cliente e não constitui consultoria estratégica. Condições completas no contrato de
-            adesão.
+            contínua. Em caso de upgrade de plano, o checkpoint trimestral é substituído pelas
+            sessões consultivas do plano contratado. O checkpoint é sessão de acompanhamento de
+            sucesso do cliente e não constitui consultoria estratégica. Condições completas no
+            contrato de adesão.
           </div>
         </div>
       </section>
