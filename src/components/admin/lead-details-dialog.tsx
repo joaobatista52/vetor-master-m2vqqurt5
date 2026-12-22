@@ -1128,7 +1128,7 @@ export function LeadDetailsDialog({
 
       setFeedbackMsg({
         type: 'success',
-        text: `Bem-vindo, Membro Fundador. Seu checkpoint mensal está agendado e válido até ${dataFormatada}. Sua trava de preço é vitalícia enquanto a assinatura estiver ativa.`,
+        text: `Bem-vindo, Membro Fundador. Seu checkpoint trimestral está agendado e válido até ${dataFormatada}. Sua trava de preço é vitalícia enquanto a assinatura estiver ativa.`,
       })
       if (onLeadUpdated) onLeadUpdated()
     } catch (err: any) {

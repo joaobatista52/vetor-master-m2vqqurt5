@@ -637,7 +637,7 @@ function MiniListaPrioridade() {
             <span>Condição de Membro Fundador Assegurada:</span>
           </div>
           <div>
-            Trava de preço vitalícia • Checkpoint mensal 12 meses • Status inicial: lista_espera
+            Trava de preço vitalícia • Checkpoint trimestral 12 meses • Status inicial: lista_espera
           </div>
         </div>
 

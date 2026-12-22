@@ -164,7 +164,7 @@ export default function Resultados() {
                 Evolução Temporal do Score de Liberdade
               </CardTitle>
               <CardDescription className="text-xs text-[#808080]">
-                Curva de maturidade calculada a partir de diagnósticos e checkpoints mensais
+                Curva de maturidade calculada a partir de diagnósticos e checkpoints trimestrais
                 sucessivos.
               </CardDescription>
             </div>
