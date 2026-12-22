@@ -78,10 +78,15 @@ export default function QuestionarioSucesso() {
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
             <Button
-              className="bg-[#0066CC] hover:bg-[#22B14C] text-white rounded-[4px] text-xs font-semibold"
+              className="bg-[#0066CC] hover:bg-[#22B14C] text-white rounded-[4px] text-xs font-semibold h-auto min-h-10 py-1.5 px-4"
               onClick={() => navigate('/questionario')}
             >
-              Iniciar Diagnóstico Estratégico — R$ 290
+              <span className="block text-center leading-snug">
+                Iniciar Diagnóstico Estratégico — R$ 290
+                <span className="block text-[10px] text-white/80 font-normal">
+                  Valor creditado na 1ª mensalidade se converter
+                </span>
+              </span>
             </Button>
             <Button
               variant="outline"

@@ -32,9 +32,14 @@ export default function PrivacidadeLGPD() {
               asChild
               className="bg-[#0066CC] hover:bg-[#22B14C] text-white text-xs font-semibold rounded-[4px] shadow-sm transition-all duration-200"
             >
-              <Link to="/questionario" className="flex items-center gap-1.5">
-                <span>Começar Diagnóstico Estratégico — R$ 290</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+              <Link to="/questionario" className="flex flex-col items-center gap-0.5 py-1">
+                <span className="flex items-center gap-1.5">
+                  Começar Diagnóstico Estratégico — R$ 290
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+                <span className="block text-[9px] font-normal text-white/80 leading-snug">
+                  Valor creditado na 1ª mensalidade se converter
+                </span>
               </Link>
             </Button>
           </nav>
@@ -555,8 +560,14 @@ export default function PrivacidadeLGPD() {
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-6 text-xs">
-            <Link to="/questionario" className="text-[#C7D0E0] hover:text-[#5B9DFF]">
+            <Link
+              to="/questionario"
+              className="text-[#C7D0E0] hover:text-[#5B9DFF] text-center leading-snug"
+            >
               Diagnóstico Estratégico — R$ 290
+              <span className="block text-[10px] text-[#8B98B4] font-normal">
+                Valor creditado na 1ª mensalidade se converter
+              </span>
             </Link>
             <Link to="/#setores" className="text-[#C7D0E0] hover:text-[#5B9DFF]">
               12 Setores

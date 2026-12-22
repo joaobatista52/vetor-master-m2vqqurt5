@@ -105,7 +105,12 @@ export default function ListaPrioridade() {
               asChild
               className="border-[#24334F] text-[#C7D0E0] hover:bg-[#16213A] rounded-[4px] text-xs"
             >
-              <Link to="/questionario">Fazer Diagnóstico em 72h</Link>
+              <Link to="/questionario" className="text-center leading-snug py-0.5">
+                Fazer Diagnóstico em 72h
+                <span className="block text-[10px] text-[#8B98B4] font-normal">
+                  Valor creditado na 1ª mensalidade se converter
+                </span>
+              </Link>
             </Button>
             <Button
               variant="ghost"

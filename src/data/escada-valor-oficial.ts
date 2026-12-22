@@ -19,6 +19,7 @@ export interface NivelEscadaValor {
   incluso: string
   adicionais: string
   itens: string[]
+  observacaoPorItem?: Record<string, string>
   destaque?: boolean
   badge?: string
   ctaText: string
@@ -46,6 +47,10 @@ export const ESCADA_DE_VALOR_OFICIAL: NivelEscadaValor[] = [
       'Dashboards executivos de indicadores e acompanhamento',
       'Acesso à base curada de micro-lições por setor',
     ],
+    observacaoPorItem: {
+      'Acesso contínuo ao Consultor Digital em autosserviço':
+        'Exclusivo para a Plataforma (SaaS Puro). Os demais níveis incluem Curadorias virtuais e/ou presenciais.',
+    },
   },
   {
     id: 'maas-hibrido',

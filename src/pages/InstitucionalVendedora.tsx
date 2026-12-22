@@ -88,9 +88,14 @@ export default function InstitucionalVendedora() {
               asChild
               className="bg-[#0066CC] hover:bg-[#22B14C] text-white text-xs font-semibold rounded-[4px] shadow-sm transition-all duration-200"
             >
-              <Link to="/questionario" className="flex items-center gap-1.5">
-                <span>Começar Diagnóstico Estratégico — R$ 290</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+              <Link to="/questionario" className="flex flex-col items-center gap-0.5 py-1">
+                <span className="flex items-center gap-1.5">
+                  Começar Diagnóstico Estratégico — R$ 290
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+                <span className="block text-[9px] font-normal text-white/80 leading-snug">
+                  Valor creditado na 1ª mensalidade se converter
+                </span>
               </Link>
             </Button>
           </nav>
@@ -139,9 +144,14 @@ export default function InstitucionalVendedora() {
                 asChild
                 className="w-full sm:w-auto bg-[#0066CC] hover:bg-[#22B14C] text-white text-sm font-semibold rounded-[4px] px-8 py-6 shadow-lg shadow-[#0066CC]/20 transition-all duration-200"
               >
-                <Link to="/questionario" className="flex items-center justify-center gap-2">
-                  <span>Começar Diagnóstico Estratégico — R$ 290</span>
-                  <ArrowRight className="w-4 h-4" />
+                <Link to="/questionario" className="flex flex-col items-center gap-0.5 py-1">
+                  <span className="flex items-center justify-center gap-2">
+                    Começar Diagnóstico Estratégico — R$ 290
+                    <ArrowRight className="w-4 h-4" />
+                  </span>
+                  <span className="block text-[10px] font-normal text-white/80 leading-snug">
+                    Valor creditado na 1ª mensalidade se converter
+                  </span>
                 </Link>
               </Button>
               <Button
@@ -718,9 +728,19 @@ export default function InstitucionalVendedora() {
                   </div>
                   <ul className="space-y-2.5">
                     {plano.itens.map((it, i) => (
-                      <li key={i} className="flex items-start gap-2.5 text-xs text-[#C7D0E0]">
+                      <li
+                        key={i}
+                        className="flex items-start gap-2.5 text-xs text-[#C7D0E0] leading-relaxed"
+                      >
                         <CheckCircle2 className="w-4 h-4 text-[#3DDC74] shrink-0 mt-0.5" />
-                        <span>{it}</span>
+                        <span>
+                          {it}
+                          {plano.observacaoPorItem?.[it] && (
+                            <span className="block text-[11px] text-[#8B98B4] mt-0.5">
+                              {plano.observacaoPorItem[it]}
+                            </span>
+                          )}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -933,9 +953,14 @@ export default function InstitucionalVendedora() {
               asChild
               className="w-full sm:w-auto bg-[#0066CC] hover:bg-[#22B14C] text-white font-semibold rounded-[4px] px-8 py-6 shadow-xl shadow-[#0066CC]/20"
             >
-              <Link to="/questionario" className="flex items-center justify-center gap-2">
-                <span>Começar Diagnóstico Estratégico — R$ 290</span>
-                <ArrowRight className="w-4 h-4" />
+              <Link to="/questionario" className="flex flex-col items-center gap-0.5 py-1">
+                <span className="flex items-center justify-center gap-2">
+                  Começar Diagnóstico Estratégico — R$ 290
+                  <ArrowRight className="w-4 h-4" />
+                </span>
+                <span className="block text-[10px] font-normal text-white/80 leading-snug">
+                  Valor creditado na 1ª mensalidade se converter
+                </span>
               </Link>
             </Button>
             <Button
@@ -970,8 +995,14 @@ export default function InstitucionalVendedora() {
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-6 text-xs">
-            <Link to="/questionario" className="text-[#C7D0E0] hover:text-[#5B9DFF]">
+            <Link
+              to="/questionario"
+              className="text-[#C7D0E0] hover:text-[#5B9DFF] text-center leading-snug"
+            >
               Diagnóstico Estratégico — R$ 290
+              <span className="block text-[10px] text-[#8B98B4] font-normal">
+                Valor creditado na 1ª mensalidade se converter
+              </span>
             </Link>
             <a href="#setores" className="text-[#C7D0E0] hover:text-[#5B9DFF]">
               12 Setores

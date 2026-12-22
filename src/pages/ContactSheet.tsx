@@ -122,7 +122,7 @@ export default function ContactSheet() {
             rota="/"
             corCamada="blue"
             nomeTela="Home Institucional"
-            legenda="Captura de leads pelo Diagnóstico Estratégico (R$ 290) e Lista de Prioridade; condição de Membro Fundador com trava de preço vitalícia."
+            legenda="Captura de leads pelo Diagnóstico Estratégico (R$ 290, valor creditado na 1ª mensalidade se converter) e Lista de Prioridade; condição de Membro Fundador com trava de preço vitalícia."
           >
             <MiniHomeInstitucional />
           </CardItemContactSheet>
