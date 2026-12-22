@@ -770,7 +770,8 @@ export default function InstitucionalVendedora() {
                   {plano.id === 'saas-puro' && (
                     <p className="text-[11px] text-[#8B98B4] leading-relaxed text-center px-1 pt-1">
                       Quem entra pela Lista garante a condição de Membro Fundador: trava de preço
-                      vitalícia, checkpoint mensal por 12 meses e acesso antecipado a novos módulos.
+                      vitalícia, checkpoint trimestral por 12 meses e acesso antecipado a novos
+                      módulos.
                     </p>
                   )}
                 </div>
