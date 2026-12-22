@@ -268,9 +268,15 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
     if (casamentoSetor && casamentoSetor.rec) {
       const q = lerJsonCampo(casamentoSetor.rec.get('questionario')) || {}
       const inst = (q && (q.instrumento || q.instrumento_v75)) || {}
-      const hv = inst.instrumento_versao || inst.versao || ''
-      const hh = inst.instrumento_hash || inst.hash || ''
-      if (hh) {
+      // JSVM: q pode chegar como array de bytes mesmo depois do lerJsonCampo
+      // quando o campo não é JSON válido — o casamento achou o setor, mas o
+      // instrumento não pôde ser lido. Verificação EXPLÍCITA de objeto antes de
+      // acessar propriedades (TypeError 'Cannot read property' de undefined/null
+      // na primeira reexecução pós-deploy vinha daqui).
+      const instOk = inst && typeof inst === 'object' && !Array.isArray(inst)
+      const hv = instOk ? inst.instrumento_versao || inst.versao || '' : ''
+      const hh = instOk ? inst.instrumento_hash || inst.hash || '' : ''
+      if (instOk && hh) {
         seloVersao = String(hv || 'V7.5')
         seloHash = String(hh)
         seloOrigem =
@@ -310,9 +316,12 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
         if (recSelo) {
           const q2 = lerJsonCampo(recSelo.get('questionario')) || {}
           const inst2 = (q2 && (q2.instrumento || q2.instrumento_v75)) || {}
-          const hv2 = inst2.instrumento_versao || inst2.versao || ''
-          const hh2 = inst2.instrumento_hash || inst2.hash || ''
-          if (hh2) {
+          // Mesma guarda de objeto do bloco principal (JSVM pode entregar q2
+          // não-objeto mesmo após lerJsonCampo).
+          const inst2Ok = inst2 && typeof inst2 === 'object' && !Array.isArray(inst2)
+          const hv2 = inst2Ok ? inst2.instrumento_versao || inst2.versao || '' : ''
+          const hh2 = inst2Ok ? inst2.instrumento_hash || inst2.hash || '' : ''
+          if (inst2Ok && hh2) {
             seloVersao = String(hv2 || 'V7.5')
             seloHash = String(hh2)
             seloOrigem =
@@ -405,6 +414,11 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
           titulo: secaoNum === 0 ? 'Identificação da Empresa' : 'Seção ' + secaoNum,
           subtitulo: null,
           perguntas: {},
+          // subitens por pergunta_id composto (§4.5) — NUNCA undefined: o
+          // base.subitens.push(...) da 1ª reexecução pós-deploy explodiu com
+          // "Cannot read property 'push' of undefined" quando a pergunta
+          // composta já existia como chave no objeto (acesso via []).
+          subitens: [],
         }
       }
       return secoesBlocos[chave]
@@ -470,7 +484,7 @@ routerAdd('GET', '/backend/v1/rev2/reconstruir-dossie/{leadId}', (e) => {
         // §4.5 — subitem de pergunta composta (ex.: 1.13 → encomenda/conta_e_ordem)
         const bloco = blocoDe(secNum)
         let base = bloco.perguntas[pid]
-        if (!base) {
+        if (!base || typeof base !== 'object' || !Array.isArray(base.subitens)) {
           base = {
             pergunta_id: pid,
             enunciado: enun,
