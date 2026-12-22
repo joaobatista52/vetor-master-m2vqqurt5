@@ -38,15 +38,14 @@ export default function AreasDaEmpresa() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#24334F] pb-6">
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-[4px] bg-[#16213A] border border-[#24334F] text-[#5B9DFF] text-xs font-semibold mb-2">
-            <span>CAMADA 2 • TRILHA DE ETAPAS METODOLÓGICAS (V7.2.3)</span>
+            <span>CAMADA 2 • TRILHA DE ETAPAS METODOLÓGICAS</span>
           </div>
           <h1 className="text-3xl font-bold tracking-tight text-[#F8FAFC] font-heading">
             Trilha de Etapas & Execução do Plano
           </h1>
           <p className="text-xs sm:text-sm text-[#C7D0E0] mt-1">
-            Plano pautado pela sequência das 8 Fases do protocolo JBP Gestão Master V7.2:
-            diagnóstico, estratégia, capacidade, roadmap, validação financeira, governança e
-            tecnologia.
+            Plano pautado pela sequência das 8 Fases do protocolo JBP Gestão Master: diagnóstico,
+            estratégia, capacidade, roadmap, validação financeira, governança e tecnologia.
           </p>
         </div>
 
@@ -154,7 +153,7 @@ export default function AreasDaEmpresa() {
               <div>
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#5B9DFF] flex items-center gap-1.5 mb-3">
                   <Compass className="w-4 h-4 text-[#5B9DFF]" />
-                  <span>Lentes & Ferramentas Canônicas (Framework V2.4)</span>
+                  <span>Lentes & Ferramentas Canônicas</span>
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {etapaSelecionada.lentes.map((lente, idx) => (
@@ -196,7 +195,7 @@ export default function AreasDaEmpresa() {
                   </p>
                   <p className="text-[11px] text-[#8B98B4] max-w-md mx-auto leading-relaxed">
                     A vinculação de iniciativas 5W2H (com dono, prazo e status) por Etapa será
-                    gerada automaticamente pelo motor determinístico V7.2 na Onda 2, a partir das
+                    gerada automaticamente pelo motor determinístico na Onda 2, a partir das
                     vulnerabilidades do seu diagnóstico real.
                   </p>
                   <div className="pt-2">
@@ -245,7 +244,7 @@ export default function AreasDaEmpresa() {
                     <Calendar className="w-3.5 h-3.5 text-[#FFB84D]" />
                     Janela de Execução
                   </span>
-                  <div className="font-semibold text-[#F8FAFC]">Cadência Metodológica V7.2</div>
+                  <div className="font-semibold text-[#F8FAFC]">Cadência Metodológica</div>
                   <span className="text-[10px] text-[#8B98B4]">
                     Horizonte 30 a 90 dias conforme Regra Camaleão
                   </span>
@@ -277,8 +276,8 @@ export default function AreasDaEmpresa() {
             <CardContent className="pt-4 space-y-2 text-xs text-[#C7D0E0] leading-relaxed">
               <p>• Scores e vazamentos fictícios anteriores foram removidos.</p>
               <p>
-                • As Etapas seguem rigorosamente a taxonomia do Framework V2.4 e a máquina de
-                estados V7.2.
+                • As Etapas seguem rigorosamente a taxonomia da metodologia e a máquina de estados
+                canônica.
               </p>
               <p>• A conexão aos OKRs e ao plano 5W2H entrará em operação no fecho da Onda 2.</p>
             </CardContent>

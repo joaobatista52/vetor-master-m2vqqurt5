@@ -37,7 +37,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Logo } from '@/components/Logo'
 
 /**
- * CONTACT SHEET — VETOR MASTER SAAS V7.2.3
+ * CONTACT SHEET — VETOR MASTER SAAS
  * Grade de 10 miniaturas (thumbnails) que retratam o conteúdo macro do app SaaS Vetor Master.
  * Peça de apresentação e mapeamento visual da arquitetura de telas (Camadas 0 a 3).
  * Cada miniatura é uma representação estilizada fiel (mock em código com pointer-events-none).
@@ -54,7 +54,7 @@ export default function ContactSheet() {
             <div className="hidden sm:block h-6 w-px bg-[#24334F]" />
             <div className="hidden sm:flex items-center gap-2">
               <Badge className="bg-[#16213A] text-[#5B9DFF] border-[#24334F] text-[10px] font-mono uppercase tracking-wider">
-                V7.2.3 • v0.0.115
+                Mapeamento Visual • v0.0.115
               </Badge>
               <span className="text-xs text-[#8B98B4]">Mapeamento Macro de Telas</span>
             </div>
@@ -83,7 +83,7 @@ export default function ContactSheet() {
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-3xl space-y-2">
               <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-[#F8FAFC] font-heading">
-                Contact Sheet — Vetor Master SaaS V7.2.3
+                Contact Sheet — Vetor Master SaaS
               </h1>
               <p className="text-xs sm:text-sm text-[#C7D0E0] leading-relaxed">
                 Grade de representação estilizada em código das 10 telas fundamentais do
@@ -122,7 +122,7 @@ export default function ContactSheet() {
             rota="/"
             corCamada="blue"
             nomeTela="Home Institucional"
-            legenda="Captura de leads pelo diagnóstico gratuito e Lista de Prioridade; condição de Membro Fundador com trava de preço vitalícia."
+            legenda="Captura de leads pelo Diagnóstico Estratégico (R$ 290) e Lista de Prioridade; condição de Membro Fundador com trava de preço vitalícia."
           >
             <MiniHomeInstitucional />
           </CardItemContactSheet>
@@ -134,7 +134,7 @@ export default function ContactSheet() {
             rota="/planos"
             corCamada="green"
             nomeTela="Níveis e Planos"
-            legenda="Portão comercial P3→P4 — a devolutiva gratuita exige assinatura para liberar implementação."
+            legenda="Portão comercial P3→P4 — a devolutiva exige assinatura para liberar implementação."
           >
             <MiniNiveisEPlanos />
           </CardItemContactSheet>
@@ -170,7 +170,7 @@ export default function ContactSheet() {
             rota="/app"
             corCamada="amber"
             nomeTela="Home do Assinante"
-            legenda="Hub do assinante — jornada V1.3/V7.2 em 3 camadas com acesso rápido e métricas consolidadas."
+            legenda="Hub do assinante — jornada em 3 camadas com acesso rápido e métricas consolidadas."
           >
             <MiniHomeAssinante />
           </CardItemContactSheet>
@@ -218,7 +218,7 @@ export default function ContactSheet() {
             rota="/areas-da-empresa"
             corCamada="amber"
             nomeTela="Trilha de Etapas Metodológicas"
-            legenda="Substituição da antiga página demo de 8 áreas (scores/vazamentos fake eliminados): visualização da Trilha de Etapas da Metodologia JBP GM V7.2.3 com estado honesto e estrutura pronta para recepção de dados do motor na Onda 2."
+            legenda="Substituição da antiga página demo de 8 áreas (scores/vazamentos fake eliminados): visualização da Trilha de Etapas da Metodologia JBP GM com estado honesto e estrutura pronta para recepção de dados do motor na Onda 2."
           >
             <MiniAreasDaEmpresa />
           </CardItemContactSheet>
@@ -242,13 +242,13 @@ export default function ContactSheet() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4 text-center md:text-left flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="space-y-1">
             <div className="text-xs font-semibold text-[#F8FAFC]">
-              Vetor Master SaaS • V7.2.3 • Contact Sheet Macro (Pós-Rodada 1.5)
+              Vetor Master SaaS • Contact Sheet Macro (Pós-Rodada 1.5)
             </div>
             <p className="text-xs text-[#8B98B4] max-w-3xl leading-relaxed">
-              Retrato macro do app na v0.0.116 — V7.2.3. Rodada 1.5 concluída: Trilha de Etapas
-              implementada em /areas-da-empresa e /resultados, chat fake desativado, CTAs
-              contextuais por perfil e Dashboard estruturado nos 3 blocos (Saúde Financeira CS-17,
-              Trilha CS-5, OKRs). Próximo passo: Onda 2 (núcleo + worker de leads da Seção 9).
+              Retrato macro do app na v0.0.116. Rodada 1.5 concluída: Trilha de Etapas implementada
+              em /areas-da-empresa e /resultados, chat fake desativado, CTAs contextuais por perfil
+              e Dashboard estruturado nos 3 blocos (Saúde Financeira CS-17, Trilha CS-5, OKRs).
+              Próximo passo: Onda 2 (núcleo + worker de leads da Seção 9).
             </p>
           </div>
 
@@ -356,7 +356,7 @@ function MiniHomeInstitucional() {
         <div className="flex items-center gap-1">
           <span className="text-[7px] text-[#8B98B4]">Entrar</span>
           <div className="h-3 px-1 rounded bg-[#0066CC] text-white text-[7px] flex items-center">
-            Diagnóstico Gratuito
+            Diagnóstico — R$ 290
           </div>
         </div>
       </div>
@@ -376,7 +376,7 @@ function MiniHomeInstitucional() {
         </div>
         <div className="flex items-center justify-center gap-1.5 pt-0.5">
           <div className="h-3.5 px-2 bg-[#0066CC] text-white rounded text-[7px] font-semibold flex items-center gap-0.5">
-            <span>Começar Diagnóstico Gratuito</span>
+            <span>Começar Diagnóstico — R$ 290</span>
             <ArrowRight className="w-2 h-2" />
           </div>
           <div className="h-3.5 px-1.5 border border-[#FF9900] text-[#FFB84D] rounded text-[7px] font-semibold flex items-center">
@@ -435,7 +435,7 @@ function MiniNiveisEPlanos() {
       <div className="text-center space-y-0.5 border-b border-[#24334F] pb-1">
         <div className="inline-flex items-center gap-1 text-[7px] text-[#5B9DFF] font-semibold">
           <Sparkles className="w-2 h-2 text-[#3DDC74]" />
-          <span>Escada de Valor Oficial V1.3 • Vetor Master</span>
+          <span>Escada de Valor Oficial • Vetor Master</span>
         </div>
         <div className="text-[10px] font-bold text-[#F8FAFC]">
           Níveis de Atuação e Valores Oficiais
@@ -742,7 +742,7 @@ function MiniQuestionarioEstrategico() {
         {/* Nota da Etapa 12 Documentação */}
         <div className="bg-[#111A2E] p-1 rounded border border-[#24334F] text-[5.5px] text-[#8B98B4] flex items-center justify-between">
           <span>Etapa 12: Anexos (Financeiros, Gerenciais, Sociedade/Complementares • 25 MB)</span>
-          <span className="text-[#3DDC74]">PDF Consolidado V7.2</span>
+          <span className="text-[#3DDC74]">PDF Consolidado</span>
         </div>
       </div>
 
@@ -796,7 +796,7 @@ function MiniHomeAssinante() {
           </div>
         </div>
         <div className="text-[5.5px] text-[#3DDC74] border-t border-[#24334F] pt-0.5">
-          V7.2 DETERMINÍSTICO
+          MOTOR DETERMINÍSTICO
         </div>
       </div>
 
@@ -806,7 +806,7 @@ function MiniHomeAssinante() {
         <div className="bg-[#16213A] border border-[#24334F] rounded p-1.5 flex items-center justify-between text-[7px]">
           <div>
             <div className="text-[6px] font-bold text-[#0066CC] uppercase">
-              Jornada de Libertação do Fundador • V7.2
+              Jornada de Libertação do Fundador
             </div>
             <div className="font-bold text-[#F8FAFC] text-[8.5px]">
               Hub do Assinante Vetor Master
@@ -861,7 +861,7 @@ function MiniHomeAssinante() {
           <div className="bg-[#16213A] border border-[#24334F] rounded p-1 text-[7px]">
             <div className="text-[#8B98B4] text-[6px]">Áreas Mapeadas</div>
             <div className="font-bold text-[#F8FAFC] text-[10px] font-mono">8 / 8</div>
-            <div className="text-[#5B9DFF] text-[5.5px]">Metodologia V7.2</div>
+            <div className="text-[#5B9DFF] text-[5.5px]">Metodologia JBP GM</div>
           </div>
         </div>
       </div>
@@ -880,7 +880,7 @@ function MiniResultadosDevolutiva() {
       <div className="bg-[#111A2E] border border-[#24334F] rounded p-1.5 flex items-center justify-between text-[7px]">
         <div>
           <span className="text-[6px] font-bold text-[#5B9DFF] uppercase tracking-wider block">
-            Passo 03 • Unidade Canônica: Etapas (V7.2)
+            Passo 03 • Unidade Canônica: Etapas
           </span>
           <span className="font-bold text-[#F8FAFC] text-[8.5px]">
             Resultados e Devolutiva Executiva
@@ -932,10 +932,10 @@ function MiniResultadosDevolutiva() {
         <div className="flex items-center justify-between">
           <span className="font-bold text-[#F8FAFC] flex items-center gap-1">
             <FileText className="w-2 h-2 text-[#5B9DFF]" />
-            Diagnóstico Executivo (Isca Gratuita)
+            Diagnóstico Executivo (Isca)
           </span>
           <span className="text-[5.5px] text-amber-400 bg-amber-400/10 border border-amber-400/30 px-1 py-0.2 rounded">
-            Demonstração (Motor V7.2 em Onda 2)
+            Demonstração (Motor em Onda 2)
           </span>
         </div>
         <p className="text-[#C7D0E0] line-clamp-1">
@@ -943,12 +943,12 @@ function MiniResultadosDevolutiva() {
         </p>
       </div>
 
-      {/* Solução Completa V7.2 */}
+      {/* Solução Completa */}
       <div className="bg-[#1B2742] border border-[#24334F] rounded p-1.5 flex items-center justify-between text-[7px]">
         <div className="flex items-center gap-1.5">
           <CheckCircle2 className="w-2.5 h-2.5 text-[#3DDC74]" />
           <div>
-            <div className="font-bold text-white text-[7.5px]">Solução Completa V7.2</div>
+            <div className="font-bold text-white text-[7.5px]">Solução Completa</div>
             <div className="text-[6px] text-[#8B98B4]">
               Desbloqueie roadmap 5W2H e DRE de 15 linhas
             </div>
@@ -1052,7 +1052,7 @@ function MiniDashboardExecutivo() {
             <Flame className="w-2.5 h-2.5 text-[#FF9900]" />
             Mapa de Prioridades · Gargalos de Maior Impacto Financeiro
           </span>
-          <span className="text-[5.5px] text-[#8B98B4]">Contexto V7.2 §6</span>
+          <span className="text-[5.5px] text-[#8B98B4]">Contexto §6</span>
         </div>
         <div className="space-y-0.5 text-[#C7D0E0]">
           <div className="bg-[#16213A] p-1 rounded flex items-center justify-between">
@@ -1301,7 +1301,7 @@ function MiniAdminLeads() {
               <span className="text-[5px] text-[#8B98B4]">lead.ind@exemplo.com</span>
             </div>
             <span className="truncate">06. Indústria</span>
-            <span className="text-[#3DDC74]">Site V7.2</span>
+            <span className="text-[#3DDC74]">Site Integrado</span>
             <div>
               <span className="bg-[#0066CC]/20 text-[#5B9DFF] border border-[#0066CC]/30 px-1 py-0.2 rounded text-[5px] font-bold">
                 Novo
@@ -1336,7 +1336,7 @@ function MiniAdminLeads() {
               <span className="text-[5px] text-[#8B98B4]">contato@hospital.com</span>
             </div>
             <span className="truncate">01. Saúde</span>
-            <span className="text-[#3DDC74]">Site V7.2</span>
+            <span className="text-[#3DDC74]">Site Integrado</span>
             <div>
               <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-1 py-0.2 rounded text-[5px] font-bold">
                 Concluído

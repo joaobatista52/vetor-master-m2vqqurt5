@@ -154,9 +154,7 @@ export function AppSidebar() {
       <SidebarFooter className="border-t border-[#24334F] p-2 bg-[#0B1120]/50">
         <div className="px-3 py-2 flex items-center justify-between text-[11px] text-[#8B98B4]">
           {!isCollapsed && <span>VETOR MASTER</span>}
-          <span className="font-mono text-[10px] text-[#3DDC74] font-semibold">
-            V7.2 DETERMINÍSTICO
-          </span>
+          <span className="font-mono text-[10px] text-[#3DDC74] font-semibold">DETERMINÍSTICO</span>
         </div>
       </SidebarFooter>
     </Sidebar>

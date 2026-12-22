@@ -21,7 +21,7 @@ interface ContextualCtaProps {
 }
 
 /**
- * DIRETRIZ 1 — CTAs CONTEXTUAIS POR PERFIL (JBP GM V7.2.3 — Rodada 1.5)
+ * DIRETRIZ 1 — CTAs CONTEXTUAIS POR PERFIL
  *
  * Regra de ouro:
  * - Um assinante NUNCA vê um CTA que o trata como lead.
@@ -52,7 +52,7 @@ export function ContextualCta({
           >
             <Link to="/questionario">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Realizar Diagnóstico Gratuito</span>
+              <span>Realizar Diagnóstico Estratégico</span>
             </Link>
           </Button>
         </div>
@@ -87,7 +87,7 @@ export function ContextualCta({
         >
           <Link to="/questionario">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Realizar Diagnóstico Gratuito</span>
+            <span>Realizar Diagnóstico Estratégico</span>
           </Link>
         </Button>
         <Button
@@ -112,7 +112,7 @@ export function ContextualCta({
           className="bg-[#22B14C] hover:bg-[#1E9E43] text-white rounded-[4px] shadow-sm font-semibold text-xs h-10 px-5 gap-2"
         >
           <a
-            href="mailto:contato.comercial@vetormaster.com.br?subject=Agendamento%20de%20Devolutiva%20Executiva%20V7.2"
+            href="mailto:contato.comercial@vetormaster.com.br?subject=Agendamento%20de%20Devolutiva%20Executiva"
             target="_blank"
             rel="noopener noreferrer"
           >

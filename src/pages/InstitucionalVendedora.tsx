@@ -17,10 +17,10 @@ import { ESCADA_DE_VALOR_OFICIAL } from '@/data/escada-valor-oficial'
 import { CASES_REAIS_OFICIAIS, FAIXA_AUTORIDADE_OFICIAL, FAQ_OFICIAL_V13 } from '@/data/cases-e-faq'
 
 /**
- * CAMADA 0 — INSTITUCIONAL / VENDEDORA (V1.3)
+ * CAMADA 0 — INSTITUCIONAL / VENDEDORA
  * 1ª Tela para TODOS os visitantes (público e assinante).
  * Resumo comercial adaptado com fundo escuro oficial (#0B1120 / #111A2E).
- * CTA completo: "Começar Diagnóstico Gratuito" (primário) + "Ver Níveis e Planos" (laranja) + "Entrar" (assinante).
+ * CTA completo: "Começar Diagnóstico Estratégico — R$ 290" (primário) + "Ver Níveis e Planos" (laranja) + "Entrar" (assinante).
  */
 export default function InstitucionalVendedora() {
   const navigate = useNavigate()
@@ -89,7 +89,7 @@ export default function InstitucionalVendedora() {
               className="bg-[#0066CC] hover:bg-[#22B14C] text-white text-xs font-semibold rounded-[4px] shadow-sm transition-all duration-200"
             >
               <Link to="/questionario" className="flex items-center gap-1.5">
-                <span>Começar Diagnóstico Gratuito</span>
+                <span>Começar Diagnóstico Estratégico — R$ 290</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </Button>
@@ -140,7 +140,7 @@ export default function InstitucionalVendedora() {
                 className="w-full sm:w-auto bg-[#0066CC] hover:bg-[#22B14C] text-white text-sm font-semibold rounded-[4px] px-8 py-6 shadow-lg shadow-[#0066CC]/20 transition-all duration-200"
               >
                 <Link to="/questionario" className="flex items-center justify-center gap-2">
-                  <span>Começar Diagnóstico Gratuito</span>
+                  <span>Começar Diagnóstico Estratégico — R$ 290</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </Button>
@@ -269,12 +269,12 @@ export default function InstitucionalVendedora() {
         </div>
       </section>
 
-      {/* 4. AS 8 FASES REAIS DO MOTOR ANALÍTICO (Master Framework V2.4 / V7.2) */}
+      {/* 4. AS 8 FASES REAIS DO MOTOR ANALÍTICO (Master Framework) */}
       <section className="py-20 md:py-24 border-b border-[#24334F]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
           <div className="text-center max-w-3xl mx-auto space-y-3">
             <Badge className="bg-[#16213A] text-[#3DDC74] border-[#24334F] text-xs uppercase tracking-wider font-semibold">
-              Master Framework V2.4
+              Master Framework
             </Badge>
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#F8FAFC] font-heading">
               As 8 Fases Reais da Transformação Estratégica
@@ -650,7 +650,7 @@ export default function InstitucionalVendedora() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
           <div className="text-center max-w-3xl mx-auto space-y-3">
             <Badge className="bg-[#16213A] text-[#FFB84D] border-[#24334F] text-xs uppercase tracking-wider font-semibold">
-              Escada de Valor Oficial V1.3
+              Escada de Valor Oficial
             </Badge>
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#F8FAFC] font-heading">
               Três Níveis de Profundidade Estratégica
@@ -887,7 +887,8 @@ export default function InstitucionalVendedora() {
               Dúvidas Frequentes sobre a Metodologia
             </h2>
             <p className="text-sm text-[#C7D0E0]">
-              Tudo o que você precisa saber antes de iniciar seu diagnóstico gratuito.
+              Tudo o que você precisa saber antes de iniciar seu Diagnóstico Estratégico — R$ 290,
+              valor creditado na 1ª mensalidade se converter.
             </p>
           </div>
 
@@ -921,8 +922,9 @@ export default function InstitucionalVendedora() {
             Pronto para Descobrir os Gargalos Ocultos da Sua Empresa?
           </h2>
           <p className="text-base text-[#C7D0E0] max-w-2xl mx-auto leading-relaxed">
-            Inicie seu Diagnóstico Setorial Gratuito agora. Leve sua liderança a um novo patamar com
-            modelos determinísticos e governança de C-Level.
+            Inicie seu Diagnóstico Estratégico agora — R$ 290, valor creditado na 1ª mensalidade se
+            converter. Leve sua liderança a um novo patamar com modelos determinísticos e governança
+            de C-Level.
           </p>
 
           <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -932,7 +934,7 @@ export default function InstitucionalVendedora() {
               className="w-full sm:w-auto bg-[#0066CC] hover:bg-[#22B14C] text-white font-semibold rounded-[4px] px-8 py-6 shadow-xl shadow-[#0066CC]/20"
             >
               <Link to="/questionario" className="flex items-center justify-center gap-2">
-                <span>Começar Diagnóstico Gratuito</span>
+                <span>Começar Diagnóstico Estratégico — R$ 290</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </Button>
@@ -958,7 +960,7 @@ export default function InstitucionalVendedora() {
         </div>
       </section>
 
-      {/* 10. RODAPÉ OFICIAL V1.3 — Fundo #0B1120 / #111A2E com logomarca colorida */}
+      {/* 10. RODAPÉ OFICIAL — Fundo #0B1120 / #111A2E com logomarca colorida */}
       <footer className="border-t border-[#24334F] py-10 bg-[#0B1120] text-[#8B98B4]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex flex-col items-center md:items-start gap-2">
@@ -969,7 +971,7 @@ export default function InstitucionalVendedora() {
           </div>
           <div className="flex flex-wrap items-center justify-center gap-6 text-xs">
             <Link to="/questionario" className="text-[#C7D0E0] hover:text-[#5B9DFF]">
-              Diagnóstico Gratuito
+              Diagnóstico Estratégico — R$ 290
             </Link>
             <a href="#setores" className="text-[#C7D0E0] hover:text-[#5B9DFF]">
               12 Setores
@@ -992,7 +994,7 @@ export default function InstitucionalVendedora() {
               contrato de adesão.
             </p>
             <div className="font-mono text-[10px] text-[#3DDC74] mt-0.5">
-              JBP Gestão Master V7.2 • Alinhamento V1.3
+              C-Level as a Service • Mentorship as a Service
             </div>
           </div>
         </div>

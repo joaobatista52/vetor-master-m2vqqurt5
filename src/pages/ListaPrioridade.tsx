@@ -208,7 +208,10 @@ export default function ListaPrioridade() {
                   className="w-full sm:w-auto bg-[#0066CC] hover:bg-[#22B14C] text-white rounded-[4px] font-semibold text-xs py-5 px-6 gap-2"
                 >
                   <Link to="/questionario">
-                    <span>Iniciar Diagnóstico Estratégico Gratuito (72h)</span>
+                    <span>Iniciar Diagnóstico Estratégico — R$ 290 (72h)</span>
+                    <span className="block w-full text-[10px] text-[#C7D0E0]/80 font-normal">
+                      Valor creditado na 1ª mensalidade se converter
+                    </span>
                     <ArrowRight className="w-4 h-4" />
                   </Link>
                 </Button>

@@ -843,7 +843,7 @@ export default function Questionario() {
             <p className="text-xs sm:text-sm text-[#C7D0E0] max-w-xl mx-auto leading-relaxed">
               Obrigado, <strong className="text-[#F8FAFC]">{respondente}</strong>. Os dados da{' '}
               <strong className="text-[#F8FAFC]">{razaoSocial}</strong> foram consolidados no motor
-              determinístico Vetor Master V7.2.
+              determinístico Vetor Master.
             </p>
           </div>
 

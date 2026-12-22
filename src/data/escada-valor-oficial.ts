@@ -1,4 +1,4 @@
-// Escada de Valor Oficial — Vetor Master V1.3 (Seção 8.3 do Documento de Alinhamento)
+// Escada de Valor Oficial — Vetor Master (Seção 8.3 do Documento de Alinhamento)
 // Nomenclatura comercial oficial (titular, 15/12/26): título PT + técnico entre parênteses,
 // com o inglês por extenso no subtítulo dos níveis 2 e 3.
 // Precificação oficial (inalterada):
@@ -45,7 +45,6 @@ export const ESCADA_DE_VALOR_OFICIAL: NivelEscadaValor[] = [
       'Tarefas executáveis simplificadas e desdobramento 5W2H',
       'Dashboards executivos de indicadores e acompanhamento',
       'Acesso à base curada de micro-lições por setor',
-      'Exclusivo para a Plataforma (SaaS Puro). Os demais níveis incluem Curadorias virtuais e/ou presenciais.',
     ],
   },
   {

@@ -41,7 +41,7 @@ export const ChatConsultorDigital: React.FC<ChatConsultorDigitalProps> = ({ onSu
     {
       role: 'assistant',
       content:
-        'Olá! Sou o **Consultor Digital Vetor Master** (Agente Nativo JBP Gestão Master V7.2.3).\n\nEstou parametrizado com os 12 setores canônicos, os critérios de Warren Buffett, o protocolo contábil CS-17 e o Roteiro de 13 Prompts.\n\nComo posso orientar a execução do seu plano de ação hoje? Você também pode selecionar um dos 13 passos canônicos abaixo.',
+        'Olá! Sou o **Consultor Digital Vetor Master** (Agente Nativo JBP Gestão Master).\n\nEstou parametrizado com os 12 setores canônicos, os critérios de Warren Buffett, o protocolo contábil CS-17 e o Roteiro de 13 Prompts.\n\nComo posso orientar a execução do seu plano de ação hoje? Você também pode selecionar um dos 13 passos canônicos abaixo.',
     },
   ])
   const [input, setInput] = useState('')
@@ -149,7 +149,7 @@ export const ChatConsultorDigital: React.FC<ChatConsultorDigitalProps> = ({ onSu
                   Consultor Digital Vetor Master
                 </CardTitle>
                 <Badge className="bg-[#22B14C] hover:bg-[#1E9E43] text-white text-[10px] font-mono border-none px-1.5 py-0">
-                  Agente Nativo V7.2.3
+                  Agente Nativo
                 </Badge>
               </div>
               <CardDescription className="text-[11px] text-slate-300">
@@ -283,7 +283,7 @@ export const ChatConsultorDigital: React.FC<ChatConsultorDigitalProps> = ({ onSu
             <div className="bg-white border border-[#E0E0E0] rounded-lg rounded-tl-none p-3 shadow-2xs">
               <div className="flex items-center gap-2 text-xs text-[#808080]">
                 <Sparkles className="w-3.5 h-3.5 text-[#0066CC] animate-pulse" />
-                <span>Consultor Digital analisando dados determinísticos V7.2...</span>
+                <span>Consultor Digital analisando dados determinísticos...</span>
               </div>
             </div>
           </div>

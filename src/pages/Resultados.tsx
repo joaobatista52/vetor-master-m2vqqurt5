@@ -35,7 +35,7 @@ import { fasesStateMachineV72 } from '@/data/master-framework-v72'
  *    - Lead: "Agendar minha Devolutiva Executiva" (nunca "fazer outro diagnóstico").
  *    - Assinante: "Atualizar Diagnóstico" levando ao histórico de diagnósticos.
  * 4. Badge "Demonstração" explícito em todo cartão que exiba estrutura sem dados do banco.
- * 5. Isca gratuita (relatório gerado pelo hook legado) sinalizada como demonstração até a Onda 2.
+ * 5. Isca (relatório gerado pelo hook legado) sinalizada como demonstração até a Onda 2.
  */
 export default function Resultados() {
   const { user, isAuthenticated, isAdmin } = useAuth()
@@ -91,7 +91,7 @@ export default function Resultados() {
             <div className="flex items-center gap-2 text-[10px] font-bold text-[#0066CC] uppercase tracking-wider">
               <span>Passo 03 da Jornada</span>
               <span className="text-[#808080]">•</span>
-              <span>Vetor Master V7.2</span>
+              <span>Vetor Master</span>
             </div>
             <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[#0066CC]">
               Resultados e Devolutiva Executiva
@@ -111,7 +111,7 @@ export default function Resultados() {
             <div>
               <CardTitle className="flex items-center gap-2 text-base font-bold text-[#333333]">
                 <Layers className="w-5 h-5 text-[#0066CC]" />
-                Trilha de Etapas da Metodologia Vetor Master V7.2
+                Trilha de Etapas da Metodologia Vetor Master
               </CardTitle>
               <CardDescription className="text-xs text-[#808080]">
                 Unidade canônica em paridade com o site institucional. Submeta seu questionário
@@ -203,7 +203,7 @@ export default function Resultados() {
           <div className="flex items-center gap-2 text-[10px] font-bold text-[#22B14C] uppercase tracking-wider mb-1">
             <span>Diagnóstico Processado</span>
             <span className="text-[#808080]">•</span>
-            <span>Vetor Master V7.2</span>
+            <span>Vetor Master</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[#0066CC]">
             Resultados e Devolutiva Estratégica
@@ -222,7 +222,7 @@ export default function Resultados() {
           <div>
             <CardTitle className="flex items-center gap-2 text-base font-bold text-[#333333]">
               <Layers className="w-5 h-5 text-[#0066CC]" />
-              Trilha de Etapas Metodológicas (V7.2)
+              Trilha de Etapas Metodológicas
             </CardTitle>
             <CardDescription className="text-xs text-[#808080]">
               Sequência canônica de implementação do protocolo JBP Gestão Master.
@@ -262,7 +262,7 @@ export default function Resultados() {
         </CardContent>
       </Card>
 
-      {/* Relatório gratuito (isca) — com badge Demonstração explícito (Achado 9) */}
+      {/* Relatório isca (relatório gerado pelo hook legado) — com badge Demonstração explícito */}
       {temRelatorio && (
         <Card className="shadow-sm border-[#E0E0E0]">
           <CardHeader className="flex flex-row items-center justify-between">
@@ -272,14 +272,14 @@ export default function Resultados() {
                 Diagnóstico Executivo (Resumo Inicial)
               </CardTitle>
               <CardDescription>
-                Análise gratuita das vulnerabilidades identificadas no questionário.
+                Análise preliminar das vulnerabilidades identificadas no questionário.
               </CardDescription>
             </div>
             <Badge
               variant="outline"
               className="border-amber-400/50 bg-amber-50 text-amber-800 text-[10px] font-semibold"
             >
-              Demonstração (Motor V7.2 em acoplamento na Onda 2)
+              Demonstração (Motor em acoplamento na Onda 2)
             </Badge>
           </CardHeader>
           <CardContent>
@@ -295,7 +295,7 @@ export default function Resultados() {
             <div>
               <CardTitle className="flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5 text-primary" />
-                Solução Completa V7.2
+                Solução Completa
               </CardTitle>
               <CardDescription>Conteúdo premium desbloqueado para assinantes.</CardDescription>
             </div>

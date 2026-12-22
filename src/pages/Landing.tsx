@@ -16,7 +16,7 @@ const howItWorks = [
   },
   {
     num: '02',
-    title: 'Diagnóstico com IA V7.2',
+    title: 'Diagnóstico com IA',
     desc: 'Nosso Expert processa as 8 Fases e cruza seus dados com 138 obras da Biblioteca proprietária.',
   },
   {
@@ -63,7 +63,7 @@ export default function Landing() {
               className="mb-4 bg-white/10 text-white border-white/20 rounded-[3px] text-xs font-medium"
             >
               <Sparkles className="w-3.5 h-3.5 mr-1.5 text-[#22B14C]" /> C-Level as a Service &
-              Mentorship as a Software • V7.2
+              Mentorship as a Software
             </Badge>
             <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight leading-tight text-white font-['Inter']">
               Supere a Prisão do Fundador e Escale sua Empresa
@@ -276,8 +276,9 @@ export default function Landing() {
             <CardContent className="relative z-10 p-8 md:p-12">
               <h2 className="text-3xl font-bold mb-3">Pronto para Descobrir Seus Gargalos?</h2>
               <p className="text-white/70 mb-6 max-w-xl">
-                Inicie seu diagnóstico setorial gratuito agora. Leva menos de 10 minutos e pode
-                transformar a trajetória da sua empresa.
+                Inicie seu Diagnóstico Estratégico agora — R$ 290, valor creditado na 1ª mensalidade
+                se converter. Leva menos de 10 minutos e pode transformar a trajetória da sua
+                empresa.
               </p>
               <Button size="lg" asChild className="gap-2">
                 <Link to="/questionario">
@@ -293,7 +294,7 @@ export default function Landing() {
         <div className="container flex flex-col md:flex-row items-center justify-between gap-4">
           <Logo variant="horizontal" size="sm" showTagline />
           <p className="text-xs text-[#808080]">
-            © 2026 Vetor Master. C-Level as a Service & Mentorship as a Software • V7.2.
+            © 2026 Vetor Master. C-Level as a Service & Mentorship as a Software.
           </p>
         </div>
       </footer>

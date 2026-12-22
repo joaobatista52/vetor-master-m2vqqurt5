@@ -554,7 +554,7 @@ export default function Dashboard() {
           nota:
             d.nota ||
             (temValorRealSegregado
-              ? 'Auditado pelo motor determinístico V7.2'
+              ? 'Auditado pelo motor determinístico'
               : 'Pendente de validação / documento (CS-17)'),
           natureza: idx === 2 || idx === 8 || idx === 14 ? 'subtotal_destaque' : 'normal',
         }
@@ -610,7 +610,7 @@ export default function Dashboard() {
           <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold text-[#0066CC] uppercase tracking-wider">
             <span>Passo 05 da Jornada</span>
             <span className="text-[#808080]">•</span>
-            <span className="text-[#333333]">Vetor Master V7.2.3</span>
+            <span className="text-[#333333]">Vetor Master</span>
             <span className="text-[#808080]">•</span>
             <span className="text-[#22B14C] font-mono">Direção · Conexão · Crescimento</span>
           </div>
@@ -644,7 +644,7 @@ export default function Dashboard() {
             <div className="space-y-1 max-w-3xl">
               <div className="flex items-center gap-2">
                 <Badge className="bg-[#22B14C] text-white hover:bg-[#1E9E43] border-none text-[11px] font-semibold">
-                  Diagnóstico Real V7.2 Gravado
+                  Diagnóstico Real Gravado
                 </Badge>
                 <span className="text-xs font-semibold text-[#333333]">
                   Setor: {metricasFinanceirasReais?.setor} • Fase Atual:{' '}
@@ -653,9 +653,8 @@ export default function Dashboard() {
               </div>
               <p className="text-xs text-[#808080] leading-relaxed">
                 Os blocos com dados reais exibem o badge{' '}
-                <strong className="text-[#22B14C]">"Dado Real V7.2"</strong>. Linhas da DRE
-                pendentes de segregação contábil ou documentos complementares recebem o marcador
-                canônico{' '}
+                <strong className="text-[#22B14C]">"Dado Real"</strong>. Linhas da DRE pendentes de
+                segregação contábil ou documentos complementares recebem o marcador canônico{' '}
                 <span className="font-mono text-amber-700 bg-amber-100 px-1 py-0.2 rounded text-[11px]">
                   [REQUER VERIFICAÇÃO]
                 </span>{' '}
@@ -733,7 +732,7 @@ export default function Dashboard() {
             </Badge>
           ) : (
             <Badge className="bg-[#22B14C] text-white text-[10px] font-mono self-start sm:self-auto border-none">
-              Dado Real V7.2
+              Dado Real
             </Badge>
           )}
         </div>
@@ -743,7 +742,7 @@ export default function Dashboard() {
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-bold uppercase tracking-wider text-[#333333] flex items-center gap-1.5">
               <Target className="w-3.5 h-3.5 text-[#0066CC]" />
-              Os 6 Thresholds da Lente de Buffett (V7.2)
+              Os 6 Thresholds da Lente de Buffett
             </span>
             {!temDiagnosticoReal && (
               <Badge variant="outline" className="text-[9px] border-[#808080]/30 text-[#808080]">
@@ -962,7 +961,7 @@ export default function Dashboard() {
                   TOTAL FASES COBERTAS
                 </span>
                 <div className="font-bold text-[#F8FAFC]">8 Fases Canônicas</div>
-                <div className="text-[10px] text-[#8B98B4]">Master Framework V2.4</div>
+                <div className="text-[10px] text-[#8B98B4]">Master Framework</div>
               </div>
             </div>
           </Card>
@@ -1076,7 +1075,7 @@ export default function Dashboard() {
               </h2>
             </div>
             <p className="text-xs text-[#808080] mt-0.5">
-              Esteira de 8 fases reais do Master Framework V2.4 com artefatos determinísticos
+              Esteira de 8 fases reais do Master Framework com artefatos determinísticos
               registrados.
             </p>
           </div>

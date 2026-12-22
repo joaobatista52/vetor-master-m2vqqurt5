@@ -33,7 +33,7 @@ export default function PrivacidadeLGPD() {
               className="bg-[#0066CC] hover:bg-[#22B14C] text-white text-xs font-semibold rounded-[4px] shadow-sm transition-all duration-200"
             >
               <Link to="/questionario" className="flex items-center gap-1.5">
-                <span>Começar Diagnóstico Gratuito</span>
+                <span>Começar Diagnóstico Estratégico — R$ 290</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </Button>
@@ -556,7 +556,7 @@ export default function PrivacidadeLGPD() {
           </div>
           <div className="flex flex-wrap items-center justify-center gap-6 text-xs">
             <Link to="/questionario" className="text-[#C7D0E0] hover:text-[#5B9DFF]">
-              Diagnóstico Gratuito
+              Diagnóstico Estratégico — R$ 290
             </Link>
             <Link to="/#setores" className="text-[#C7D0E0] hover:text-[#5B9DFF]">
               12 Setores
@@ -574,7 +574,7 @@ export default function PrivacidadeLGPD() {
           <div className="text-xs text-center md:text-right">
             <div>© 2026 VETOR MASTER. Todos os direitos reservados.</div>
             <div className="font-mono text-[10px] text-[#3DDC74] mt-0.5">
-              JBP Gestão Master V7.2 • Alinhamento V1.3
+              C-Level as a Service • Mentorship as a Service
             </div>
           </div>
         </div>

@@ -25,7 +25,7 @@ export function SubscriptionGuard({ children }: { children: ReactNode }) {
             <p className="text-muted-foreground mb-8 max-w-md">
               Seu diagnóstico estratégico foi processado. Para acessar os planos de ação detalhados,
               desdobramento de OKRs e mentoria C-Level continuada, acesse a solução completa Vetor
-              Master V7.2.
+              Master.
             </p>
 
             <div className="grid gap-3 w-full max-w-md mb-8 text-left">
@@ -33,7 +33,7 @@ export function SubscriptionGuard({ children }: { children: ReactNode }) {
                 'Planos de Ação 5W2H personalizados por setor',
                 'OKRs trimestrais com alinhamento Hoshin Kanri',
                 'Direção assistida de C-Level as a Service',
-                'Acesso a 138 obras e matrizes da Biblioteca JBP V2.4',
+                'Acesso a 138 obras e matrizes da Biblioteca JBP',
               ].map((item) => (
                 <div key={item} className="flex items-center gap-3">
                   <CheckCircle2 className="w-5 h-5 text-[#22B14C] shrink-0" />

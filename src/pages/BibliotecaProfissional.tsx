@@ -105,8 +105,8 @@ export default function BibliotecaProfissional() {
           </h1>
           <p className="text-white/80 text-sm leading-relaxed">
             Acervo proprietário de ativos intelectuais que fundamenta o algoritmo determinístico do
-            Vetor Master: as 138 obras catalogadas da Biblioteca JBP V2.4, as 8 Áreas e Apêndices do
-            Master Framework V7.2 e o mapeamento dos 12 Setores econômicos com micro-epifanias e
+            Vetor Master: as 138 obras catalogadas da Biblioteca JBP, as 8 Áreas e Apêndices do
+            Master Framework e o mapeamento dos 12 Setores econômicos com micro-epifanias e
             questionários.
           </p>
         </div>
@@ -115,7 +115,7 @@ export default function BibliotecaProfissional() {
             <div className="text-2xl md:text-3xl font-bold text-[#22B14C]">
               {bibliotecaV24.length}
             </div>
-            <div className="text-[11px] text-white/70">Obras V2.4</div>
+            <div className="text-[11px] text-white/70">Obras Catalogadas</div>
           </div>
           <div className="border-l border-white/20 pl-4">
             <div className="text-2xl md:text-3xl font-bold text-[#0066CC]">
@@ -143,14 +143,14 @@ export default function BibliotecaProfissional() {
               className="data-[state=active]:bg-[#0066CC] data-[state=active]:text-white text-xs font-semibold px-4 py-1.5 rounded-[2px]"
             >
               <BookOpen className="w-3.5 h-3.5 mr-1.5" />
-              Obras da Biblioteca V2.4 ({bibliotecaV24.length})
+              Obras da Biblioteca ({bibliotecaV24.length})
             </TabsTrigger>
             <TabsTrigger
               value="frameworks"
               className="data-[state=active]:bg-[#0066CC] data-[state=active]:text-white text-xs font-semibold px-4 py-1.5 rounded-[2px]"
             >
               <Layers className="w-3.5 h-3.5 mr-1.5" />
-              Master Frameworks V7.2 ({areasFrameworkV72.length})
+              Master Frameworks ({areasFrameworkV72.length})
             </TabsTrigger>
             <TabsTrigger
               value="setores"
@@ -368,8 +368,8 @@ export default function BibliotecaProfissional() {
                   </div>
 
                   <div className="pt-3 border-t border-[#E0E0E0] flex items-center justify-between text-[11px] text-[#808080]">
-                    <span>Master Framework V2.4</span>
-                    <span className="text-[#0066CC] font-semibold">Vetor Master V7.2</span>
+                    <span>Master Framework</span>
+                    <span className="text-[#0066CC] font-semibold">Vetor Master</span>
                   </div>
                 </CardContent>
               </Card>
@@ -441,7 +441,7 @@ export default function BibliotecaProfissional() {
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-[#E0E0E0] pb-4">
                     <div>
                       <div className="flex items-center gap-2 text-[10px] font-bold text-[#0066CC] uppercase tracking-wider mb-1">
-                        <span>Setor Estrutural V7.2</span>
+                        <span>Setor Estrutural</span>
                         <span>•</span>
                         <span className="text-[#808080]">Slug: {activeSetor.slug}</span>
                       </div>

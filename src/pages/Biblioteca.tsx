@@ -96,7 +96,7 @@ export default function Biblioteca() {
         <div className="relative z-10 max-w-2xl">
           <div className="flex items-center gap-2 mb-2">
             <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[2px] bg-[#0066CC] text-white">
-              Vetor Master V7.2
+              Vetor Master
             </span>
             <span className="text-xs text-white/70">
               Biblioteca & Assistente Conceitual (Bibliocompanion)
@@ -115,7 +115,7 @@ export default function Biblioteca() {
           <Badge className="bg-[#22B14C] text-white border-none font-semibold text-xs px-3 py-1">
             Bibliocompanion Ativo
           </Badge>
-          <div className="text-[11px] text-white/70 mt-1">Tier Reasoning • Agente V7.2</div>
+          <div className="text-[11px] text-white/70 mt-1">Tier Reasoning • Agente Nativo</div>
         </div>
       </div>
 

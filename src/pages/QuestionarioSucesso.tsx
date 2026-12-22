@@ -73,14 +73,15 @@ export default function QuestionarioSucesso() {
           <AlertCircle className="w-12 h-12 text-[#FFB84D] mx-auto mb-4" />
           <h2 className="text-xl font-bold mb-2 text-[#F8FAFC]">Diagnóstico Não Localizado</h2>
           <p className="text-xs sm:text-sm text-[#C7D0E0] mb-6">
-            Inicie seu diagnóstico estratégico gratuito preenchendo o questionário oficial.
+            Inicie seu Diagnóstico Estratégico (R$ 290, creditado na 1ª mensalidade se converter)
+            preenchendo o questionário oficial.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
             <Button
               className="bg-[#0066CC] hover:bg-[#22B14C] text-white rounded-[4px] text-xs font-semibold"
               onClick={() => navigate('/questionario')}
             >
-              Iniciar Diagnóstico Gratuito
+              Iniciar Diagnóstico Estratégico — R$ 290
             </Button>
             <Button
               variant="outline"
@@ -108,7 +109,7 @@ export default function QuestionarioSucesso() {
                 </h2>
                 <p className="text-[#C7D0E0] text-sm">{loadingMessages[msgIndex]}</p>
                 <p className="text-xs text-[#5B9DFF] mt-4 font-medium">
-                  Algoritmo determinístico analisando seus dados com a metodologia Vetor Master V7.2
+                  Algoritmo determinístico analisando seus dados com a metodologia Vetor Master
                 </p>
               </div>
             </CardContent>
@@ -130,9 +131,7 @@ export default function QuestionarioSucesso() {
           <h1 className="text-3xl font-bold tracking-tight text-[#F8FAFC] font-heading">
             Relatório Estratégico & Devolutiva Executiva
           </h1>
-          <p className="text-sm text-[#C7D0E0] mt-1">
-            Devolutiva Determinística • Vetor Master V7.2
-          </p>
+          <p className="text-sm text-[#C7D0E0] mt-1">Devolutiva Determinística • Vetor Master</p>
         </div>
 
         <Card className="bg-[#16213A] border-[#24334F] text-[#F8FAFC] rounded-[4px] shadow-sm">

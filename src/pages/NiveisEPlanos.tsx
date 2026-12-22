@@ -28,7 +28,7 @@ export default function NiveisEPlanos() {
       id: 'saas-puro',
       tag: 'Nível 1',
       title: 'Plataforma (SaaS Puro)',
-      subtitle: 'Autosserviço Total + Curadoria Trimestral',
+      subtitle: 'Autosserviço Total',
       target:
         'Diagnóstico completo com BSC enxuto. Portal do Cliente em autosserviço total. Curadoria virtual trimestral de 60 minutos com reprocessamento do diagnóstico.',
       price: 'R$ 1.190,00',
@@ -43,6 +43,7 @@ export default function NiveisEPlanos() {
         'Visualização dos 3 Pilares estruturais e Causa Raiz sistêmica',
         'Snapshot financeiro, heat map e acompanhamento no Dashboard',
         'Acesso à base curada de micro-lições e glossário estratégico',
+        'Acesso contínuo ao Consultor Digital em autosserviço — Exclusivo para a Plataforma (SaaS Puro). Os demais níveis incluem Curadorias virtuais e/ou presenciais.',
       ],
       ctaText: 'Entrar na lista de prioridade',
       ctaLink: '/lista-prioridade',
@@ -101,7 +102,7 @@ export default function NiveisEPlanos() {
       <div className="text-center max-w-3xl mx-auto space-y-3">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[4px] bg-[#16213A] border border-[#24334F] text-[#5B9DFF] text-xs font-semibold">
           <Sparkles className="w-3.5 h-3.5 text-[#3DDC74]" />
-          <span>Escada de Valor Oficial V1.3 • Vetor Master</span>
+          <span>Escada de Valor Oficial • Vetor Master</span>
         </div>
         <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-[#F8FAFC] font-heading">
           Níveis de Atuação e Valores Oficiais
