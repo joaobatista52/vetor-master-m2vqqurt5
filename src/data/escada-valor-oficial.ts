@@ -39,12 +39,13 @@ export const ESCADA_DE_VALOR_OFICIAL: NivelEscadaValor[] = [
     badge: 'Lista de Prioridade',
     ctaText: 'Entrar na Lista de Prioridade',
     itens: [
-      'Acesso contínuo ao Consultor Digital V7.2 em autosserviço',
+      'Acesso contínuo ao Consultor Digital em autosserviço',
       'Diagnósticos estratégicos determinísticos com SLA 72h',
       'Heat Map de criticalidade nas 8 áreas da empresa',
       'Tarefas executáveis simplificadas e desdobramento 5W2H',
       'Dashboards executivos de indicadores e acompanhamento',
       'Acesso à base curada de micro-lições por setor',
+      'Exclusivo para a Plataforma (SaaS Puro). Os demais níveis incluem Curadorias virtuais e/ou presenciais.',
     ],
   },
   {
