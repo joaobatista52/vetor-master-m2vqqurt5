@@ -59,7 +59,7 @@ export default function PlanoDeAcao() {
             <div className="flex items-center gap-2 text-[10px] font-bold text-[#0066CC] uppercase tracking-wider">
               <span>Passo 04 da Jornada</span>
               <span className="text-[#808080]">•</span>
-              <span>Metodologia 5W2H & Hoshin Kanri V7.2</span>
+              <span>Metodologia 5W2H & Hoshin Kanri</span>
             </div>
             <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[#0066CC]">
               Plano de Ação Estratégico
@@ -96,7 +96,7 @@ export default function PlanoDeAcao() {
 
             <div className="inline-flex items-center gap-2 text-xs text-[#8B98B4]">
               <Bot className="w-4 h-4 text-[#22B14C]" />
-              <span>Consultor Digital Ativo (Agente Nativo V7.2.3)</span>
+              <span>Consultor Digital Ativo</span>
             </div>
           </div>
 
@@ -265,7 +265,7 @@ export default function PlanoDeAcao() {
             <div className="flex items-center gap-2">
               <MessageSquare className="w-4 h-4 text-[#FFB84D]" />
               <h2 className="text-sm font-bold uppercase tracking-wider text-[#F8FAFC]">
-                Consultor Digital Guiado • Agente Nativo JBP Gestão Master V7.2.3
+                Consultor Digital Guiado • Agente Nativo JBP Gestão Master
               </h2>
             </div>
             <div className="text-[11px] font-mono text-emerald-400 flex items-center gap-1.5">

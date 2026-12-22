@@ -51,7 +51,7 @@ export default function Diagnosticos() {
           <div className="flex items-center gap-2 text-[10px] font-bold text-[#0066CC] uppercase tracking-wider">
             <span>Passo 02 da Jornada</span>
             <span className="text-[#808080]">•</span>
-            <span>Vetor Master V7.2</span>
+            <span>Vetor Master</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[#0066CC]">
             Central de Diagnósticos Estratégicos
@@ -86,9 +86,9 @@ export default function Diagnosticos() {
           </CardTitle>
           <CardDescription className="text-xs md:text-sm text-[#333333] max-w-2xl mx-auto leading-relaxed pt-1">
             Os diagnósticos desta central são gerados exclusivamente a partir dos dados do seu
-            dossiê estratégico, processados pelo motor determinístico V7.2.3. Enquanto o
-            processamento não for concluído no cofre do assinante, nenhum score, ranking ou
-            descoberta é exibido aqui — esta tela não apresenta dados simulados.
+            dossiê estratégico, processados pelo motor determinístico. Enquanto o processamento não
+            for concluído no cofre do assinante, nenhum score, ranking ou descoberta é exibido aqui
+            — esta tela não apresenta dados simulados.
           </CardDescription>
         </CardHeader>
         <CardContent className="pt-2 pb-6">

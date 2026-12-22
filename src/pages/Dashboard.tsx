@@ -811,7 +811,7 @@ export default function Dashboard() {
                   </Badge>
                 ) : (
                   <Badge className="bg-[#22B14C] text-white text-[9px] font-mono border-none">
-                    Dado Real V7.2
+                    Dado Real
                   </Badge>
                 )}
               </div>
@@ -885,8 +885,7 @@ export default function Dashboard() {
                     BLOCO SOLUÇÃO COMPLETO
                   </span>
                   <CardTitle className="text-sm font-bold text-[#F8FAFC]">
-                    {blocoSolucaoCompleto.titulo ||
-                      'Diagnóstico Estratégico 360° V7.2 — Anexos A–G'}
+                    {blocoSolucaoCompleto.titulo || 'Diagnóstico Estratégico 360° — Anexos A–G'}
                   </CardTitle>
                 </div>
                 <p className="text-xs text-[#8B98B4] mt-0.5">
@@ -901,7 +900,7 @@ export default function Dashboard() {
                   </Badge>
                 )}
                 <Badge className="bg-[#0066CC] text-white text-[10px] font-mono border-none">
-                  Contrato V2.0 / A4
+                  Contrato de Dados / A4
                 </Badge>
               </div>
             </div>
@@ -985,7 +984,7 @@ export default function Dashboard() {
                   </Badge>
                 ) : (
                   <Badge className="bg-[#22B14C] text-white text-[9px] font-mono border-none">
-                    Serviço de Diagnóstico V7.2.3
+                    Serviço de Diagnóstico
                   </Badge>
                 )}
               </div>
@@ -1049,8 +1048,8 @@ export default function Dashboard() {
 
           <div className="pt-2 border-t border-[#E0E0E0] text-[11px] text-[#808080] flex flex-col sm:flex-row sm:items-center justify-between gap-1">
             <span>
-              Vedação V7.2: incentivos fiscais transitórios não compõem margem perene; stress test
-              sem TTD/Pró-Emprego.
+              Vedação: incentivos fiscais transitórios não compõem margem perene; stress test sem
+              TTD/Pró-Emprego.
             </span>
             <span className="font-semibold text-[#0066CC]">
               Reforma Tributária CBS/IBS 2027–2033
@@ -1458,7 +1457,7 @@ export default function Dashboard() {
               variant="outline"
               className="text-[10px] border-[#0066CC]/30 text-[#0066CC] font-mono self-start sm:self-auto"
             >
-              CaaS V7.2
+              CaaS
             </Badge>
           )}
         </div>
@@ -1491,7 +1490,7 @@ export default function Dashboard() {
                 </p>
               </div>
               <div className="pt-2 mt-2 border-t border-[#E0E0E0] text-[10px] text-[#0066CC] font-mono font-semibold">
-                Contrato CaaS V7.2
+                Contrato CaaS
               </div>
             </Card>
 
@@ -2130,8 +2129,8 @@ export default function Dashboard() {
               </h2>
             </div>
             <p className="text-xs text-[#808080] mt-0.5">
-              Materialização com rastreabilidade explícita ao motor determinístico JBP GM V7.2. O
-              App consome o output registrado e não gera conteúdo analítico próprio.
+              Materialização com rastreabilidade explícita ao motor determinístico JBP GM. O App
+              consome o output registrado e não gera conteúdo analítico próprio.
             </p>
           </div>
           <Badge

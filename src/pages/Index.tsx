@@ -357,7 +357,7 @@ export default function Index() {
           <div className="flex items-center gap-2 text-[10px] font-bold text-[#0066CC] uppercase tracking-wider">
             <span>Inteligência Estratégica Determinística</span>
             <span className="text-[#808080]">•</span>
-            <span className="text-[#22B14C]">Vetor Master V7.2</span>
+            <span className="text-[#22B14C]">Vetor Master</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[#0066CC]">
             Início — Jornada de Libertação do Fundador

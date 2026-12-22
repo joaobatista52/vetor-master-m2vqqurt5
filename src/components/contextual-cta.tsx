@@ -48,11 +48,14 @@ export function ContextualCta({
         <div className={`flex items-center ${className}`}>
           <Button
             asChild
-            className="bg-[#0066CC] hover:bg-[#22B14C] text-white rounded-[4px] shadow-sm font-semibold text-xs h-10 px-4 gap-2"
+            className="bg-[#0066CC] hover:bg-[#22B14C] text-white rounded-[4px] shadow-sm font-semibold text-xs h-auto min-h-10 py-1.5 px-4 gap-2"
           >
-            <Link to="/questionario">
+            <Link to="/questionario" className="text-left">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Realizar Diagnóstico Estratégico</span>
+              <span>Diagnóstico Estratégico — R$ 290</span>
+              <span className="block w-full text-[10px] font-normal text-white/80 leading-snug">
+                Valor creditado na 1ª mensalidade se converter
+              </span>
             </Link>
           </Button>
         </div>
@@ -83,11 +86,14 @@ export function ContextualCta({
       >
         <Button
           asChild
-          className="bg-[#0066CC] hover:bg-[#22B14C] text-white rounded-[4px] shadow-sm font-semibold text-xs h-10 px-4 gap-1.5"
+          className="bg-[#0066CC] hover:bg-[#22B14C] text-white rounded-[4px] shadow-sm font-semibold text-xs h-auto min-h-10 py-1.5 px-4 gap-1.5"
         >
-          <Link to="/questionario">
+          <Link to="/questionario" className="text-left">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Realizar Diagnóstico Estratégico</span>
+            <span>Diagnóstico Estratégico — R$ 290</span>
+            <span className="block w-full text-[10px] font-normal text-white/80 leading-snug">
+              Valor creditado na 1ª mensalidade se converter
+            </span>
           </Link>
         </Button>
         <Button

@@ -246,7 +246,7 @@ export default function Notas() {
           <div className="flex items-center gap-2 text-[10px] font-bold text-[#0066CC] uppercase tracking-wider mb-1">
             <span>Apoio Operacional</span>
             <span className="text-[#808080]">•</span>
-            <span>Vetor Master V7.2</span>
+            <span>Vetor Master</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[#0066CC]">
             Notas do Projeto & Decisões

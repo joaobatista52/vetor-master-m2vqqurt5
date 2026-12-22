@@ -93,7 +93,7 @@ export default function BibliotecaProfissional() {
               Área Restrita do Administrador
             </span>
             <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[2px] bg-[#0066CC] text-white">
-              Curadoria Intelectual V7.2
+              Curadoria Intelectual
             </span>
             <span className="text-xs text-white/70">
               Ambiente de Manutenção e Governança de Conteúdo
@@ -274,7 +274,7 @@ export default function BibliotecaProfissional() {
                     </div>
                   </div>
                   <div className="pt-2 border-t border-[#E0E0E0] flex items-center justify-between text-[11px] text-[#808080]">
-                    <span>Ativo Intelectual V2.4</span>
+                    <span>Ativo Intelectual</span>
                     <span className="flex items-center gap-1 text-[#22B14C] font-medium">
                       <Sparkles className="w-3 h-3" /> Metodologia Determinística
                     </span>

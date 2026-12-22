@@ -129,9 +129,9 @@ export default function ListaPrioridade() {
             Garanta Sua Vaga na Plataforma (SaaS Puro)
           </h1>
           <p className="text-xs sm:text-sm text-[#C7D0E0] leading-relaxed">
-            Tenha acesso prioritário à plataforma determinística com Consultor Digital V7.2,
-            dashboards setoriais e desdobramentos 5W2H por R$ 1.190,00/mês. As vagas são liberadas
-            em lotes controlados para garantir o SLA determinístico de atendimento.
+            Tenha acesso prioritário à plataforma determinística com Consultor Digital, dashboards
+            setoriais e desdobramentos 5W2H por R$ 1.190,00/mês. As vagas são liberadas em lotes
+            controlados para garantir o SLA determinístico de atendimento.
           </p>
         </div>
 

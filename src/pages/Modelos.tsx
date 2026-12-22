@@ -67,7 +67,7 @@ export default function Modelos() {
           <div className="flex items-center gap-2 text-[10px] font-bold text-[#0066CC] uppercase tracking-wider mb-1">
             <span>Modelos & Templates</span>
             <span className="text-[#808080]">•</span>
-            <span>Vetor Master V7.2</span>
+            <span>Vetor Master</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[#0066CC] mb-2">
             Modelos de Negócio e Templates

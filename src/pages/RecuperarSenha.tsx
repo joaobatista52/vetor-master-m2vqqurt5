@@ -111,7 +111,7 @@ export default function RecuperarSenha() {
             </form>
           )}
           <div className="mt-6 pt-4 border-t border-[#E0E0E0] text-center text-[10px] text-[#808080]">
-            C-Level as a Service & Mentorship as a Software • V7.2
+            C-Level as a Service & Mentorship as a Software
           </div>
         </CardContent>
       </Card>
