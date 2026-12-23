@@ -43,6 +43,7 @@ import {
   ACAO_NEGATIVA_SDR,
 } from '@/components/conversoes-fase1-ui'
 import { getLeadsList, type LeadRecord } from '@/services/site-leads-sync'
+import { ROTULO_VALOR_DIAGNOSTICO } from '@/services/pagamento'
 
 /**
  * FASE 1 — Funil real: Lista de Prioridade → devolutiva humana → conversão →
@@ -374,7 +375,25 @@ export default function ConversoesFase1() {
                       </td>
                       <td className="py-2 pr-3">
                         {c.nivel_liberado ? (
-                          <Badge className="bg-green-600">Liberado</Badge>
+                          <div className="space-y-1">
+                            <Badge className="bg-green-600">Liberado</Badge>
+                            {(() => {
+                              const leadPag = leads.find((l) => l.id === c.lead)
+                              const valorPago =
+                                leadPag?.pagamento_status === 'confirmado'
+                                  ? leadPag?.valor_pago_diagnostico
+                                  : undefined
+                              return valorPago != null && valorPago > 0 ? (
+                                <p className="text-[11px] text-muted-foreground">
+                                  Crédito de {ROTULO_VALOR_DIAGNOSTICO} (diagnóstico pago: R${' '}
+                                  {Number(valorPago).toLocaleString('pt-BR', {
+                                    minimumFractionDigits: 2,
+                                  })}
+                                  ) descontado da 1ª mensalidade.
+                                </p>
+                              ) : null
+                            })()}
+                          </div>
                         ) : (
                           <Button
                             size="sm"

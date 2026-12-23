@@ -29,7 +29,10 @@ interface FilaPagamentosDialogProps {
   lead: LeadRecord | null
   open: boolean
   onOpenChange: (open: boolean) => void
-  onProcessed: () => void
+  /** Recarrega a lista de leads do painel após confirmar/recusar. */
+  onLeadUpdated: () => void
+  /** Mensagem de feedback no topo do painel (sucesso/erro). */
+  onFeedback: (f: { type: 'success' | 'error'; message: string } | null) => void
 }
 
 /**
@@ -41,7 +44,8 @@ export function FilaPagamentosDialog({
   lead,
   open,
   onOpenChange,
-  onProcessed,
+  onLeadUpdated,
+  onFeedback,
 }: FilaPagamentosDialogProps) {
   const [processando, setProcessando] = useState(false)
   const [recusando, setRecusando] = useState(false)
@@ -62,7 +66,11 @@ export function FilaPagamentosDialog({
     const res = await confirmarPagamento(lead.id)
     setProcessando(false)
     if (res.success) {
-      onProcessed()
+      onFeedback({
+        type: 'success',
+        message: `Pagamento de ${ROTULO_VALOR_DIAGNOSTICO} confirmado — crédito na 1ª mensalidade gravado e devolutiva liberada.`,
+      })
+      onLeadUpdated()
       fecha()
     } else {
       setErro(res.error || 'Falha ao confirmar o pagamento.')
@@ -76,7 +84,11 @@ export function FilaPagamentosDialog({
     const res = await recusarPagamento(lead, motivo.trim())
     setProcessando(false)
     if (res.success) {
-      onProcessed()
+      onFeedback({
+        type: 'success',
+        message: 'Comprovante recusado com motivo — o lead volta ao estado anterior para reenvio.',
+      })
+      onLeadUpdated()
       fecha()
     } else {
       setErro(res.error || 'Falha ao recusar o comprovante.')
@@ -90,7 +102,11 @@ export function FilaPagamentosDialog({
     const res = await marcarIsento(lead.id)
     setProcessando(false)
     if (res.success) {
-      onProcessed()
+      onFeedback({
+        type: 'success',
+        message: 'Lead marcada como isenta do pagamento (isenção manual, nunca retroativa).',
+      })
+      onLeadUpdated()
       fecha()
     } else {
       setErro(res.error || 'Falha ao marcar isenção.')

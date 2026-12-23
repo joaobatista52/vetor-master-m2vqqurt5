@@ -37,7 +37,20 @@ export function urlComprovante(lead: LeadRecord): string {
     ? lead.pagamento_comprovante[0]
     : lead.pagamento_comprovante
   if (!filename) return ''
-  return `${pb.baseUrl}/api/files/${lead.collectionId}/${lead.id}/${encodeURIComponent(filename)}`
+  try {
+    // Mesmo padrão dos demais anexos do lead (lead-details-dialog): URL via SDK,
+    // com token de autenticação para coleções com regra de visualização.
+    const url = pb.files.getUrl(lead as any, filename)
+    const token = pb.authStore.token
+    if (token && !url.includes('token=')) {
+      return `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`
+    }
+    return url
+  } catch (_) {
+    const base = `${pb.baseUrl}/api/files/leads/${lead.id}/${encodeURIComponent(filename)}`
+    const token = pb.authStore.token
+    return token ? `${base}?token=${encodeURIComponent(token)}` : base
+  }
 }
 
 /** É imagem? Permite pré-visualização inline no painel. */
@@ -47,6 +60,15 @@ export function comprovanteEhImagem(lead: LeadRecord): boolean {
     : lead.pagamento_comprovante
   if (!filename) return false
   return /\.(jpe?g|png|webp|heic)$/i.test(filename)
+}
+
+/** O lead tem arquivo de comprovante anexado? (fila e badges do painel) */
+export function comprovanteTemArquivo(lead: LeadRecord): boolean {
+  return Boolean(
+    Array.isArray(lead.pagamento_comprovante)
+      ? lead.pagamento_comprovante.length
+      : lead.pagamento_comprovante,
+  )
 }
 
 /** Busca o lead mais recente associado ao e-mail informado (tela do lead). */

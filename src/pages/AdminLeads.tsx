@@ -62,7 +62,11 @@ import { ApoioOperador } from '@/components/admin/apoio-operador'
 import { interesseDaLead, rotuloNivel } from '@/services/conversoes'
 import { ConfirmarMontagemDialog } from '@/components/admin/confirmar-montagem-dialog'
 import { FilaPagamentosDialog } from '@/components/admin/fila-pagamentos-dialog'
-import { filaPagamentosPendentes, comprovanteTemArquivo } from '@/services/pagamento'
+import {
+  filaPagamentosPendentes,
+  comprovanteTemArquivo,
+  urlComprovante,
+} from '@/services/pagamento'
 import { Wallet, Receipt } from 'lucide-react'
 
 export default function AdminLeads() {
