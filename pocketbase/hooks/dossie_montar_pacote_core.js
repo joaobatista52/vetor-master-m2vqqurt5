@@ -938,11 +938,44 @@ function executarMontagemPacoteE3A2(leadId, leadRecParam, opcoesProva) {
   const fcAnexos = fc.anexos || {}
   const fcMeta = fc.metadados || fc.meta || {}
 
-  // Nível — precedência idêntica ao POST /dossie/normalizar (CS-63)
+  // Nível — precedência idêntica ao POST /dossie/normalizar (CS-63), com UMA
+  // exceção Fase 2-A parte 2 (regra do titular, 17/12/26): quando a lead tem
+  // conversão registrada, o nível VEM DE conversoes.nivel (mesma precedência da
+  // cópia inline em dossie_montar_pacote_evento.js) — nunca do pré-pagamento.
+  // Conversão com nível inválido bloqueia a montagem (NIVEL_CONVERSAO_INVALIDO).
+  // SEM conversão, a cadeia de fallback pré-pagamento permanece (ela só alimenta
+  // o modo CTA pré-conversão — o pacote completo é bloqueado sem conversão).
   let nivelInfo = null
-  const nivelAssinaturaLeadE3 = recStrE3('nivel_assinatura')
-  if (nivelAssinaturaLeadE3) {
-    nivelInfo = derivarNivelE3(nivelAssinaturaLeadE3, 'leads.nivel_assinatura')
+  let conversaoNivelCore = null
+  try {
+    conversaoNivelCore = $app.findFirstRecordByFilter(
+      'conversoes',
+      "lead = '" + String(leadIdAtualE3A2 || leadId || '') + "'",
+    )
+  } catch (_) {
+    conversaoNivelCore = null
+  }
+  if (conversaoNivelCore && conversaoNivelCore.id) {
+    nivelInfo = derivarNivelE3(String(conversaoNivelCore.get('nivel') || ''), 'conversoes.nivel')
+    if (nivelInfo.fallback) {
+      return {
+        status: 422,
+        payload: {
+          ok: false,
+          codigo_erro: 'NIVEL_CONVERSAO_INVALIDO',
+          motivo:
+            'Conversão registrada com nível inválido (' +
+            String(conversaoNivelCore.get('nivel') || '') +
+            ') — montagem bloqueada.',
+        },
+      }
+    }
+  }
+  if (!nivelInfo) {
+    const nivelAssinaturaLeadE3 = recStrE3('nivel_assinatura')
+    if (nivelAssinaturaLeadE3) {
+      nivelInfo = derivarNivelE3(nivelAssinaturaLeadE3, 'leads.nivel_assinatura')
+    }
   }
   if (!nivelInfo || nivelInfo.fallback) {
     const fmtLead = recStrE3('formato_interesse')
