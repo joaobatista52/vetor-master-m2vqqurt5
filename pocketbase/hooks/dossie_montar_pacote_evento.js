@@ -211,6 +211,19 @@ onRecordAfterUpdateSuccess((e) => {
       if (String(rec.get('processado_em') || '') !== '') {
         return { qualifica: false, motivo: 'trava_idempotencia_ja_processada' }
       }
+      // Fase 2-A parte 2 (regra do titular, 17/12/26): o pacote completo só é
+      // montado APÓS a conversão — sem registro em conversoes, a montagem nem
+      // qualifica (a conversão ocorre na devolutiva; Beatek e Aurora intocadas
+      // — checagem só de leitura).
+      let convQualif = null
+      try {
+        convQualif = $app.findFirstRecordByFilter('conversoes', "lead = '" + rec.id + "'")
+      } catch (_) {
+        convQualif = null
+      }
+      if (!convQualif || !convQualif.id) {
+        return { qualifica: false, motivo: 'pacote_completo_sem_conversao_registrada' }
+      }
       const fc = lerDadosCompletosJson(rec)
       if (!chavesFormato1Presentes(fc)) {
         return { qualifica: false, motivo: 'sem_dossie_submetido_formato1' }
@@ -1134,48 +1147,50 @@ onRecordAfterUpdateSuccess((e) => {
     const fcAnexos = fc.anexos || {}
     const fcMeta = fc.metadados || fc.meta || {}
 
-    // Nível — precedência idêntica ao POST /dossie/normalizar (CS-63)
+    // Nível — precedência idêntica ao POST /dossie/normalizar (CS-63), com UMA
+    // exceção Fase 2-A parte 2 (regra do titular, 17/12/26): o pacote completo
+    // segue o nível FECHADO NA CONVERSÃO — nunca o pré-pagamento. Conversão
+    // existente (registro em conversoes) => nível dE conversoes.nivel; SEM
+    // conversão => portão completo bloqueado (BLOQUEIO_SEM_CONVERSAO) — o modo
+    // CTA pré-conversão já trata o ramo não-convertido.
     let nivelInfo = null
-    const nivelAssinaturaLeadE3 = recStrE3('nivel_assinatura')
-    if (nivelAssinaturaLeadE3) {
-      nivelInfo = derivarNivelE3(nivelAssinaturaLeadE3, 'leads.nivel_assinatura')
+    let conversaoNivelE3 = null
+    try {
+      conversaoNivelE3 = $app.findFirstRecordByFilter(
+        'conversoes',
+        "lead = '" + String(leadIdAtualE3A2 || '') + "'",
+      )
+    } catch (_) {
+      conversaoNivelE3 = null
     }
-    if (!nivelInfo || nivelInfo.fallback) {
-      const fmtLead = recStrE3('formato_interesse')
-      if (fmtLead) {
-        const candidata = derivarNivelE3(fmtLead, 'leads.formato_interesse')
-        if (!candidata.fallback) nivelInfo = candidata
+    if (conversaoNivelE3 && conversaoNivelE3.id) {
+      nivelInfo = derivarNivelE3(String(conversaoNivelE3.get('nivel') || ''), 'conversoes.nivel')
+      if (nivelInfo.fallback) {
+        return {
+          status: 422,
+          payload: {
+            ok: false,
+            codigo_erro: 'NIVEL_CONVERSAO_INVALIDO',
+            motivo:
+              'Conversão registrada com nível inválido (' +
+              String(conversaoNivelE3.get('nivel') || '') +
+              ') — pacote completo bloqueado.',
+          },
+        }
+      }
+    } else {
+      return {
+        status: 422,
+        payload: {
+          ok: false,
+          codigo_erro: 'BLOQUEIO_SEM_CONVERSAO',
+          motivo:
+            'Pacote completo exige conversão registrada para a lead (a conversão ocorre na devolutiva) — montagem bloqueada.',
+        },
       }
     }
-    if (!nivelInfo || nivelInfo.fallback) {
-      const fmtCli = fcCliente.formato_interesse || fcCliente.formatoContratado || ''
-      if (fmtCli) {
-        const candidata = derivarNivelE3(fmtCli, 'dados_completos.cliente.formato_interesse')
-        if (!candidata.fallback) nivelInfo = candidata
-      }
-    }
-    if (!nivelInfo || nivelInfo.fallback) {
-      const fmtMeta = fcMeta.formato_interesse || fcMeta.formato_interesse_lead || ''
-      if (fmtMeta) {
-        const candidata = derivarNivelE3(fmtMeta, 'dados_completos.metadados.formato_interesse')
-        if (!candidata.fallback) nivelInfo = candidata
-      }
-    }
-    if (!nivelInfo || nivelInfo.fallback) {
-      const fmtDoss = fcDossie.formato_interesse || ''
-      if (fmtDoss) {
-        const candidata = derivarNivelE3(fmtDoss, 'dados_completos.dossie.formato_interesse')
-        if (!candidata.fallback) nivelInfo = candidata
-      }
-    }
-    if (!nivelInfo || nivelInfo.fallback) {
-      nivelInfo = {
-        nivel: 'SaaS Puro',
-        origem: 'nenhum_campo_informado',
-        fallback: true,
-        valor_bruto: '',
-      }
-    }
+    // (Com conversão obrigatória acima, o nível JÁ VEIO de conversoes.nivel —
+    // nenhum fallback pré-pagamento roda no pacote completo.)
 
     // ===== FORMATO 1 Rev.2 — CABEÇALHO do bloco secoes + pergunta_id composto =====
     // docs/ESPECIFICACAO_FORMATO1_SECOES.md (espelho V1.0): instrumento_versao +

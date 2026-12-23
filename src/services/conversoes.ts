@@ -289,6 +289,26 @@ export async function registrarConversao(
   params: RegistrarConversaoParams,
 ): Promise<ConversaoRecord | null> {
   try {
+    // Regra do titular (Fase 2-A): a conversão só ocorre NA devolutiva — a
+    // sessão da lead (devolutiva_sessoes, gravada pelo hook backend ao liberar
+    // o acesso) é o comprovante. Sem sessão, nada é gravado (gate fail-closed
+    // também no backend).
+    let sessaoId = ''
+    try {
+      const sess = await pb
+        .collection('devolutiva_sessoes')
+        .getFirstListItem(`lead = '${params.lead}'`)
+      sessaoId = sess?.id || ''
+    } catch (_) {
+      sessaoId = ''
+    }
+    if (!sessaoId) {
+      console.error(
+        'Conversão bloqueada: não existe sessão de devolutiva gravada para esta lead. ' +
+          'Realize a devolutiva antes de registrar a conversão.',
+      )
+      return null
+    }
     const body: Record<string, any> = {
       lead: params.lead,
       nivel: params.nivel,
@@ -297,6 +317,7 @@ export async function registrarConversao(
       registrado_por: params.registrado_por,
       observacao: params.observacao || '',
       devolutiva_realizada: !!params.devolutiva_realizada,
+      devolutiva_sessao: sessaoId,
     }
     if (params.doc_balanco) body.doc_balanco = params.doc_balanco
     if (params.doc_dre) body.doc_dre = params.doc_dre
@@ -309,8 +330,8 @@ export async function registrarConversao(
       devolutiva_realizada: !!rec.devolutiva_realizada,
       proposta_gerada: !!rec.proposta_gerada,
     } as unknown as ConversaoRecord
-  } catch (err) {
-    console.error('Falha ao registrar conversão:', err)
+  } catch (err: any) {
+    console.error('Falha ao registrar conversão:', err?.response?.data || err)
     return null
   }
 }

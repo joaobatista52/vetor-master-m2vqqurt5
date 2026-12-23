@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T15:44:40.534Z",
+  "generatedAt": "2026-12-23T16:45:02.780Z",
   "collections": [
     {
       "name": "users",
@@ -2522,11 +2522,18 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "devolutiva_sessao",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
         "CREATE INDEX idx_conversoes_lead ON conversoes (lead)",
-        "CREATE INDEX idx_conversoes_nivel_liberado ON conversoes (nivel_liberado)"
+        "CREATE INDEX idx_conversoes_nivel_liberado ON conversoes (nivel_liberado)",
+        "CREATE INDEX `idx_conversoes_devolutiva_sessao` ON `conversoes` (devolutiva_sessao)"
       ]
     },
     {

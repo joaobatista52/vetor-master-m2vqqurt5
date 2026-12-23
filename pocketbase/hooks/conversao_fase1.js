@@ -222,6 +222,30 @@ onRecordAfterCreateSuccess((e) => {
     const balanco = String(conv.get('doc_balanco') || '').trim()
     const dre = String(conv.get('doc_dre') || '').trim()
     const fluxo = String(conv.get('doc_fluxo_caixa') || '').trim()
+    // Fase 2-A — BLOCO 2, PARTE 2 (regra do titular): a devolutiva da conversão
+    // nasce da SESSÃO gravada (devolutiva_sessoes). Sem sessão, a marcação é
+    // rejeitada (devolutiva_realizada volta a false) — fail-closed.
+    let sessaoId = ''
+    try {
+      const s = $app.findFirstRecordByFilter(
+        'devolutiva_sessoes',
+        "lead = '" + String(conv.get('lead') || '') + "'",
+      )
+      sessaoId = s.id
+      conv.set('devolutiva_sessao', sessaoId)
+    } catch (_) {
+      sessaoId = ''
+    }
+    if (!sessaoId) {
+      conv.set('devolutiva_realizada', false)
+      conv.set(
+        'observacao',
+        '[FASE2A] devolutiva marcada sem sessão de devolutiva gravada — marcação NÃO registrada',
+      )
+      $app.save(conv)
+      return e.next()
+    }
+
     if (!balanco || !dre || !fluxo) {
       // devolutiva marcada sem os 3 documentos: registra e NÃO gera proposta
       conv.set('devolutiva_realizada', false)
