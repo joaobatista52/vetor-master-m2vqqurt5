@@ -10,6 +10,13 @@ import { getLatestDiagnostico, getHeatMap, type Diagnostico } from '@/services/d
 import { HeatMapVisualization } from '@/components/heat-map'
 import { SimpleMarkdown } from '@/components/simple-markdown'
 import PagamentoDiagnosticoCard from '@/components/PagamentoDiagnosticoCard'
+import DevolutivaPortao from '@/components/DevolutivaPortao'
+import {
+  ROTULO_PAGAMENTO_STATUS,
+  type PagamentoStatus,
+  buscarLeadPorEmail,
+} from '@/services/pagamento'
+import { devolutivaLiberada } from '@/services/devolutiva'
 
 const loadingMessages = [
   'Analisando dados da sua empresa...',
@@ -23,8 +30,24 @@ export default function QuestionarioSucesso() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const [diagnostico, setDiagnostico] = useState<Diagnostico | null>(null)
+  const [lead, setLead] = useState<any | null>(null)
   const [loading, setLoading] = useState(true)
   const [msgIndex, setMsgIndex] = useState(0)
+
+  const carregarLead = useCallback(async () => {
+    if (!user?.email) return
+    const leadEncontrado = await buscarLeadPorEmail(user.email)
+    setLead(leadEncontrado)
+  }, [user?.email])
+
+  useEffect(() => {
+    carregarLead()
+  }, [carregarLead])
+
+  // Atualiza o portão quando o admin confirma/recusa o pagamento no painel.
+  useRealtime('leads', () => {
+    carregarLead()
+  })
 
   const loadDiagnostico = useCallback(async () => {
     try {
@@ -127,12 +150,69 @@ export default function QuestionarioSucesso() {
 
   const heatMap = getHeatMap(diagnostico)
 
+  // ── Portão da devolutiva (Fase 2-A, Bloco 2): pagamento confirmado ou isento
+  // libera; pendente/aguardando confirmação/recusado vê só o status. ──
+  const statusPagamento = (lead?.pagamento_status || '').toString()
+  const devolutivaAberta = devolutivaLiberada(statusPagamento)
+
+  if (!devolutivaAberta) {
+    return (
+      <div className="min-h-dvh bg-[#0B1120] text-[#F8FAFC] py-10 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-2xl mx-auto animate-fade-in space-y-6">
+          <div>
+            <Badge className="mb-2 bg-[#FFB84D]/15 text-[#FFB84D] border border-[#FFB84D]/30 font-semibold rounded-[3px]">
+              Devolutiva executiva • Aguardando liberação
+            </Badge>
+            <h1 className="text-3xl font-bold tracking-tight text-[#F8FAFC] font-heading">
+              Relatório Estratégico & Devolutiva Executiva
+            </h1>
+          </div>
+
+          <Card className="bg-[#16213A] border-[#24334F] text-[#F8FAFC] rounded-[4px] shadow-sm">
+            <CardContent className="pt-6 space-y-4">
+              <p className="text-xs sm:text-sm text-[#C7D0E0]">
+                {statusPagamento === 'aguardando_confirmacao'
+                  ? 'Comprovante recebido — em análise pela nossa equipe. Sua devolutiva executiva abre assim que o pagamento do Diagnóstico Estratégico for confirmado.'
+                  : statusPagamento === 'recusado'
+                    ? 'O comprovante enviado foi recusado. Reenvie o arquivo correto abaixo para liberar sua devolutiva executiva.'
+                    : 'Sua devolutiva executiva abre assim que o pagamento do Diagnóstico Estratégico (R$ 290, creditado na 1ª mensalidade se converter) for confirmado pela nossa equipe.'}
+              </p>
+              <div className="flex items-center gap-2 text-xs text-[#FFB84D]" role="status">
+                <Lock className="w-4 h-4 shrink-0" />
+                <span>
+                  Situação:{' '}
+                  <strong className="font-semibold">
+                    {ROTULO_PAGAMENTO_STATUS[statusPagamento as PagamentoStatus] ||
+                      'Pagamento pendente'}
+                  </strong>
+                </span>
+              </div>
+            </CardContent>
+          </Card>
+
+          <PagamentoDiagnosticoCard />
+
+          <div className="flex justify-between pt-4">
+            <Button
+              variant="ghost"
+              onClick={() => navigate('/')}
+              className="text-[#8B98B4] hover:text-[#F8FAFC] hover:bg-[#16213A] rounded-[4px] text-xs"
+            >
+              Voltar à Tela Inicial
+            </Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen bg-[#0B1120] text-[#F8FAFC] py-10 px-4 sm:px-6 lg:px-8">
       <div className="max-w-5xl mx-auto animate-fade-in space-y-6">
         <div>
           <Badge className="mb-2 bg-[#3DDC74]/15 text-[#3DDC74] border border-[#3DDC74]/30 font-semibold rounded-[3px]">
-            Diagnóstico Concluído • Camada de Conversão
+            Diagnóstico Concluído •{' '}
+            {statusPagamento === 'isento' ? 'Acesso por isenção' : 'Pagamento confirmado'}
           </Badge>
           <h1 className="text-3xl font-bold tracking-tight text-[#F8FAFC] font-heading">
             Relatório Estratégico & Devolutiva Executiva
@@ -140,14 +220,14 @@ export default function QuestionarioSucesso() {
           <p className="text-sm text-[#C7D0E0] mt-1">Devolutiva Determinística • Vetor Master</p>
         </div>
 
-        {/* Cobrança manual do Diagnóstico Estratégico (Fase 1) — instrução Pix + comprovante */}
-        <PagamentoDiagnosticoCard />
+        {/* Devolutiva liberada: inicia a sessão e a conversa com o agente do setor */}
+        <DevolutivaPortao />
 
         <Card className="bg-[#16213A] border-[#24334F] text-[#F8FAFC] rounded-[4px] shadow-sm">
           <CardHeader className="border-b border-[#24334F]">
             <CardTitle className="flex items-center gap-2 text-[#F8FAFC]">
               <FileText className="w-5 h-5 text-[#5B9DFF]" />
-              Sumário Executivo e Causas-Raiz
+              Relatório Estratégico — Sumário Executivo e Causas-Raiz
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-6 text-[#C7D0E0]">
