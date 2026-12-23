@@ -78,7 +78,7 @@
 // rodam em VM re-vinculada e não leem o topo — Fato 5 do Registro Operacional).
 // A versão anterior (v0.0.271) NÃO tinha esta marca: se ela aparecer em execução
 // após o deploy, prova que a versão nova está em execução.
-console.log('[LEADS_PUSH_RECEPTOR] carregado - versao R-I v0.0.272')
+console.log('[LEADS_PUSH_RECEPTOR] carregado - versao R-I rev8 (pagamento padrao na criacao)')
 
 routerAdd('POST', '/backend/v1/leads/push', (e) => {
   // ===== INICIO DO CALLBACK (autossuficiente; nada fora dele é referenciado) =====
@@ -945,6 +945,16 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
       rec.set('origem_tipo', corpo.origem_tipo || corpo.origemTipo || 'site')
       if (corpo.origem_parceiro) rec.set('origem_parceiro', corpo.origem_parceiro)
       if (corpo.parceiro_email) rec.set('parceiro_email', corpo.parceiro_email)
+      // FECHAMENTO DE BRECHA (Fase 2-A): lead criada por push nasce no MESMO padrão
+      // de pagamento das leads do App — aguardando o comprovante do diagnóstico
+      // estratégico (R$ 290; decisão comercial do titular — o valor é constante do
+      // App, VALOR_DIAGNOSTICO, não há campo de valor gravado por lead). Em
+      // ATUALIZAÇÕES de lead existente, NENHUM campo de pagamento é tocado (regra
+      // C1: campo ausente no corpo não altera o valor existente — por construção,
+      // este bloco só roda quando isNew).
+      if (!corpo.pagamento_status) {
+        rec.set('pagamento_status', 'aguardando_comprovante')
+      }
     }
 
     // ---------- CORREÇÃO 3 — PONTE/CONVERSÃO INLINE (status 'novo' + sem Formato 1 válido) ----------
