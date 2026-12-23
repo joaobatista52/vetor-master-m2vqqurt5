@@ -51,6 +51,22 @@ export interface LeadRecord {
   site_lead_id: string
   membro_fundador?: boolean
   checkpoint_valido_ate?: string
+  /* Cobrança manual do Diagnóstico Estratégico (Fase 1) */
+  pagamento_status?:
+    | 'aguardando_comprovante'
+    | 'aguardando_confirmacao'
+    | 'confirmado'
+    | 'recusado'
+    | 'isento'
+    | string
+  pagamento_comprovante?: string[] | string
+  valor_pago_diagnostico?: number
+  data_pagamento?: string
+  pagamento_origem_credito?: string
+  pagamento_motivo_recusa?: string
+  pagamento_estado_anterior?: string
+  pagamento_anexado_em?: string
+  pagamento_confirmado_em?: string
   site_created: string
   site_updated: string
   synced_at: string

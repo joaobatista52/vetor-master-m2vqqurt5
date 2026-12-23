@@ -9,6 +9,7 @@ import { useRealtime } from '@/hooks/use-realtime'
 import { getLatestDiagnostico, getHeatMap, type Diagnostico } from '@/services/diagnosticos'
 import { HeatMapVisualization } from '@/components/heat-map'
 import { SimpleMarkdown } from '@/components/simple-markdown'
+import PagamentoDiagnosticoCard from '@/components/PagamentoDiagnosticoCard'
 
 const loadingMessages = [
   'Analisando dados da sua empresa...',
@@ -138,6 +139,9 @@ export default function QuestionarioSucesso() {
           </h1>
           <p className="text-sm text-[#C7D0E0] mt-1">Devolutiva Determinística • Vetor Master</p>
         </div>
+
+        {/* Cobrança manual do Diagnóstico Estratégico (Fase 1) — instrução Pix + comprovante */}
+        <PagamentoDiagnosticoCard />
 
         <Card className="bg-[#16213A] border-[#24334F] text-[#F8FAFC] rounded-[4px] shadow-sm">
           <CardHeader className="border-b border-[#24334F]">

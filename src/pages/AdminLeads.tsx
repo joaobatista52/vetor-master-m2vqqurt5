@@ -61,6 +61,9 @@ import {
 import { ApoioOperador } from '@/components/admin/apoio-operador'
 import { interesseDaLead, rotuloNivel } from '@/services/conversoes'
 import { ConfirmarMontagemDialog } from '@/components/admin/confirmar-montagem-dialog'
+import { FilaPagamentosDialog } from '@/components/admin/fila-pagamentos-dialog'
+import { filaPagamentosPendentes, comprovanteTemArquivo } from '@/services/pagamento'
+import { Wallet, Receipt } from 'lucide-react'
 
 export default function AdminLeads() {
   const [leads, setLeads] = useState<LeadRecord[]>([])
@@ -93,6 +96,8 @@ export default function AdminLeads() {
   } | null>(null)
   const [montagemLead, setMontagemLead] = useState<LeadRecord | null>(null)
   const [montagemLoading, setMontagemLoading] = useState(false)
+  const [pagamentoLead, setPagamentoLead] = useState<LeadRecord | null>(null)
+  const [pagamentosAberta, setPagamentosAberta] = useState(false)
 
   const loadData = useCallback(async () => {
     try {
@@ -277,6 +282,13 @@ export default function AdminLeads() {
     return s === 'lista_espera' || s === 'espera' || s === 'prioridade'
   }).length
   const countRealLeads = leads.length - countTestLeads
+  const filaPagamentos = filaPagamentosPendentes(leads)
+  const countPagamentosPendentes = filaPagamentos.length
+  const countComprovantesRecusados = leads.filter((l) => l.pagamento_status === 'recusado').length
+  const countPagamentosConfirmados = leads.filter((l) => l.pagamento_status === 'confirmado').length
+  const leadComBotoesPagamento = (lead: LeadRecord) =>
+    comprovanteTemArquivo(lead) &&
+    (lead.pagamento_status === 'aguardando_confirmacao' || lead.pagamento_status === 'recusado')
 
   const filteredLeads = leads.filter((lead) => {
     const statusNormalized = (lead.status || '').toLowerCase().trim()
@@ -519,6 +531,111 @@ export default function AdminLeads() {
               <span className="text-[10px] text-[#3DDC74] font-semibold">MASCARADA</span>
             </div>
           </div>
+        </CardContent>
+      </Card>
+      {/* Fila de Pagamentos a Confirmar (cobrança manual do Diagnóstico Estratégico) */}
+      <Card className="bg-[#16213A] border-[#24334F]">
+        <CardHeader className="border-b border-[#24334F] pb-4">
+          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+            <div>
+              <CardTitle className="text-base font-bold text-[#F8FAFC] flex items-center gap-2">
+                <Wallet className="w-5 h-5 text-[#FFB84D]" />
+                Fila de Pagamentos a Confirmar
+              </CardTitle>
+              <CardDescription className="text-xs text-[#8B98B4] mt-0.5">
+                Comprovantes anexados pelos leads, aguardando confirmação manual. Confirme em 1
+                clique (grava valor, data e crédito e libera a devolutiva) ou recuse com motivo — o
+                lead volta ao estado anterior para reenvio.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap gap-2 text-[10px] font-semibold">
+              <Badge
+                variant="outline"
+                className="border-[#FFB84D]/50 text-[#FFB84D] bg-[#FFB84D]/10"
+              >
+                Pendentes: {countPagamentosPendentes}
+              </Badge>
+              <Badge variant="outline" className="border-red-500/50 text-red-400 bg-red-500/10">
+                Recusados: {countComprovantesRecusados}
+              </Badge>
+              <Badge
+                variant="outline"
+                className="border-[#3DDC74]/50 text-[#3DDC74] bg-[#3DDC74]/10"
+              >
+                Confirmados: {countPagamentosConfirmados}
+              </Badge>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          {filaPagamentos.length === 0 ? (
+            <div className="text-center py-8 px-4">
+              <p className="text-xs text-[#8B98B4]">
+                Nenhum pagamento aguardando confirmação no momento.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader className="bg-[#0B1120]/60">
+                  <TableRow className="border-[#24334F] hover:bg-transparent">
+                    <TableHead className="text-xs text-[#8B98B4]">Protocolo</TableHead>
+                    <TableHead className="text-xs text-[#8B98B4]">Empresa / Lead</TableHead>
+                    <TableHead className="text-xs text-[#8B98B4]">Comprovante</TableHead>
+                    <TableHead className="text-xs text-[#8B98B4]">Anexado Em</TableHead>
+                    <TableHead className="text-xs text-[#8B98B4] text-right">Ação</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filaPagamentos.map((lead) => (
+                    <TableRow key={lead.id} className="border-[#24334F] hover:bg-[#0B1120]/40">
+                      <TableCell className="font-mono text-xs text-[#5B9DFF]">
+                        {lead.protocolo}
+                      </TableCell>
+                      <TableCell>
+                        <div className="text-xs font-semibold text-[#F8FAFC]">
+                          {lead.razao_social || lead.nome_completo || 'Sem identificação'}
+                        </div>
+                        <div className="text-[11px] text-[#8B98B4]">{lead.email || '—'}</div>
+                      </TableCell>
+                      <TableCell>
+                        {comprovanteTemArquivo(lead) ? (
+                          <a
+                            href={urlComprovante(lead)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 text-xs text-[#5B9DFF] underline"
+                          >
+                            <Receipt className="w-3.5 h-3.5" />
+                            <span>Visualizar</span>
+                          </a>
+                        ) : (
+                          <span className="text-xs text-[#8B98B4]">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs text-[#8B98B4] whitespace-nowrap">
+                        {lead.pagamento_anexado_em
+                          ? new Date(lead.pagamento_anexado_em).toLocaleString('pt-BR')
+                          : '—'}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setPagamentoLead(lead)
+                            setPagamentosAberta(true)
+                          }}
+                          className="bg-[#22B14C] hover:bg-[#3DDC74] text-[#0B1120] font-semibold rounded-[4px] text-xs h-8"
+                        >
+                          Confirmar / Recusar
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </CardContent>
       </Card>
       {/* Tabela de Leads */}
@@ -1057,6 +1174,23 @@ export default function AdminLeads() {
                                     </DropdownMenuItem>
                                   )}
 
+                                  {leadComBotoesPagamento(lead) && (
+                                    <DropdownMenuItem
+                                      onClick={() => {
+                                        setPagamentoLead(lead)
+                                        setPagamentosAberta(true)
+                                      }}
+                                      className="gap-2 cursor-pointer text-[#FFB84D] hover:bg-[#16213A] focus:bg-[#16213A] focus:text-[#FFB84D] font-semibold"
+                                    >
+                                      <Wallet className="w-3.5 h-3.5 text-[#FFB84D]" />
+                                      <span>
+                                        {lead.pagamento_status === 'recusado'
+                                          ? 'Revisar pagamento recusado'
+                                          : 'Confirmar pagamento do diagnóstico'}
+                                      </span>
+                                    </DropdownMenuItem>
+                                  )}
+
                                   {(lead.status || '').toLowerCase() !== 'lista_espera' && (
                                     <DropdownMenuItem
                                       onClick={() => handleSetStatus(lead, 'lista_espera')}
@@ -1102,6 +1236,16 @@ export default function AdminLeads() {
         }}
         onConfirm={handleSolicitarMontagem}
         loading={montagemLoading}
+      />
+      {/* Confirmação/recusa manual do pagamento do Diagnóstico Estratégico */}
+      <FilaPagamentosDialog
+        lead={pagamentoLead}
+        open={pagamentosAberta}
+        onOpenChange={setPagamentosAberta}
+        onLeadUpdated={() => {
+          loadData()
+        }}
+        onFeedback={setFeedback}
       />
     </div>
   )
