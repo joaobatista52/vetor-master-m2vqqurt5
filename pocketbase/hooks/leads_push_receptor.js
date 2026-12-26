@@ -78,7 +78,9 @@
 // rodam em VM re-vinculada e não leem o topo — Fato 5 do Registro Operacional).
 // A versão anterior (v0.0.271) NÃO tinha esta marca: se ela aparecer em execução
 // após o deploy, prova que a versão nova está em execução.
-console.log('[LEADS_PUSH_RECEPTOR] carregado - versao R-I rev8 (pagamento padrao na criacao)')
+console.log(
+  '[LEADS_PUSH_RECEPTOR] carregado - versao R-I rev9 (TOKEN_DIAG temporario no caminho do 401)',
+)
 
 routerAdd('POST', '/backend/v1/leads/push', (e) => {
   // ===== INICIO DO CALLBACK (autossuficiente; nada fora dele é referenciado) =====
@@ -657,36 +659,30 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
     }
 
     // ---------- AUTENTICAÇÃO (401 antes de ler o corpo) ----------
-    let tokenEsperado = $os.getenv('SITE_PUSH_TOKEN') || ''
-    if (!tokenEsperado) {
-      try {
-        tokenEsperado = $secrets.get('SITE_PUSH_TOKEN') || ''
-      } catch (_) {}
-    }
-    if (!tokenEsperado) {
-      $app
-        .logger()
-        .error('[LEADS_PUSH] resultado_b — SITE_PUSH_TOKEN ausente — endpoint indisponível')
-      return e.json(401, { success: false, message: 'credencial_ausente' })
-    }
-
-    let authHeader = ''
+    // TOKEN_DIAG (TEMPORÁRIO — remover numa rodada futura): a LEITURA das fontes
+    // foi movida para ANTES da checagem do segredo para alimentar o log de
+    // diagnóstico no caminho do 401. A VALIDAÇÃO abaixo é idêntica à de sempre:
+    // mesma concatenação (Authorization + X-Site-Token + query), mesma ordem,
+    // mesmos regexes, mesma comparação — nenhum comportamento muda.
+    let authRawDiag = ''
+    let siteTokHeaderDiag = ''
+    let xSitePushPresenteDiag = false
+    let queryTokenDiag = ''
     try {
       const hs = e.request.headers
       if (hs) {
-        authHeader =
-          '' +
-          (hs['Authorization'] || hs['authorization'] || '') +
-          ' ' +
-          (hs['X-Site-Token'] || hs['x-site-token'] || '')
+        authRawDiag = '' + (hs['Authorization'] || hs['authorization'] || '')
+        siteTokHeaderDiag = '' + (hs['X-Site-Token'] || hs['x-site-token'] || '')
+        xSitePushPresenteDiag = Boolean(hs['X-Site-Push-Token'] || hs['x-site-push-token'])
       }
     } catch (_) {}
     try {
       const info = e.requestInfo()
       if (info && info.query) {
-        authHeader += ' ' + (info.query['token'] || '')
+        queryTokenDiag = '' + (info.query['token'] || '')
       }
     } catch (_) {}
+    const authHeader = authRawDiag + ' ' + siteTokHeaderDiag + ' ' + queryTokenDiag
 
     let tokenRecebido = ''
     const mBearer = authHeader.match(/(?:Bearer|Token|Key)\s+([^\s"']+)/i)
@@ -696,7 +692,66 @@ routerAdd('POST', '/backend/v1/leads/push', (e) => {
       const mRaw = authHeader.trim().match(/^([^\s]+)\s*$/)
       if (mRaw && mRaw[1]) tokenRecebido = mRaw[1]
     }
+
+    // TOKEN_DIAG (TEMPORÁRIO — remover junto com os logs abaixo): classificação
+    // da fonte do token recebido, somente para o log — nunca usada na validação.
+    const prefixoTokenDiag = (t) => {
+      const s = String(t || '')
+      return s ? s.slice(0, 8) : 'VAZIO'
+    }
+    const fonteTokenDiag = (token, authRaw, siteTok, qTok, veioDeBearer) => {
+      const t = String(token || '').trim()
+      if (!t) return 'nenhuma'
+      const authSemScheme = String(authRaw || '')
+        .replace(/^\s*(?:Bearer|Token|Key)\s+/i, '')
+        .trim()
+      if (authSemScheme === t) return 'authorization_bearer'
+      if (String(siteTok || '').trim() === t) return 'x-site-token'
+      if (String(qTok || '').trim() === t) return 'query'
+      if (veioDeBearer) return 'authorization_bearer_concatenado'
+      return 'nenhuma'
+    }
+    const linhaTokenDiag = (codigo401) => {
+      return (
+        '[LEADS_PUSH] TOKEN_DIAG 401 ' +
+        codigo401 +
+        ' recebido_prefixo=' +
+        prefixoTokenDiag(tokenRecebido) +
+        ' recebido_len=' +
+        String(tokenRecebido || '').length +
+        ' esperado_prefixo=' +
+        (tokenEsperadoDiag ? String(tokenEsperadoDiag).slice(0, 8) : 'SEGREDO_VAZIO') +
+        ' esperado_len=' +
+        String(tokenEsperadoDiag || '').length +
+        ' fonte=' +
+        fonteTokenDiag(
+          tokenRecebido,
+          authRawDiag,
+          siteTokHeaderDiag,
+          queryTokenDiag,
+          Boolean(mBearer && mBearer[1]),
+        ) +
+        ' x_site_push_token_header_presente=' +
+        (xSitePushPresenteDiag ? 'true' : 'false')
+      )
+    }
+
+    let tokenEsperadoDiag = $os.getenv('SITE_PUSH_TOKEN') || ''
+    if (!tokenEsperadoDiag) {
+      try {
+        tokenEsperadoDiag = $secrets.get('SITE_PUSH_TOKEN') || ''
+      } catch (_) {}
+    }
+    if (!tokenEsperadoDiag) {
+      console.log(linhaTokenDiag('credencial_ausente'))
+      $app
+        .logger()
+        .error('[LEADS_PUSH] resultado_b — SITE_PUSH_TOKEN ausente — endpoint indisponível')
+      return e.json(401, { success: false, message: 'credencial_ausente' })
+    }
+    const tokenEsperado = tokenEsperadoDiag
     if (!limparTexto(tokenRecebido) || limparTexto(tokenRecebido) !== limparTexto(tokenEsperado)) {
+      console.log(linhaTokenDiag('credencial_invalida'))
       $app.logger().warn('[LEADS_PUSH] resultado_b — token ausente ou inválido')
       return e.json(401, { success: false, message: 'credencial_invalida' })
     }
