@@ -187,9 +187,27 @@ export default function PagamentoDiagnosticoCard({ compacto = false }: { compact
               O comprovante anterior foi recusado. Reenvie o arquivo correto.
             </p>
           )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="space-y-1">
+              <span className="text-[10px] uppercase tracking-wider text-[#8B98B4] font-semibold">
+                CNPJ do titular
+              </span>
+              <div className="bg-[#16213A] border border-[#24334F] rounded px-2 py-1.5 font-mono text-[11px] text-[#F8FAFC]">
+                {DADOS_PIX.cnpj}
+              </div>
+            </div>
+            <div className="space-y-1">
+              <span className="text-[10px] uppercase tracking-wider text-[#8B98B4] font-semibold">
+                Banco
+              </span>
+              <div className="bg-[#16213A] border border-[#24334F] rounded px-2 py-1.5 text-[11px] text-[#F8FAFC]">
+                {DADOS_PIX.banco}
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* Dados de Pix — PLACEHOLDER EDITÁVEL (fonte única: DADOS_PIX em services/pagamento.ts) */}
+        {/* Dados de Pix — REAIS (fonte única: DADOS_PIX em services/pagamento.ts) */}
         {!confirmado && (
           <div className="rounded-[4px] border border-[#24334F] bg-[#0B1120] p-4 space-y-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#C7D0E0]">

@@ -42,6 +42,7 @@ export interface LeadRecord {
   documentacao_adicional?: string[] | string
   processado_em?: string
   data_devolutiva?: string
+  link_reuniao?: string
   teaser_gerado?: any
   cadencia_nutricao?: any
   consentimento_lgpd?: boolean

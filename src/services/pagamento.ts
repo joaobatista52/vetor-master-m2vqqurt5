@@ -12,12 +12,13 @@ export const ROTULO_VALOR_DIAGNOSTICO = 'R$ 290'
 export const NOTA_CREDITO = 'Valor creditado na 1ª mensalidade se converter'
 
 /**
- * Dados de Pix da cobrança manual (Fase 1, sem gateway) — PLACEHOLDER EDITÁVEL.
- * Fonte única: trocar a chave real aqui quando o titular fornecer, em um só lugar.
+ * Dados de Pix da cobrança manual (Fase 1, sem gateway) — dados REAIS do titular.
+ * Fonte única: qualquer ajuste futuro acontece aqui, em um só lugar.
  */
 export const DADOS_PIX = {
-  chave: 'pix@vetormaster.com.br',
-  titular: 'Vetor Master',
+  chave: '39474772000109',
+  titular: 'MMPP - Serviço de Apoio a Empresas Ltda.',
+  cnpj: '39.474772/0001-09',
   banco: 'Nubank',
 }
 
@@ -197,16 +198,20 @@ export function pagamentoLiberado(lead: LeadRecord): boolean {
 
 /**
  * Admin agenda a devolutiva (cobrança manual confirmada): grava o status
- * 'devolutiva_agendada' + data_devolutiva (ISO) e exibe o badge na fila.
+ * 'devolutiva_agendada' + data_devolutiva (ISO) + link_reuniao (opcional) e
+ * exibe o badge na fila. O e-mail de confirmação/reconfirmação parte do hook
+ * de backend (disparo tolerante a falha — nunca impede o agendamento).
  */
 export async function agendarDevolutiva(
   leadId: string,
   dataDevolutiva: Date,
+  linkReuniao?: string,
 ): Promise<{ success: boolean; error?: string }> {
   try {
     await pb.collection('leads').update(leadId, {
       status: 'devolutiva_agendada',
       data_devolutiva: dataDevolutiva.toISOString(),
+      link_reuniao: (linkReuniao || '').trim(),
     })
     return { success: true }
   } catch (err: any) {

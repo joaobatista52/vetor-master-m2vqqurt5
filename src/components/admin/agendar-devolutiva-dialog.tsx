@@ -46,12 +46,14 @@ export function AgendarDevolutivaDialog({
   onFeedback,
 }: AgendarDevolutivaDialogProps) {
   const [dataHora, setDataHora] = useState('')
+  const [linkReuniao, setLinkReuniao] = useState('')
   const [processando, setProcessando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
 
   useEffect(() => {
     if (open) {
       setDataHora(valorInputDe(lead))
+      setLinkReuniao(lead?.link_reuniao || '')
       setErro(null)
     }
   }, [open, lead])
@@ -68,7 +70,7 @@ export function AgendarDevolutivaDialog({
     }
     setProcessando(true)
     setErro(null)
-    const res = await agendarDevolutiva(lead.id, new Date(dataHora))
+    const res = await agendarDevolutiva(lead.id, new Date(dataHora), linkReuniao)
     setProcessando(false)
     if (res.success) {
       onFeedback({
@@ -128,6 +130,25 @@ export function AgendarDevolutivaDialog({
               Agendada atualmente para: {new Date(lead.data_devolutiva).toLocaleString('pt-BR')}
             </p>
           )}
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="link-reuniao" className="text-xs text-[#C7D0E0]">
+            Link da reunião
+          </Label>
+          <Input
+            id="link-reuniao"
+            type="url"
+            inputMode="url"
+            placeholder="https://meet.google.com/... ou https://zoom.us/j/..."
+            value={linkReuniao}
+            onChange={(e) => setLinkReuniao(e.target.value)}
+            className="bg-[#0B1120] border-[#24334F] text-xs text-[#F8FAFC]"
+          />
+          <p className="text-[11px] text-[#8B98B4]">
+            Opcional (Google Meet, Zoom...). Enviado por e-mail à lead junto com a confirmação da
+            devolutiva — editável ao reagendar.
+          </p>
         </div>
 
         {erro && (
