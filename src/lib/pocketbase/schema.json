@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T00:43:19.080Z",
+  "generatedAt": "2026-12-28T01:09:26.178Z",
   "collections": [
     {
       "name": "users",
@@ -982,10 +982,10 @@
       "name": "leads",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.role = 'admin' || @request.auth.role = 'consultor'",
-        "view": "",
+        "list": "@request.auth.role = 'admin' || @request.auth.role = 'consultor' || (@request.auth.id != '' && @request.auth.email != '' && email = @request.auth.email)",
+        "view": "@request.auth.role = 'admin' || @request.auth.role = 'consultor' || (@request.auth.id != '' && @request.auth.email != '' && email = @request.auth.email)",
         "create": "@request.auth.role = 'admin'",
-        "update": "@request.auth.role = 'admin'",
+        "update": "@request.auth.role = 'admin' || (@request.auth.id != '' && @request.auth.email != '' && email = @request.auth.email && (@request.body.pagamento_status:isset = false || @request.body.pagamento_status = 'aguardando_confirmacao') && @request.body.protocolo:changed = false && @request.body.origem:changed = false && @request.body.origem_tipo:changed = false && @request.body.status:changed = false && @request.body.autorizacao_devolutiva:changed = false && @request.body.formato_interesse:changed = false && @request.body.nome_completo:changed = false && @request.body.razao_social:changed = false && @request.body.cnpj:changed = false && @request.body.cargo:changed = false && @request.body.email:changed = false && @request.body.whatsapp:changed = false && @request.body.setor:changed = false && @request.body.segmento:changed = false && @request.body.faturamento_mensal:changed = false && @request.body.plano_interesse:changed = false && @request.body.responsavel_envio:changed = false && @request.body.dados_completos:changed = false && @request.body.site_lead_id:changed = false && @request.body.site_created:changed = false && @request.body.site_updated:changed = false && @request.body.synced_at:changed = false && @request.body.respostas:changed = false && @request.body.membro_fundador:changed = false && @request.body.checkpoint_valido_ate:changed = false && @request.body.origem_parceiro:changed = false && @request.body.parceiro_confirmou:changed = false && @request.body.parceiro_confirmou_em:changed = false && @request.body.parceiro_email:changed = false && @request.body.processado_em:changed = false && @request.body.data_devolutiva:changed = false && @request.body.teaser_gerado:changed = false && @request.body.cadencia_nutricao:changed = false && @request.body.consentimento_lgpd:changed = false && @request.body.nivel_assinatura:changed = false && @request.body.valor_contratado:changed = false && @request.body.data_conversao:changed = false && @request.body.valor_pago_diagnostico:changed = false && @request.body.data_pagamento:changed = false && @request.body.pagamento_origem_credito:changed = false && @request.body.pagamento_estado_anterior:changed = false && @request.body.pagamento_confirmado_em:changed = false)",
         "delete": "@request.auth.role = 'admin'"
       },
       "fields": [
