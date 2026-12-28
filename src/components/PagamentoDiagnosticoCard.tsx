@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Loader2, Upload, CheckCircle2, AlertCircle, CreditCard, Receipt } from 'lucide-react'
+import {
+  Loader2,
+  Upload,
+  CheckCircle2,
+  AlertCircle,
+  CreditCard,
+  Receipt,
+  Copy,
+  QrCode,
+  Landmark,
+  User,
+} from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -14,6 +25,7 @@ import {
   ROTULO_PAGAMENTO_STATUS,
   TAMANHO_MAX_COMPROVANTE_MB,
   ACCEPT_COMPROVANTE,
+  DADOS_PIX,
   urlComprovante,
   comprovanteEhImagem,
   buscarLeadPorEmail,
@@ -34,6 +46,7 @@ export default function PagamentoDiagnosticoCard({ compacto = false }: { compact
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [sucesso, setSucesso] = useState(false)
+  const [chaveCopiada, setChaveCopiada] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const carregar = useCallback(async () => {
@@ -75,6 +88,16 @@ export default function PagamentoDiagnosticoCard({ compacto = false }: { compact
       return
     }
     setArquivo(f)
+  }
+
+  const handleCopiarChave = async () => {
+    try {
+      await navigator.clipboard.writeText(DADOS_PIX.chave)
+      setChaveCopiada(true)
+      setTimeout(() => setChaveCopiada(false), 2500)
+    } catch (_) {
+      setErro('Não foi possível copiar a chave Pix. Copie manualmente.')
+    }
   }
 
   const handleEnviar = async () => {
@@ -165,6 +188,69 @@ export default function PagamentoDiagnosticoCard({ compacto = false }: { compact
             </p>
           )}
         </div>
+
+        {/* Dados de Pix — PLACEHOLDER EDITÁVEL (fonte única: DADOS_PIX em services/pagamento.ts) */}
+        {!confirmado && (
+          <div className="rounded-[4px] border border-[#24334F] bg-[#0B1120] p-4 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#C7D0E0]">
+              <QrCode className="w-4 h-4 text-[#FFB84D]" />
+              Dados para o Pix
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="space-y-1">
+                <span className="text-[10px] uppercase tracking-wider text-[#8B98B4] font-semibold flex items-center gap-1">
+                  <QrCode className="w-3 h-3" />
+                  Chave Pix
+                </span>
+                <div className="flex items-center justify-between gap-2 bg-[#16213A] border border-[#24334F] rounded px-2 py-1.5">
+                  <span className="font-mono text-[11px] text-[#5B9DFF] break-all">
+                    {DADOS_PIX.chave}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopiarChave}
+                    aria-label="Copiar chave Pix"
+                    className="shrink-0 inline-flex items-center gap-1 text-[10px] font-semibold text-[#5B9DFF] hover:text-[#3DDC74] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5B9DFF] rounded px-1 py-0.5"
+                  >
+                    {chaveCopiada ? (
+                      <>
+                        <CheckCircle2 className="w-3 h-3 text-[#3DDC74]" />
+                        <span className="text-[#3DDC74]">Copiada</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        <span>Copiar</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <span className="text-[10px] uppercase tracking-wider text-[#8B98B4] font-semibold flex items-center gap-1">
+                  <User className="w-3 h-3" />
+                  Titular
+                </span>
+                <div className="bg-[#16213A] border border-[#24334F] rounded px-2 py-1.5 text-[11px] text-[#F8FAFC]">
+                  {DADOS_PIX.titular}
+                </div>
+              </div>
+              <div className="space-y-1">
+                <span className="text-[10px] uppercase tracking-wider text-[#8B98B4] font-semibold flex items-center gap-1">
+                  <Landmark className="w-3 h-3" />
+                  Banco
+                </span>
+                <div className="bg-[#16213A] border border-[#24334F] rounded px-2 py-1.5 text-[11px] text-[#F8FAFC]">
+                  {DADOS_PIX.banco}
+                </div>
+              </div>
+            </div>
+            <p className="text-[11px] text-[#8B98B4]">
+              Pague {ROTULO_VALOR_DIAGNOSTICO} via Pix com os dados acima e anexe o comprovante
+              abaixo.
+            </p>
+          </div>
+        )}
 
         {/* Comprovante anexado */}
         {temComprovante && (

@@ -11,6 +11,16 @@ export const VALOR_DIAGNOSTICO = 290
 export const ROTULO_VALOR_DIAGNOSTICO = 'R$ 290'
 export const NOTA_CREDITO = 'Valor creditado na 1ª mensalidade se converter'
 
+/**
+ * Dados de Pix da cobrança manual (Fase 1, sem gateway) — PLACEHOLDER EDITÁVEL.
+ * Fonte única: trocar a chave real aqui quando o titular fornecer, em um só lugar.
+ */
+export const DADOS_PIX = {
+  chave: 'pix@vetormaster.com.br',
+  titular: 'Vetor Master',
+  banco: 'Nubank',
+}
+
 export type PagamentoStatus =
   | 'aguardando_comprovante'
   | 'aguardando_confirmacao'
@@ -177,4 +187,41 @@ export function filaPagamentosPendentes(leads: LeadRecord[]): LeadRecord[] {
           : l.pagamento_comprovante,
       ),
     )
+}
+
+/** Pagamento liberado (confirmado ou isento)? Habilita o agendamento da devolutiva. */
+export function pagamentoLiberado(lead: LeadRecord): boolean {
+  const s = (lead.pagamento_status || '').toString().trim().toLowerCase()
+  return s === 'confirmado' || s === 'isento'
+}
+
+/**
+ * Admin agenda a devolutiva (cobrança manual confirmada): grava o status
+ * 'devolutiva_agendada' + data_devolutiva (ISO) e exibe o badge na fila.
+ */
+export async function agendarDevolutiva(
+  leadId: string,
+  dataDevolutiva: Date,
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    await pb.collection('leads').update(leadId, {
+      status: 'devolutiva_agendada',
+      data_devolutiva: dataDevolutiva.toISOString(),
+    })
+    return { success: true }
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Falha ao agendar a devolutiva.' }
+  }
+}
+
+/** Admin marca a devolutiva como realizada (só a partir de agendada). */
+export async function realizarDevolutiva(
+  leadId: string,
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    await pb.collection('leads').update(leadId, { status: 'devolutiva_realizada' })
+    return { success: true }
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Falha ao marcar a devolutiva como realizada.' }
+  }
 }

@@ -62,12 +62,14 @@ import { ApoioOperador } from '@/components/admin/apoio-operador'
 import { interesseDaLead, rotuloNivel } from '@/services/conversoes'
 import { ConfirmarMontagemDialog } from '@/components/admin/confirmar-montagem-dialog'
 import { FilaPagamentosDialog } from '@/components/admin/fila-pagamentos-dialog'
+import { AgendarDevolutivaDialog } from '@/components/admin/agendar-devolutiva-dialog'
 import {
   filaPagamentosPendentes,
   comprovanteTemArquivo,
   urlComprovante,
+  pagamentoLiberado,
 } from '@/services/pagamento'
-import { Wallet, Receipt } from 'lucide-react'
+import { Wallet, Receipt, CalendarClock, CalendarCheck2 } from 'lucide-react'
 
 export default function AdminLeads() {
   const [leads, setLeads] = useState<LeadRecord[]>([])
@@ -102,6 +104,8 @@ export default function AdminLeads() {
   const [montagemLoading, setMontagemLoading] = useState(false)
   const [pagamentoLead, setPagamentoLead] = useState<LeadRecord | null>(null)
   const [pagamentosAberta, setPagamentosAberta] = useState(false)
+  const [devolutivaLead, setDevolutivaLead] = useState<LeadRecord | null>(null)
+  const [devolutivaAberta, setDevolutivaAberta] = useState(false)
 
   const loadData = useCallback(async () => {
     try {
@@ -293,6 +297,10 @@ export default function AdminLeads() {
   const leadComBotoesPagamento = (lead: LeadRecord) =>
     comprovanteTemArquivo(lead) &&
     (lead.pagamento_status === 'aguardando_confirmacao' || lead.pagamento_status === 'recusado')
+
+  // Devolutiva: pagamento liberado (confirmado/isento) e ainda não realizada
+  const devolutivaPendOuAgend = (lead: LeadRecord) =>
+    pagamentoLiberado(lead) && (lead.status || '').toLowerCase() !== 'devolutiva_realizada'
 
   const filteredLeads = leads.filter((lead) => {
     const statusNormalized = (lead.status || '').toLowerCase().trim()
@@ -1006,6 +1014,14 @@ export default function AdminLeads() {
                             </Badge>
                           )}
 
+                          {/* Data da devolutiva agendada (visível na linha) */}
+                          {(lead.status || '').toLowerCase() === 'devolutiva_agendada' &&
+                            lead.data_devolutiva && (
+                              <div className="text-[10px] text-emerald-300 font-medium">
+                                Devolutiva: {new Date(lead.data_devolutiva).toLocaleString('pt-BR')}
+                              </div>
+                            )}
+
                           {/* Indício visual caso lead em lista_espera tenha questionário respondido */}
                           {(lead.status || '').toLowerCase() === 'lista_espera' &&
                             hasQuestionarioRespondido(lead) && (
@@ -1178,6 +1194,23 @@ export default function AdminLeads() {
                                     </DropdownMenuItem>
                                   )}
 
+                                  {devolutivaPendOuAgend(lead) && (
+                                    <DropdownMenuItem
+                                      onClick={() => {
+                                        setDevolutivaLead(lead)
+                                        setDevolutivaAberta(true)
+                                      }}
+                                      className="gap-2 cursor-pointer text-emerald-300 hover:bg-[#16213A] focus:bg-[#16213A] focus:text-emerald-300 font-semibold"
+                                    >
+                                      <CalendarClock className="w-3.5 h-3.5 text-emerald-400" />
+                                      <span>
+                                        {(lead.status || '').toLowerCase() === 'devolutiva_agendada'
+                                          ? 'Devolutiva agendada — ver / realizar'
+                                          : 'Agendar devolutiva'}
+                                      </span>
+                                    </DropdownMenuItem>
+                                  )}
+
                                   {leadComBotoesPagamento(lead) && (
                                     <DropdownMenuItem
                                       onClick={() => {
@@ -1246,6 +1279,16 @@ export default function AdminLeads() {
         lead={pagamentoLead}
         open={pagamentosAberta}
         onOpenChange={setPagamentosAberta}
+        onLeadUpdated={() => {
+          loadData()
+        }}
+        onFeedback={setFeedback}
+      />
+      {/* Agendamento/realização da devolutiva (Fase 1, cobrança manual) */}
+      <AgendarDevolutivaDialog
+        lead={devolutivaLead}
+        open={devolutivaAberta}
+        onOpenChange={setDevolutivaAberta}
         onLeadUpdated={() => {
           loadData()
         }}
