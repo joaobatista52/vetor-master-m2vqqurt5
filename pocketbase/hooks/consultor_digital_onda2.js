@@ -15,7 +15,8 @@ routerAdd(
   'POST',
   '/backend/v1/consultor/chat',
   (e) => {
-    const authUser = e.authRecord
+    // Auth resolve em qualquer versão do PocketBase (e.authRecord não existe aqui).
+    const authUser = e.auth || (e.requestInfo && e.requestInfo().auth) || null
     if (!authUser) {
       return e.json(401, {
         success: false,
@@ -179,7 +180,8 @@ routerAdd(
   'POST',
   '/backend/v1/consultor/chat-stream',
   (e) => {
-    const authUser = e.authRecord
+    // Auth resolve em qualquer versão do PocketBase (e.authRecord não existe aqui).
+    const authUser = e.auth || (e.requestInfo && e.requestInfo().auth) || null
     if (!authUser) {
       return e.json(401, {
         success: false,
@@ -340,7 +342,8 @@ routerAdd(
   'GET',
   '/backend/v1/consultor/mensagens/{conversationId}',
   (e) => {
-    const authUser = e.authRecord
+    // Auth resolve em qualquer versão do PocketBase (e.authRecord não existe aqui).
+    const authUser = e.auth || (e.requestInfo && e.requestInfo().auth) || null
     if (!authUser) {
       return e.json(401, { success: false, error: 'Acesso restrito.' })
     }
