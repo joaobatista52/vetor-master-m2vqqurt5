@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Loader2, MessageSquare, Lock, CheckCircle2, AlertCircle, Clock3 } from 'lucide-react'
+import { Loader2, MessageSquare, Clock3, AlertCircle } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { useAuth } from '@/hooks/use-auth'
 import { useRealtime } from '@/hooks/use-realtime'
-import { ChatConsultorDigital } from '@/components/ChatConsultorDigital'
+import { TelaDevolucaoConteudo } from '@/components/devolutiva/TelaDevolucaoConteudo'
 import PagamentoDiagnosticoCard from '@/components/PagamentoDiagnosticoCard'
 import {
   buscarLeadPorEmail,
@@ -13,13 +13,24 @@ import {
   type PagamentoStatus,
 } from '@/services/pagamento'
 import { iniciarSessaoDevolutiva, type SessaoDevolutivaRecord } from '@/services/devolutiva'
+import {
+  getPacoteCtaDaLead,
+  getConteudoEditavel,
+  type PacoteCtaLead,
+  type ConteudoEditavelRecord,
+} from '@/services/devolutiva-conteudo'
 
 /**
  * Portão de pagamento da devolutiva (Fase 2-A, Bloco 2, parte 1).
  *
- * Área pós-portão do lead: com pagamento confirmado (ou isenção) mostra a
- * devolutiva liberada e o início da conversa com o agente do setor do lead;
- * com pagamento pendente (comprovante aguardando, em análise ou recusado)
+ * Área pós-portão do lead: com pagamento confirmado (ou isenção) mostra o
+ * botão de iniciar a devolutiva e, após a sessão gravada no backend, a
+ * APRESENTAÇÃO DE CONVERSÃO — o conteúdo do CTA da própria lead + camada
+ * editável (decisão do titular; modo misto). O Consultor Digital (chat)
+ * NÃO aparece mais na devolutiva — volta depois, na devolutiva do nível
+ * SaaS Puro, após a liberação (componente intacto em ChatConsultorDigital).
+ *
+ * Com pagamento pendente (comprovante aguardando, em análise ou recusado)
  * mostra APENAS o status do pagamento — a devolutiva fica travada.
  *
  * A sessão de devolutiva é gravada no backend (rota autenticada
@@ -33,6 +44,8 @@ export default function DevolutivaPortao() {
   const [sessao, setSessao] = useState<SessaoDevolutivaRecord | null>(null)
   const [abrindoSessao, setAbrindoSessao] = useState(false)
   const [erroSessao, setErroSessao] = useState<string | null>(null)
+  const [pacoteCta, setPacoteCta] = useState<PacoteCtaLead | null>(null)
+  const [conteudo, setConteudo] = useState<ConteudoEditavelRecord | null>(null)
 
   const carregar = useCallback(async () => {
     if (!user?.email) {
@@ -41,6 +54,15 @@ export default function DevolutivaPortao() {
     }
     const leadEncontrado = await buscarLeadPorEmail(user.email)
     setLead(leadEncontrado)
+    // Pré-carrega pacote CTA + camada editável desta lead (tela de conversão)
+    try {
+      const pac = await getPacoteCtaDaLead(leadEncontrado?.id || '')
+      setPacoteCta(pac)
+      const cont = await getConteudoEditavel(leadEncontrado?.id || '')
+      setConteudo(cont)
+    } catch (_) {
+      // Sem CTA ou sem camada editável: tela mostra aviso e segue o portão
+    }
     setLoading(false)
   }, [user?.email])
 
@@ -64,6 +86,13 @@ export default function DevolutivaPortao() {
       const res = await iniciarSessaoDevolutiva(lead?.id)
       if (res.success && res.sessao) {
         setSessao(res.sessao)
+        // Garante que a tela de conversão já esteja carregada (CTA + camada editável)
+        if (lead?.id) {
+          const pac = await getPacoteCtaDaLead(lead.id)
+          setPacoteCta(pac)
+          const cont = await getConteudoEditavel(lead.id)
+          setConteudo(cont)
+        }
       } else {
         setErroSessao(res.error || 'Não foi possível abrir sua devolutiva agora.')
       }
@@ -76,70 +105,46 @@ export default function DevolutivaPortao() {
 
   if (loading) {
     return (
-      <Card className="bg-[#16213A] border-[#24334F] text-[#F8FAFC] rounded-[4px]">
-        <CardContent className="py-8 flex justify-center">
-          <Loader2 className="w-6 h-6 animate-spin text-[#5B9DFF]" />
+      <Card className="bg-[#16213A] border-[#24334F] text-[#F8FAFC] rounded-[4px] shadow-sm">
+        <CardContent className="pt-6 flex items-center justify-center gap-2 text-xs text-[#8B98B4]">
+          <Loader2 className="w-4 h-4 animate-spin text-[#5B9DFF]" />
+          Verificando seu acesso à devolutiva...
         </CardContent>
       </Card>
     )
   }
 
-  const status = ((lead?.pagamento_status as string) || '').toString()
+  const pagamento = (lead?.pagamento_status || '').toString() as PagamentoStatus | ''
+  const liberado = pagamento === 'confirmado' || pagamento === 'isento'
 
-  // ── Pendente (ou recusado): lead vê o status do pagamento, sem devolutiva ──
-  if (!lead || (status !== 'confirmado' && status !== 'isento')) {
-    return (
-      <Card className="bg-[#16213A] border-[#24334F] text-[#F8FAFC] rounded-[4px]">
-        <CardHeader className="border-b border-[#24334F]">
-          <CardTitle className="flex items-center gap-2 text-[#F8FAFC] text-base">
-            <Lock className="w-5 h-5 text-[#FFB84D]" />
-            Devolutiva executiva
-            {status && (
-              <Badge
-                variant="outline"
-                className="ml-1 text-[10px] font-semibold border-[#FFB84D]/30 bg-[#FFB84D]/10 text-[#FFB84D]"
-              >
-                {ROTULO_PAGAMENTO_STATUS[status as PagamentoStatus] || 'Pagamento pendente'}
-              </Badge>
-            )}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="pt-4 space-y-4">
-          <p className="text-xs text-[#C7D0E0]">
-            {status === 'aguardando_confirmacao'
-              ? 'Comprovante recebido — em análise pela nossa equipe. Sua devolutiva abre assim que o pagamento for confirmado.'
-              : status === 'recusado'
-                ? 'O comprovante enviado foi recusado. Reenvie o arquivo correto abaixo para liberar sua devolutiva.'
-                : 'Sua devolutiva executiva abre assim que o pagamento do Diagnóstico Estratégico for confirmado pela nossa equipe.'}
-          </p>
-          {/* Cobrança manual (Fase 1): instrução Pix + upload do comprovante */}
-          <PagamentoDiagnosticoCard />
-        </CardContent>
-      </Card>
-    )
+  // Pendente: apenas o card de pagamento — devolutiva travada (portão).
+  if (!liberado) {
+    return <PagamentoDiagnosticoCard lead={lead} />
   }
 
-  // ── Liberado: devolutiva + início da conversa com o agente do setor ──
-  const isento = status === 'isento'
+  const isento = pagamento === 'isento'
+
   return (
-    <Card className="bg-[#16213A] border-[#24334F] text-[#F8FAFC] rounded-[4px]">
-      <CardHeader className="border-b border-[#24334F]">
-        <CardTitle className="flex items-center gap-2 text-[#F8FAFC] text-base">
-          <CheckCircle2 className="w-5 h-5 text-[#3DDC74]" />
-          Devolutiva executiva liberada
+    <Card className="bg-[#16213A] border-[#24334F] text-[#F8FAFC] rounded-[4px] shadow-sm">
+      <CardHeader className="border-b border-[#24334F] pb-3">
+        <CardTitle className="flex items-center justify-between gap-2 text-[#F8FAFC] text-sm">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-[#22B14C]" />
+            Devolutiva executiva liberada
+          </span>
           <Badge
             variant="outline"
-            className="ml-1 text-[10px] font-semibold border-[#3DDC74]/30 bg-[#3DDC74]/10 text-[#3DDC74]"
+            className="border-[#22B14C]/40 bg-[#22B14C]/10 text-[#22B14C] text-[10px] font-semibold"
           >
-            {isento ? 'Acesso por isenção' : 'Pagamento confirmado'}
+            Liberada
           </Badge>
         </CardTitle>
       </CardHeader>
       <CardContent className="pt-4 space-y-4">
         <p className="text-xs text-[#C7D0E0]">
           {isento
-            ? 'Seu acesso à devolutiva executiva está liberado. Inicie a conversa abaixo com o consultor do seu setor.'
-            : 'Pagamento confirmado — valor creditado na 1ª mensalidade se converter. Inicie a conversa abaixo com o consultor do seu setor.'}
+            ? 'Seu acesso à devolutiva executiva está liberado. Inicie abaixo para ver o conteúdo da sua devolutiva.'
+            : 'Pagamento confirmado — valor creditado na 1ª mensalidade se converter. Inicie abaixo para ver o conteúdo da sua devolutiva.'}
         </p>
 
         {!sessao && (
@@ -172,12 +177,22 @@ export default function DevolutivaPortao() {
             <Clock3 className="w-4 h-4 text-[#5B9DFF] shrink-0" />
             <span>
               Sessão de devolutiva em andamento
-              {sessao.setor ? ` — setor ${sessao.setor}` : ''}. Converse com o consultor abaixo.
+              {sessao.setor ? ` — setor ${sessao.setor}` : ''}.
             </span>
           </div>
         )}
 
-        {sessao && <ChatConsultorDigital />}
+        {/* Tela de conversão: conteúdo do CTA da lead + camada editável.
+            O chat do Consultor Digital NÃO entra aqui (reaproveitado depois
+            na devolutiva do nível SaaS Puro). */}
+        {sessao && (
+          <TelaDevolucaoConteudo
+            leadId={lead.id}
+            pacoteCta={pacoteCta}
+            conteudoEditavel={conteudo}
+            modo="lead"
+          />
+        )}
       </CardContent>
     </Card>
   )

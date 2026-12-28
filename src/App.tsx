@@ -38,6 +38,7 @@ import AdminUsersPage from '@/pages/AdminUsersPage'
 import AdminIngestao from '@/pages/AdminIngestao'
 import AdminPlano from '@/pages/AdminPlano'
 import ConversoesFase1 from '@/pages/ConversoesFase1'
+import DevolutivaEspelho from '@/pages/DevolutivaEspelho'
 import RecuperarSenha from '@/pages/RecuperarSenha'
 import RedefinirSenha from '@/pages/RedefinirSenha'
 
@@ -127,6 +128,8 @@ const App = () => (
               <Route element={<IngestaoRoute />}>
                 <Route path="/admin/ingestao" element={<AdminIngestao />} />
               </Route>
+              {/* ESPELHO DA DEVOLUTIVA — mesma tela da lead, modo consultor (edição ao vivo) */}
+              <Route path="/admin/leads/:leadId/devolutiva" element={<DevolutivaEspelho />} />
             </Route>
           </Route>
 

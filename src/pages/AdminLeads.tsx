@@ -20,6 +20,7 @@ import {
   Clock,
   Sparkles,
   Package,
+  Presentation,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -34,6 +35,7 @@ import {
   TableCell,
 } from '@/components/ui/table'
 import { useRealtime } from '@/hooks/use-realtime'
+import { useNavigate } from 'react-router-dom'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -72,6 +74,7 @@ import {
 import { Wallet, Receipt, CalendarClock, CalendarCheck2 } from 'lucide-react'
 
 export default function AdminLeads() {
+  const navigate = useNavigate()
   const [leads, setLeads] = useState<LeadRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
@@ -301,6 +304,9 @@ export default function AdminLeads() {
   // Devolutiva: pagamento liberado (confirmado/isento) e ainda não realizada
   const devolutivaPendOuAgend = (lead: LeadRecord) =>
     pagamentoLiberado(lead) && (lead.status || '').toLowerCase() !== 'devolutiva_realizada'
+
+  // Espelho da devolutiva: pagamento liberado (mesma tela que a lead vê)
+  const espelhoDevolutivaDisponivel = (lead: LeadRecord) => pagamentoLiberado(lead)
 
   const filteredLeads = leads.filter((lead) => {
     const statusNormalized = (lead.status || '').toLowerCase().trim()
@@ -1191,6 +1197,16 @@ export default function AdminLeads() {
                                     >
                                       <Package className="w-3.5 h-3.5 text-[#5B9DFF]" />
                                       <span>Solicitar montagem do pacote</span>
+                                    </DropdownMenuItem>
+                                  )}
+
+                                  {espelhoDevolutivaDisponivel(lead) && (
+                                    <DropdownMenuItem
+                                      onClick={() => navigate(`/admin/leads/${lead.id}/devolutiva`)}
+                                      className="gap-2 cursor-pointer text-[#5B9DFF] hover:bg-[#16213A] focus:bg-[#16213A] focus:text-[#5B9DFF] font-semibold"
+                                    >
+                                      <Presentation className="w-3.5 h-3.5 text-[#5B9DFF]" />
+                                      <span>Ver devolutiva (espelho da lead)</span>
                                     </DropdownMenuItem>
                                   )}
 
