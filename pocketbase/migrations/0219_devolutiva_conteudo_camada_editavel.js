@@ -56,7 +56,7 @@ migrate(
           collectionId: leads.id,
         }),
       )
-      col.fields.add(new JsonField({ name: 'campos', maxSize: 2000000 }))
+      col.fields.add(new JSONField({ name: 'campos', maxSize: 2000000 }))
       col.fields.add(new TextField({ name: 'nota_geral', max: 20000 }))
       col.fields.add(
         new RelationField({
@@ -69,7 +69,7 @@ migrate(
 
       // Índice único por lead (depois do save — convenção do projeto)
       const salvo = app.findCollectionByNameOrId('devolutiva_conteudo')
-      salvo.addIndex('idx_devolutiva_conteudo_lead_unico', 'lead', true)
+      salvo.addIndex('idx_devolutiva_conteudo_lead_unico', true, 'lead', '')
       app.save(salvo)
     }
 

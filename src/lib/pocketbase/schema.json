@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T13:55:04.669Z",
+  "generatedAt": "2026-12-28T15:13:53.971Z",
   "collections": [
     {
       "name": "users",
@@ -1628,8 +1628,8 @@
       "name": "pacotes_v2",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.role = 'admin' || @request.auth.role = 'consultor'",
-        "view": "@request.auth.role = 'admin' || @request.auth.role = 'consultor'",
+        "list": "@request.auth.role = 'admin' || @request.auth.role = 'consultor' || (@request.auth.id != '' && @request.auth.email != '' && lead.email = @request.auth.email)",
+        "view": "@request.auth.role = 'admin' || @request.auth.role = 'consultor' || (@request.auth.id != '' && @request.auth.email != '' && lead.email = @request.auth.email)",
         "create": null,
         "update": null,
         "delete": "@request.auth.role = 'admin'"
@@ -2738,6 +2738,48 @@
       ],
       "indexes": [
         "CREATE UNIQUE INDEX `idx_devolutiva_sessoes_lead` ON `devolutiva_sessoes` (lead)"
+      ]
+    },
+    {
+      "name": "devolutiva_conteudo",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.role = 'admin' || @request.auth.role = 'consultor' || (@request.auth.id != '' && @request.auth.email != '' && lead.email = @request.auth.email)",
+        "view": "@request.auth.role = 'admin' || @request.auth.role = 'consultor' || (@request.auth.id != '' && @request.auth.email != '' && lead.email = @request.auth.email)",
+        "create": "@request.auth.role = 'admin' || @request.auth.role = 'consultor'",
+        "update": "@request.auth.role = 'admin' || @request.auth.role = 'consultor'",
+        "delete": "@request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "lead",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "leads"
+        },
+        {
+          "name": "campos",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "nota_geral",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "atualizado_por",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX `idx_devolutiva_conteudo_lead_unico` ON `devolutiva_conteudo` (lead)"
       ]
     }
   ]

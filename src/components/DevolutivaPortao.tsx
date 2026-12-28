@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Loader2, MessageSquare, Clock3, AlertCircle } from 'lucide-react'
+import { Loader2, MessageSquare, Clock3, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -119,7 +119,7 @@ export default function DevolutivaPortao() {
 
   // Pendente: apenas o card de pagamento — devolutiva travada (portão).
   if (!liberado) {
-    return <PagamentoDiagnosticoCard lead={lead} />
+    return <PagamentoDiagnosticoCard />
   }
 
   const isento = pagamento === 'isento'
