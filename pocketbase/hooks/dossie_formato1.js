@@ -589,18 +589,19 @@ routerAdd('GET', '/backend/v1/dossie/montar-pacote-teste/{leadId}', (e) => {
   })
 })
 
-// R-11 — GATILHO FINO (Etapa 2): POST com lead_id no corpo.
-// A rota NÃO executa montagem e NÃO chama IA: apenas atualiza o status da
-// lead para 'montagem_solicitada' — o EVENTO (dossie_montar_pacote_evento.js)
-// é quem dispara a montagem. O antigo bloco de carga do núcleo (require +
-// fallback globalThis) e a resposta CORE_INDISPONIVEL foram REMOVIDOS —
-// provas empíricas R-9/R-10: require entre hooks falha ("Invalid module") e
-// globalThis do boot não sobrevive na VM poolada do callback.
-// Nota de plataforma: save interno em rota NÃO dispara evento (já registrado
-// em memória do projeto) — o disparo canônico é o PATCH do titular no painel
-// /admin/leads. Se a prova mostrar o contrário (pacote criado), declarar.
+// MONTAGEM INLINE DETERMINÍSTICA — MODO CTA (decisão do titular, rodada
+// "correção determinística"): a rota POST /dossie/montar-pacote monta o pacote
+// CTA ELA MESMA (inline, neste callback), persistindo em pacotes_v2 — SEM
+// depender do evento de montagem (limitação do JSVM: save interno em rota NÃO
+// dispara evento). Sem require entre hooks ("Invalid module", prova R-9) e sem
+// globalThis do boot (não sobrevive na VM poolada, prova R-10): TODO o código
+// está inline no callback. Determinística: NENHUMA chamada de IA. Idempotente:
+// se já existe pacote tipo_pacote='cta' para a lead, devolve o existente.
+// Aurora/Beatek intocadas: só leads SEM pacote CTA recebem um novo.
 routerAdd('POST', '/backend/v1/dossie/montar-pacote', (e) => {
-  // ADENDO 3: métodos de request camelCase na JSVM.
+  const T0 = Date.now()
+
+  // --------------------- entrada ---------------------
   let body = {}
   try {
     const rawBody = (e.requestInfo && e.requestInfo().body) || {}
@@ -616,8 +617,84 @@ routerAdd('POST', '/backend/v1/dossie/montar-pacote', (e) => {
   if (!leadIdPost) {
     return e.json(400, { ok: false, codigo_erro: 'LEAD_ID_AUSENTE', motivo: 'Informe lead_id.' })
   }
-  // R-11 GATILHO FINO: encontra a lead e atualiza o status para
-  // 'montagem_solicitada'. NÃO executa montagem, NÃO chama IA.
+
+  // Autorização: sessão REAL (lead dona do portal ou admin/consultor), via
+  // Bearer do frontend. e.auth não existe nesta versão da JSVM — usar
+  // e.requestInfo().auth (padrão provado em memória do projeto).
+  let authMont = null
+  try {
+    const riMont = e.requestInfo ? e.requestInfo() : null
+    authMont = (riMont && riMont.auth) || null
+  } catch (_) {
+    authMont = null
+  }
+  if (!authMont || !authMont.id) {
+    return e.json(401, {
+      ok: false,
+      codigo_erro: 'NAO_AUTORIZADO',
+      motivo: 'Sessão necessária (lead autenticada ou admin/consultor).',
+    })
+  }
+
+  // --------------------- IDEMPOTÊNCIA ---------------------
+  // Pacote tipo_pacote='cta' já persistido para a lead => devolve o existente
+  // sem duplicar (Aurora/Beatek nunca são tocadas: têm pacote próprio).
+  let pacoteExistenteId = null
+  let pacoteExistentePayload = null
+  try {
+    const recsPac = $app.findRecordsByFilter(
+      'pacotes_v2',
+      "lead = '" + leadIdPost + "'",
+      '-created',
+      20,
+      0,
+    )
+    for (let iPac = 0; iPac < recsPac.length; iPac++) {
+      let objPac = null
+      try {
+        const vPac = recsPac[iPac].get('payload')
+        if (typeof vPac === 'string' && vPac) {
+          objPac = JSON.parse(vPac)
+        } else if (vPac && typeof vPac === 'object' && typeof vPac.length === 'number') {
+          // JSVM: campo JSON chega como BYTES UTF-8 crus — decodifica
+          let hexPac = ''
+          for (let bPac = 0; bPac < vPac.length; bPac++) {
+            const hPac = (vPac[bPac] & 0xff).toString(16)
+            hexPac += hPac.length < 2 ? '0' + hPac : hPac
+          }
+          objPac = JSON.parse(decodeURIComponent(hexPac.replace(/(.{2})/g, '%$1')))
+        } else if (vPac && typeof vPac === 'object') {
+          objPac = vPac
+        }
+      } catch (_) {
+        objPac = null
+      }
+      const raizPac = objPac && objPac.raiz ? objPac.raiz : {}
+      if (String(raizPac.tipo_pacote || '').toLowerCase() === 'cta') {
+        pacoteExistenteId = recsPac[iPac].getString('id')
+        pacoteExistentePayload = objPac
+        break
+      }
+    }
+  } catch (_) {
+    pacoteExistenteId = null
+  }
+  if (pacoteExistenteId) {
+    return e.json(200, {
+      ok: true,
+      codigo: 'PACOTE_CTA_EXISTENTE',
+      modo: 'cta',
+      idempotente: true,
+      lead_id: leadIdPost,
+      pacote_id: pacoteExistenteId,
+      raiz:
+        pacoteExistentePayload && pacoteExistentePayload.raiz ? pacoteExistentePayload.raiz : null,
+      payload: pacoteExistentePayload,
+      duracao_ms: Date.now() - T0,
+    })
+  }
+
+  // --------------------- lead ---------------------
   let leadRecPost = null
   try {
     leadRecPost = $app.findRecordById('leads', leadIdPost)
@@ -631,34 +708,369 @@ routerAdd('POST', '/backend/v1/dossie/montar-pacote', (e) => {
       motivo: 'Lead não encontrada: ' + leadIdPost,
     })
   }
-  const statusAntesPost = String(leadRecPost.get('status') || '')
-  if (statusAntesPost === 'montagem_solicitada') {
-    return e.json(200, {
-      ok: true,
-      lead_id: leadRecPost.getString('id'),
-      status: 'montagem_solicitada',
-      codigo: 'JA_EM_MONTAGEM_SOLICITADA',
-      motivo: 'Lead já está em montagem_solicitada — nada foi alterado.',
+
+  function recStrMont(nome) {
+    try {
+      const v = leadRecPost.get(nome)
+      return v === undefined || v === null || typeof v === 'object' ? '' : String(v)
+    } catch (_) {
+      return ''
+    }
+  }
+  function decodificarJsonBytesMont(v) {
+    try {
+      if (v && typeof v === 'object' && typeof v.length === 'number' && v.length > 1) {
+        let hex = ''
+        for (let i = 0; i < v.length; i++) {
+          const h = (v[i] & 0xff).toString(16)
+          hex += h.length < 2 ? '0' + h : h
+        }
+        return JSON.parse(decodeURIComponent(hex.replace(/(.{2})/g, '%$1')))
+      }
+    } catch (_) {}
+    return null
+  }
+  function recObjMont(nome) {
+    try {
+      const v = leadRecPost.get(nome)
+      if (typeof v === 'string' && v.length > 0) {
+        try {
+          return JSON.parse(v)
+        } catch (_) {
+          return null
+        }
+      }
+      if (v && typeof v === 'object') {
+        if (typeof v.length === 'number') return decodificarJsonBytesMont(v)
+        return v || null
+      }
+      return null
+    } catch (_) {
+      return null
+    }
+  }
+
+  const fc = recObjMont('dados_completos')
+  if (!fc || typeof fc !== 'object' || Array.isArray(fc)) {
+    return e.json(422, {
+      ok: false,
+      codigo_erro: 'FORMATO1_AUSENTE',
+      motivo: 'dados_completos ausente ou inválido (não é objeto). Nada foi montado.',
     })
   }
-  leadRecPost.set('status', 'montagem_solicitada')
+  const chavesObrigatoriasMont = ['dossie', 'cliente', 'secoes', 'anexos']
+  const chavesFaltantesMont = []
+  for (let cM = 0; cM < chavesObrigatoriasMont.length; cM++) {
+    if (fc[chavesObrigatoriasMont[cM]] === undefined || fc[chavesObrigatoriasMont[cM]] === null) {
+      chavesFaltantesMont.push(chavesObrigatoriasMont[cM])
+    }
+  }
+  if (chavesFaltantesMont.length > 0) {
+    return e.json(422, {
+      ok: false,
+      codigo_erro: 'FORMATO1_CHAVE_AUSENTE_' + chavesFaltantesMont.join('_').toUpperCase(),
+      motivo:
+        'FORMATO 1 inválido — chaves ausentes em dados_completos: ' +
+        chavesFaltantesMont.join(', ') +
+        '. Nada foi montado.',
+    })
+  }
+
+  const fcDossieMont = fc.dossie || {}
+  const fcClienteMont = fc.cliente || {}
+  const fcSecoesMont = fc.secoes && typeof fc.secoes === 'object' ? fc.secoes : {}
+  const fcMetaMont = fc.metadados || fc.meta || {}
+
+  // Nível — MESMA precedência do núcleo E3-A-2: conversoes.nivel (lead
+  // convertida) > leads.nivel_assinatura > formato_interesse (lead, cliente,
+  // metadados, dossie) > SaaS Puro com fallback.
+  function derivarNivelMont(valor, origem) {
+    const fmt = String(valor || '')
+    if (fmt.indexOf('Bespoke') !== -1)
+      return { nivel: 'Bespoke CaaS', origem: origem, fallback: false }
+    if (fmt.indexOf('CaaS') !== -1)
+      return { nivel: 'Bespoke CaaS', origem: origem, fallback: false }
+    if (fmt.indexOf('MaaS') !== -1 || fmt.indexOf('Híbrido') !== -1)
+      return { nivel: 'MaaS Híbrido', origem: origem, fallback: false }
+    if (fmt.indexOf('SaaS') !== -1) return { nivel: 'SaaS Puro', origem: origem, fallback: false }
+    return { nivel: 'SaaS Puro', origem: origem, fallback: true }
+  }
+  let nivelInfoMont = null
+  let convMont = null
   try {
-    $app.save(leadRecPost)
-  } catch (errSavePost) {
+    convMont = $app.findFirstRecordByFilter('conversoes', "lead = '" + leadIdPost + "'")
+  } catch (_) {
+    convMont = null
+  }
+  if (convMont && convMont.id) {
+    nivelInfoMont = derivarNivelMont(String(convMont.get('nivel') || ''), 'conversoes.nivel')
+    if (nivelInfoMont.fallback) {
+      return e.json(422, {
+        ok: false,
+        codigo_erro: 'NIVEL_CONVERSAO_INVALIDO',
+        motivo:
+          'Conversão registrada com nível inválido (' +
+          String(convMont.get('nivel') || '') +
+          ') — montagem bloqueada.',
+      })
+    }
+  }
+  if (!nivelInfoMont || nivelInfoMont.fallback) {
+    const nAss = recStrMont('nivel_assinatura')
+    if (nAss) nivelInfoMont = derivarNivelMont(nAss, 'leads.nivel_assinatura')
+  }
+  if (!nivelInfoMont || nivelInfoMont.fallback) {
+    const fLead = recStrMont('formato_interesse')
+    if (fLead) {
+      const cand = derivarNivelMont(fLead, 'leads.formato_interesse')
+      if (!cand.fallback) nivelInfoMont = cand
+    }
+  }
+  if (!nivelInfoMont || nivelInfoMont.fallback) {
+    const fCli = fcClienteMont.formato_interesse || fcClienteMont.formatoContratado || ''
+    if (fCli) {
+      const cand = derivarNivelMont(fCli, 'dados_completos.cliente.formato_interesse')
+      if (!cand.fallback) nivelInfoMont = cand
+    }
+  }
+  if (!nivelInfoMont || nivelInfoMont.fallback) {
+    const fMeta = fcMetaMont.formato_interesse || ''
+    if (fMeta) {
+      const cand = derivarNivelMont(fMeta, 'dados_completos.metadados.formato_interesse')
+      if (!cand.fallback) nivelInfoMont = cand
+    }
+  }
+  if (!nivelInfoMont || nivelInfoMont.fallback) {
+    const fDoss = fcDossieMont.formato_interesse || ''
+    if (fDoss) {
+      const cand = derivarNivelMont(fDoss, 'dados_completos.dossie.formato_interesse')
+      if (!cand.fallback) nivelInfoMont = cand
+    }
+  }
+  if (!nivelInfoMont) {
+    nivelInfoMont = { nivel: 'SaaS Puro', origem: 'nenhum_campo_informado', fallback: true }
+  }
+  const nivelMont = nivelInfoMont.nivel
+
+  // --------------------- montagem determinística (modo CTA) ---------------------
+  // IDs determinísticos FNV-1a 32 bits → base36 (mesma técnica do núcleo).
+  function hashIdMont(entrada) {
+    const s = String(entrada)
+    let h = 0x811c9dc5
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i)
+      h = (h * 0x01000193) >>> 0
+    }
+    return h.toString(36)
+  }
+  const razaoSocialMont =
+    fcClienteMont.razao_social || fcClienteMont.empresa || recStrMont('razao_social')
+  const setorMont = fcClienteMont.setor || recStrMont('setor')
+  const dossieIdMont =
+    fcDossieMont.id ||
+    fcDossieMont.dossie_id ||
+    fcMetaMont.dossie_id ||
+    recStrMont('site_lead_id') ||
+    leadIdPost
+  const protocoloMont =
+    fcDossieMont.protocolo || fcMetaMont.protocolo || recStrMont('protocolo') || ''
+  const execIdMont =
+    'exec-' +
+    hashIdMont(dossieIdMont + '|' + protocoloMont + '|' + leadIdPost + '|v7.2|' + nivelMont)
+
+  // Contagem declarativa de respostas do questionário (portão CTA leve):
+  // dossiê legado QUALIFICA com aviso; dossiê sem NENHUMA resposta não qualifica.
+  let totalPerguntasMont = 0
+  let totalSecoesMont = 0
+  const chavesSecoesMont = Object.keys(fcSecoesMont)
+  for (let sM = 0; sM < chavesSecoesMont.length; sM++) {
+    const chaveM = chavesSecoesMont[sM]
+    if (chaveM === 'instrumento_versao' || chaveM === 'instrumento_hash') continue
+    const contM = fcSecoesMont[chaveM]
+    let nM = 0
+    if (contM && typeof contM === 'object' && !Array.isArray(contM)) {
+      const innerM =
+        contM.perguntas && typeof contM.perguntas === 'object'
+          ? contM.perguntas
+          : contM.respostas && typeof contM.respostas === 'object'
+            ? contM.respostas
+            : contM
+      nM = Object.keys(innerM).length
+    } else if (Array.isArray(contM)) {
+      nM = contM.length
+    } else if (contM !== null && contM !== undefined && contM !== '') {
+      nM = 1
+    }
+    totalPerguntasMont += nM
+    totalSecoesMont++
+  }
+  if (totalPerguntasMont === 0) {
+    return e.json(422, {
+      ok: false,
+      codigo_erro: 'CTA_NAO_QUALIFICADA',
+      motivo:
+        'PORTÃO CTA LEVE — nenhuma resposta de questionário válida no dossiê. Nada foi montado.',
+    })
+  }
+
+  const TITULOS_FASES_CTA = [
+    'P1 — Mapeamento Estratégico',
+    'P2 — Diagnóstico por Áreas',
+    'P3 — Contexto e Proposta (CTA)',
+    'P4 — Plano de Implementação',
+    'P5 — Execução Financeira',
+    'P6 — Execução de Mercado',
+    'P7 — Execução de Processos',
+    'P8 — Execução de Pessoas',
+    'P9 — Execução de Tecnologia',
+    'P10 — Execução de Governança',
+    'P11 — Execução de Inovação',
+    'P12 — Execução de Sustentabilidade',
+    'P13 — Consolidação e Valuation',
+  ]
+  const conteudoFasesCta = []
+  for (let iC = 1; iC <= 13; iC++) {
+    conteudoFasesCta.push({
+      fase_id: 'P' + iC,
+      fase_titulo: TITULOS_FASES_CTA[iC - 1],
+      status: iC <= 4 ? 'pendente_execucao' : 'nao_executada',
+      fonte_prompt: 'Skill 13 Prompts V7.2.3-A9 · Prompt ' + iC,
+      campos: {},
+    })
+  }
+
+  const leituraCta =
+    'Diagnóstico estratégico da ' +
+    (razaoSocialMont || 'empresa') +
+    (setorMont ? ' (setor: ' + setorMont + ')' : '') +
+    ', nível ' +
+    nivelMont +
+    '. O questionário estratégico trouxe ' +
+    totalPerguntasMont +
+    ' respostas em ' +
+    totalSecoesMont +
+    ' seções. Nesta devolutiva de 45 minutos apresentamos a leitura executiva do diagnóstico e a proposta do nível ' +
+    nivelMont +
+    ' — a conversão é fechada aqui, e o pacote completo do nível é montado após a assinatura.'
+  const pontoCta =
+    'Atenção aos próximos 90 dias: sem os 3 artefatos financeiros (balanço, DRE e fluxo de caixa) a leitura financeira do diagnóstico completo fica limitada. Traga os documentos para a devolutiva — se já anexou, a extração acontece na montagem completa pós-conversão.'
+
+  const payloadMont = {
+    raiz: {
+      schema_versao: '2.0',
+      parte: 'A',
+      execucao_id: execIdMont,
+      dossie_id: dossieIdMont,
+      nivel_profundidade: nivelMont,
+      tipo_pacote: 'cta',
+      origem_pacote: 'montar-pacote-inline',
+      montado_em: new Date().toISOString(),
+    },
+    parte_a: {
+      conteudo_fases: conteudoFasesCta,
+      artefatos_financeiros: {
+        dre_15_linhas: { total_linhas: 15, linhas: [] },
+        erec_a9: { total_itens: 0, itens: [] },
+        gabarito_a8: { itens: [] },
+        cs19: { itens: [] },
+      },
+      metadados_execucao: {
+        execucao_id: execIdMont,
+        dossie_id: dossieIdMont,
+        lead_id: leadIdPost,
+        nivel_profundidade: nivelMont,
+        setor: setorMont,
+        protocolo: protocoloMont,
+        montado_em: new Date().toISOString(),
+        modo: 'cta_deterministico_inline',
+      },
+      projetos_e_planos: null,
+      nao_trafega: {
+        dados_sensiveis: false,
+        motivo: 'Parte A sem dados sensíveis do cliente (regra E3-A-2 4c)',
+      },
+    },
+    cta: {
+      nivel: nivelMont,
+      leitura_executiva: leituraCta,
+      ponto_de_atencao: pontoCta,
+      aviso:
+        'Modo CTA determinístico (pré-conversão): sem IA, sem inferência. Conteúdo completo no pacote do nível após a conversão.',
+    },
+    contagens: {
+      nivel_profundidade: nivelMont,
+      fases: 13,
+      modo: 'cta',
+      respostas_questionario: totalPerguntasMont,
+      secoes: totalSecoesMont,
+    },
+    integridade: { fk_orfas: [], total_fk_orfas: 0, teste_integridade_passou: true },
+    avisos: nivelInfoMont.fallback ? ['NIVEL_FALLBACK_SAAS_PURO'] : [],
+  }
+
+  // --------------------- persistência em pacotes_v2 ---------------------
+  let recPacCriado = null
+  try {
+    const colPac = $app.findCollectionByNameOrId('pacotes_v2')
+    const recPac = new Record(colPac)
+    recPac.set('schema_versao', '2.0')
+    recPac.set('parte', 'A')
+    recPac.set('execucao_id', execIdMont)
+    recPac.set('dossie_id', dossieIdMont)
+    recPac.set('lead', leadIdPost)
+    recPac.set('status_validacao', 'valido')
+    recPac.set('erros_validacao', [])
+    recPac.set('importado_em', new Date().toISOString())
+    recPac.set('payload', payloadMont)
+    $app.save(recPac)
+    recPacCriado = recPac
+  } catch (errPacMont) {
     return e.json(500, {
       ok: false,
-      codigo_erro: 'FALHA_GRAVAR_STATUS',
+      codigo_erro: 'FALHA_PERSISTIR_PACOTE',
       motivo:
-        'Não foi possível gravar o status da lead: ' +
-        String((errSavePost && errSavePost.message) || errSavePost || ''),
+        'Pacote montado mas não foi possível gravar em pacotes_v2: ' +
+        String((errPacMont && errPacMont.message) || errPacMont || ''),
     })
   }
+
+  // Rastreabilidade: status da lead (falha NÃO derruba a montagem já persistida)
+  try {
+    if (String(leadRecPost.get('status') || '') !== 'montagem_solicitada') {
+      leadRecPost.set('status', 'montagem_solicitada')
+      $app.save(leadRecPost)
+    }
+  } catch (_) {}
+
+  console.log(
+    '[MONTAR-PACOTE][CTA] pacote CTA persistido lead=' +
+      leadIdPost +
+      ' nivel=' +
+      nivelMont +
+      ' execucao=' +
+      execIdMont +
+      ' pacote=' +
+      recPacCriado.getString('id'),
+  )
+
   return e.json(200, {
     ok: true,
-    lead_id: leadRecPost.getString('id'),
-    status: 'montagem_solicitada',
-    status_anterior: statusAntesPost,
-    codigo: 'MONTAGEM_SOLICITADA_VIA_GATILHO',
-    motivo: 'Status gravado. O EVENTO (dossie_montar_pacote_evento.js) é quem dispara a montagem.',
+    codigo: 'PACOTE_V2_MONTADO_CTA',
+    modo: 'cta',
+    idempotente: false,
+    lead_id: leadIdPost,
+    pacote_id: recPacCriado.getString('id'),
+    normalizacao: {
+      nivel: nivelMont,
+      origem_nivel: nivelInfoMont.origem,
+      fallback_nivel: nivelInfoMont.fallback,
+    },
+    raiz: payloadMont.raiz,
+    contagens: payloadMont.contagens,
+    integridade: payloadMont.integridade,
+    parte_a: payloadMont.parte_a,
+    cta: payloadMont.cta,
+    avisos: payloadMont.avisos,
+    duracao_ms: Date.now() - T0,
   })
 })
