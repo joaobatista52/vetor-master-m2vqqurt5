@@ -23,6 +23,7 @@ import AreasDaEmpresa from '@/pages/AreasDaEmpresa'
 import NiveisEPlanos from '@/pages/NiveisEPlanos'
 import Questionario from '@/pages/Questionario'
 import QuestionarioSucesso from '@/pages/QuestionarioSucesso'
+import PortalLead from '@/pages/PortalLead'
 import Diagnosticos from '@/pages/Diagnosticos'
 import Index from '@/pages/Index'
 import NotFound from '@/pages/NotFound'
@@ -103,6 +104,8 @@ const App = () => (
               <Route path="/resultados" element={<Resultados />} />
               <Route path="/questionario" element={<Questionario />} />
               <Route path="/questionario/sucesso" element={<QuestionarioSucesso />} />
+              {/* Portal da Lead — pós-login com pagamento pendente (Fase 2-A) */}
+              <Route path="/portal-lead" element={<PortalLead />} />
             </Route>
           </Route>
 

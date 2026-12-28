@@ -25,6 +25,7 @@ import {
 
 const routeNames: Record<string, string> = {
   '/app': 'Início da Jornada',
+  '/portal-lead': 'Portal da Lead — Diagnóstico',
   '/diagnosticos': 'Diagnóstico Estrutural',
   '/resultados': 'Resultados & Devolutiva',
   '/plano-de-acao': 'Plano de Ação Guiado',

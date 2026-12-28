@@ -1,12 +1,13 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useLocation, Link, Navigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/use-auth'
+import { resolverDestinoPosAuth } from '@/lib/pos-auth'
+import { Loader2, AlertCircle, MailWarning, ArrowLeft } from 'lucide-react'
 import { Logo } from '@/components/Logo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Loader2, AlertCircle, MailWarning, ArrowLeft } from 'lucide-react'
 import { toast } from 'sonner'
 import { extractFieldErrors, getErrorMessage, type FieldErrors } from '@/lib/pocketbase/errors'
 
@@ -24,6 +25,34 @@ function resolvePostAuthRedirect(fromPath?: string): string {
   return normalized
 }
 
+/**
+ * Usuário já autenticado que abre /login: resolve o portal da lead antes de
+ * redirecionar (lead com pagamento pendente vai para /portal-lead).
+ */
+function RedirecionarJaAutenticado({ fallback }: { fallback: string }) {
+  const { user } = useAuth()
+  const [destino, setDestino] = useState<string | null>(null)
+
+  useEffect(() => {
+    let ativo = true
+    resolverDestinoPosAuth(user?.email, fallback).then((dest) => {
+      if (ativo) setDestino(dest)
+    })
+    return () => {
+      ativo = false
+    }
+  }, [user?.email, fallback])
+
+  if (!destino) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-[#FFFFFF]">
+        <Loader2 className="w-6 h-6 animate-spin text-[#0066CC]" aria-label="Redirecionando" />
+      </div>
+    )
+  }
+  return <Navigate to={destino} replace />
+}
+
 export default function Login() {
   const { signIn, signUp, isAuthenticated, loading: authLoading } = useAuth()
   const navigate = useNavigate()
@@ -38,9 +67,10 @@ export default function Login() {
   const rawFrom = (location.state as { from?: { pathname: string } })?.from?.pathname
   const targetDestination = resolvePostAuthRedirect(rawFrom)
 
-  // 2) Se um usuário já autenticado acessar /login, redirecionar automaticamente para /app
+  // 2) Se um usuário já autenticado acessar /login, redirecionar (portal da lead
+  //    quando há pagamento pendente; caso contrário /app, como antes)
   if (!authLoading && isAuthenticated) {
-    return <Navigate to="/app" replace />
+    return <RedirecionarJaAutenticado fallback={targetDestination} />
   }
 
   const isEmailConflictError = (error: any): boolean => {
@@ -107,7 +137,10 @@ export default function Login() {
       return
     }
     toast.success(isLogin ? 'Bem-vindo!' : 'Conta criada com sucesso!')
-    navigate(targetDestination, { replace: true })
+    // Portal da lead: lead vinda do Site com pagamento pendente aterrissa no
+    // portão de pagamento; demais seguem para o destino de origem / /app.
+    const destino = await resolverDestinoPosAuth(email, targetDestination)
+    navigate(destino, { replace: true })
   }
 
   return (
