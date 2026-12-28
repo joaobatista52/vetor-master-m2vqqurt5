@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Loader2, Save, FileEdit, Presentation, Lock } from 'lucide-react'
+import { Loader2, Save, FileEdit, Presentation, Lock, RefreshCw } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import {
   type PacoteCtaLead,
   type ConteudoEditavelRecord,
 } from '@/services/devolutiva-conteudo'
+import { gerarPacoteCtaDaLead } from '@/services/devolutiva-formato1-rules'
 import { rotuloNivel } from '@/services/conversoes'
 
 /**
@@ -48,6 +49,8 @@ export function TelaDevolucaoConteudo({
   const [campos, setCampos] = useState<Record<string, string>>({})
   const [notaGeral, setNotaGeral] = useState('')
   const [salvando, setSalvando] = useState(false)
+  const [gerando, setGerando] = useState(false)
+  const [erroGeracao, setErroGeracao] = useState<string | null>(null)
 
   useEffect(() => {
     setCampos(conteudoEditavel?.campos || {})
@@ -87,19 +90,92 @@ export function TelaDevolucaoConteudo({
     }
   }
 
+  /** Gera (ou regera) o pacote CTA da lead e recarrega o conteúdo. */
+  const gerarPacote = async () => {
+    setGerando(true)
+    setErroGeracao(null)
+    const res = await gerarPacoteCtaDaLead(leadId)
+    setGerando(false)
+    if (res.ok) {
+      onRecarregar?.()
+    } else {
+      setErroGeracao(res.motivo || 'Falha ao gerar o pacote CTA.')
+    }
+  }
+
+  // PORTAL DA LEAD — fallback automático: quando a lead abre a devolutiva
+  // sem pacote CTA, dispara a geração sozinha, sem exigir recarga manual.
+  useEffect(() => {
+    if (!semConteudo || modo !== 'lead' || gerando) return
+    let cancelado = false
+    const disparar = async () => {
+      setGerando(true)
+      setErroGeracao(null)
+      const res = await gerarPacoteCtaDaLead(leadId)
+      if (cancelado) return
+      setGerando(false)
+      if (res.ok) {
+        onRecarregar?.()
+      } else {
+        setErroGeracao(res.motivo || 'Falha ao gerar o pacote CTA.')
+      }
+    }
+    disparar()
+    return () => {
+      cancelado = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [semConteudo, modo, leadId])
+
   if (semConteudo) {
     return (
       <Card className="bg-[#111A2E] border-[#24334F] text-[#F8FAFC] rounded-[4px]">
         <CardContent className="pt-5 space-y-2">
-          <p className="text-xs font-semibold text-[#FFB84D] flex items-center gap-2">
-            <Lock className="w-4 h-4" />
-            Conteúdo da devolutiva ainda não disponível
-          </p>
-          <p className="text-xs text-[#C7D0E0]">
-            O conteúdo de conversão desta lead ainda está sendo preparado pela equipe. Você será
-            avisado assim que estiver pronto — sua devolutiva executiva será apresentada na reunião
-            com o consultor.
-          </p>
+          {gerando ? (
+            <>
+              <p className="text-xs font-semibold text-[#5B9DFF] flex items-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Preparando conteúdo...
+              </p>
+              <p className="text-xs text-[#C7D0E0]">
+                Estamos montando o conteúdo de conversão desta lead. Em instantes ele aparece aqui.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-xs font-semibold text-[#FFB84D] flex items-center gap-2">
+                <Lock className="w-4 h-4" />
+                Conteúdo da devolutiva ainda não disponível
+              </p>
+              <p className="text-xs text-[#C7D0E0]">
+                O conteúdo de conversão desta lead ainda está sendo preparado pela equipe. Você será
+                avisado assim que estiver pronto — sua devolutiva executiva será apresentada na
+                reunião com o consultor.
+              </p>
+              {modo === 'espelho' && (
+                <div className="pt-2 space-y-2">
+                  <Button
+                    onClick={gerarPacote}
+                    disabled={gerando}
+                    size="sm"
+                    className="bg-[#0066CC] hover:bg-[#22B14C] text-white rounded-[4px] text-xs font-semibold gap-1.5"
+                  >
+                    {gerando ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    )}
+                    {gerando ? 'Gerando...' : 'Gerar pacote CTA da lead'}
+                  </Button>
+                  {erroGeracao && (
+                    <p className="text-[11px] text-[#FF6B6B] max-w-md break-words">
+                      Não foi possível gerar: {erroGeracao}
+                    </p>
+                  )}
+                </div>
+              )}
+            </>
+          )}
         </CardContent>
       </Card>
     )

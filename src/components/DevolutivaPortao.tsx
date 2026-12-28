@@ -191,6 +191,7 @@ export default function DevolutivaPortao() {
             pacoteCta={pacoteCta}
             conteudoEditavel={conteudo}
             modo="lead"
+            onRecarregar={carregar}
           />
         )}
       </CardContent>
