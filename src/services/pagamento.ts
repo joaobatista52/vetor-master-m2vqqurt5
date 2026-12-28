@@ -19,7 +19,7 @@ export const DADOS_PIX = {
   chave: '39474772000109',
   titular: 'MMPP - Serviço de Apoio a Empresas Ltda.',
   cnpj: '39.474772/0001-09',
-  banco: 'Nubank',
+  banco: 'Caixa Econômica Federal',
 }
 
 export type PagamentoStatus =
