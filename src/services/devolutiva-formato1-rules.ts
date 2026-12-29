@@ -5,6 +5,11 @@ import pb from '@/lib/pocketbase/client'
  * dossie_montar_pacote_core). Chama POST /backend/v1/dossie/montar-pacote
  * autenticado com o token da sessão (admin/consultor no espelho; a própria
  * lead no portal). Idempotente: se o pacote CTA já existe, não chama a rota.
+ *
+ * gerar_ia=true (padrão): o backend pede o conteúdo real do CTA ao AGENTE
+ * NATIVO 'cta-devolutiva' (Skip Cloud, migration 0220) a partir das respostas
+ * do questionário + demonstrativos — o esqueleto determinístico vira fallback
+ * se a geração IA falhar. tokens+custo vão para ia_consumo.
  */
 
 export interface GerarPacoteCtaResult {
@@ -26,7 +31,7 @@ export async function gerarPacoteCtaDaLead(leadId: string): Promise<GerarPacoteC
         'Content-Type': 'application/json',
         Authorization: `Bearer ${pb.authStore.token}`,
       },
-      body: JSON.stringify({ lead_id: leadId }),
+      body: JSON.stringify({ lead_id: leadId, gerar_ia: true }),
     })
     const data = await response.json().catch(() => null)
     if (!response.ok) {

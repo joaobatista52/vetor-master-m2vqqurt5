@@ -58,7 +58,31 @@ function textoDeValor(v: any): string {
     }
     return partes.join('\n')
   }
-  if (typeof v === 'object') return ''
+  if (typeof v === 'object') {
+    // Objetos com "fonte" (padrão do Expert: cada afirmação com fonte por
+    // pergunta) e com "valor/origem/leitura" (vazamentos/indicadores) ficam
+    // legíveis na camada cliente — sem jargão interno.
+    if (v.fonte || v.origem || v.valor_estimado || v.valor || v.leitura || v.periodo) {
+      const linhaFonte = v.fonte ? ` (fonte: ${v.fonte})` : ''
+      const partes: string[] = []
+      if (v.titulo) partes.push(String(v.titulo))
+      const corpo =
+        [
+          v.texto,
+          v.valor_estimado ? `valor: ${v.valor_estimado}` : '',
+          v.origem && v.origem !== v.titulo ? `origem: ${v.origem}` : '',
+          v.valor ? `valor: ${v.valor}` : '',
+          v.periodo ? `período: ${v.periodo}` : '',
+          v.leitura,
+        ]
+          .filter(Boolean)
+          .join(' | ') || ''
+      return corpo
+        ? `${partes.join(' ')}${partes.length ? ' — ' : ''}${corpo}${linhaFonte}`.trim()
+        : `${partes.join(' ')}${linhaFonte}`.trim()
+    }
+    return ''
+  }
   return ''
 }
 
@@ -71,6 +95,16 @@ function tituloDeChave(chave: string): string {
     .replace(/[_-]+/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase())
     .trim()
+}
+
+const TITULOS_AMIGAVEIS: Record<string, string> = {
+  micro_epifanias: 'Micro-epifanias — o que os números dizem',
+  vazamentos_financeiros: 'Vazamentos financeiros identificados',
+  indicadores: 'Indicadores-chave da operação',
+  proposta_reuniao_45min: 'Proposta da reunião de 45 minutos',
+  complemento_escopo: 'O que este diagnóstico não mede (declarado)',
+  ponto_de_atencao: 'Ponto de atenção',
+  leitura_executiva: 'Leitura executiva',
 }
 
 const CHAVES_IGNORADAS = new Set([
@@ -113,6 +147,36 @@ export function blocosDoPacoteCta(payload: Record<string, any> | null): BlocoDev
   }
 
   // 2) Demais chaves do payload: cada uma vira um bloco (texto agregado)
+  // ORDEM CANÔNICA do CTA (leitura → epifanias → vazamentos → indicadores →
+  // proposta → escopo → atenção) — igual ao padrão do Expert.
+  const ORDEM_CTA = [
+    'cta.leitura_executiva',
+    'cta.micro_epifanias',
+    'cta.vazamentos_financeiros',
+    'cta.indicadores',
+    'cta.proposta_reuniao_45min',
+    'cta.complemento_escopo',
+    'cta.ponto_de_atencao',
+  ]
+  const ctaPayload = payload.cta && typeof payload.cta === 'object' ? payload.cta : null
+  if (ctaPayload) {
+    for (const chave of ORDEM_CTA) {
+      const sub = chave.split('.')[1]
+      if (!CHAVES_IGNORADAS.has(sub) && ctaPayload[sub] !== undefined && ctaPayload[sub] !== null) {
+        empurra(chave, TITULOS_AMIGAVEIS[sub] || tituloDeChave(sub), textoDeValor(ctaPayload[sub]))
+      }
+    }
+    // sub-blocos não previstos no ORDEM_CTA (defensivo, mesmo padrão do genérico)
+    Object.keys(ctaPayload)
+      .filter((sk) => !ORDEM_CTA.some((c) => c.endsWith('.' + sk)) && !CHAVES_IGNORADAS.has(sk))
+      .sort()
+      .forEach((sk) => {
+        const txt = textoDeValor(ctaPayload[sk])
+        empurra(`cta.${sk}`, TITULOS_AMIGAVEIS[sk] || tituloDeChave(sk), txt)
+      })
+    if (blocos.length) return blocos // CTA IA (ou determinístico) encontrado
+  }
+
   Object.keys(payload)
     .filter((k) => !CHAVES_IGNORADAS.has(k))
     .sort()

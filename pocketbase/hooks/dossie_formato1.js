@@ -595,9 +595,17 @@ routerAdd('GET', '/backend/v1/dossie/montar-pacote-teste/{leadId}', (e) => {
 // depender do evento de montagem (limitação do JSVM: save interno em rota NÃO
 // dispara evento). Sem require entre hooks ("Invalid module", prova R-9) e sem
 // globalThis do boot (não sobrevive na VM poolada, prova R-10): TODO o código
-// está inline no callback. Determinística: NENHUMA chamada de IA. Idempotente:
+// está inline no callback. Idempotente:
 // se já existe pacote tipo_pacote='cta' para a lead, devolve o existente.
 // Aurora/Beatek intocadas: só leads SEM pacote CTA recebem um novo.
+//
+// RODADA DO PILOTO (aprovada pelo titular): o modo determinístico vira FALLBACK
+// — o conteúdo real do CTA vem do AGENTE NATIVO 'cta-devolutiva' (definido na
+// migration 0220, consumo $ai.agents.chat) a partir das respostas do
+// questionário da lead + demonstrativos, no padrão do Expert. Cada geração
+// registra tokens e custo em ia_consumo (coleção 0140). A geração só roda com
+// corpo { gerar_ia: true } (botão do espelho / fallback do portal), nunca na
+// idempotência nem no modo estritamente determinístico.
 routerAdd('POST', '/backend/v1/dossie/montar-pacote', (e) => {
   const T0 = Date.now()
 
@@ -613,7 +621,46 @@ routerAdd('POST', '/backend/v1/dossie/montar-pacote', (e) => {
       motivo: 'JSON do corpo da requisição inválido: ' + errBody.message,
     })
   }
+  const gerarIa = !!(body && body.gerar_ia)
   const leadIdPost = (body && body.lead_id) || ''
+  // textoDeValorIa / seqFonteIa / parseJsonIa — helpers usados no bloco IA
+  // abaixo (JSVM: função declarada dentro do callback é içada no escopo dele).
+  function textoDeValorIa(v) {
+    try {
+      if (v === null || v === undefined) return ''
+      if (typeof v === 'string') return v
+      if (typeof v === 'number' || typeof v === 'boolean') return String(v)
+      if (Array.isArray(v)) return v.map(textoDeValorIa).filter(Boolean).join(', ')
+      if (typeof v === 'object') return JSON.stringify(v)
+    } catch (_) {}
+    return ''
+  }
+  let seqFonteIa = 0
+  function parseJsonIa(v) {
+    try {
+      if (v && typeof v === 'object' && typeof v !== 'function') {
+        // resposta do agente pode vir como objeto {response|content|message|...}
+        if (typeof v.content === 'string') return extrairJsonIa(v.content)
+        if (typeof v.text === 'string') return extrairJsonIa(v.text)
+        if (typeof v.response === 'string') return extrairJsonIa(v.response)
+        if (v.choices && v.choices[0] && v.choices[0].message)
+          return extrairJsonIa(v.choices[0].message.content)
+        return null
+      }
+      if (typeof v === 'string') return extrairJsonIa(v)
+    } catch (_) {}
+    return null
+  }
+  function extrairJsonIa(s) {
+    try {
+      let t = String(s || '').trim()
+      const m = t.match(/\{[\s\S]*\}/)
+      if (m) t = m[0]
+      return JSON.parse(t)
+    } catch (_) {
+      return null
+    }
+  }
   if (!leadIdPost) {
     return e.json(400, { ok: false, codigo_erro: 'LEAD_ID_AUSENTE', motivo: 'Informe lead_id.' })
   }
@@ -1053,11 +1100,215 @@ routerAdd('POST', '/backend/v1/dossie/montar-pacote', (e) => {
       recPacCriado.getString('id'),
   )
 
+  // =====================================================================
+  // PILOTO APROVADO — GERAÇÃO IA DO CONTEÚDO REAL DO CTA (migration 0220)
+  // Só com corpo { gerar_ia: true } (botão do espelho / fallback do portal).
+  // O esqueleto determinístico JÁ foi persistido acima: se a IA falhar,
+  // a lead continua com o fallback (nunca fica sem devolutiva).
+  // =====================================================================
+  const respostaIa = { tentado: false, ok: false, motivo: null, custo_registrado: false }
+  if (gerarIa) {
+    respostaIa.tentado = true
+    // -------- entrada compacta: FORMATO 1 + demonstrativos (texto) --------
+    const textoSecoesIa = []
+    const chavesIa = Object.keys(fcSecoesMont)
+    for (let iS = 0; iS < chavesIa.length; iS++) {
+      const chaveIa = chavesIa[iS]
+      if (chaveIa === 'instrumento_versao' || chaveIa === 'instrumento_hash') continue
+      const contIa = fcSecoesMont[chaveIa]
+      const innerIa =
+        contIa && typeof contIa === 'object' && !Array.isArray(contIa)
+          ? contIa.perguntas && typeof contIa.perguntas === 'object'
+            ? contIa.perguntas
+            : contIa.respostas && typeof contIa.respostas === 'object'
+              ? contIa.respostas
+              : contIa
+          : contIa
+      const chavesP = Object.keys(innerIa || {})
+      for (let iP = 0; iP < chavesP.length; iP++) {
+        const pid = chavesP[iP]
+        const resp = textoDeValorIa(innerIa[pid])
+        if (!resp) continue
+        textoSecoesIa.push(pid + ': ' + resp)
+      }
+    }
+    // Id do cliente do demonstrativo (referencial: ex. saude_x_y = setor.dado)
+    const prefixoSetorIa = String(setorMont || 'lead')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .slice(0, 12)
+    const idFonteIa = function (pid) {
+      // Fonte por afirmação: usa o pergunta_id do dossiê quando existe (Rev.2);
+      // senão deriva setor.sequencial do dado (padrão do Expert: saude_x_y).
+      if (pid && /^[^.]+\.[^.]+\.[^.]+$/.test(String(pid))) return String(pid)
+      return prefixoSetorIa + '_x_' + ++seqFonteIa
+    }
+    // Demonstrativos: tenta extrair texto dos anexos via $documents.toMarkdown
+    // (skill skip-cloud/documents). Falha => registrada, usa só o questionário.
+    let textoDemonstrativosIa = ''
+    let anexosExtraidosIa = 0
+    try {
+      const gruposIa = ['documentacao_adicional', 'certificacoes', 'contrato_social']
+      for (let gI = 0; gI < gruposIa.length; gI++) {
+        let listaIa = leadRecPost.get(gruposIa[gI]) || []
+        if (!Array.isArray(listaIa)) listaIa = listaIa ? [listaIa] : []
+        for (let fI = 0; fI < listaIa.length; fI++) {
+          const nomeArqIa = String(listaIa[fI] || '')
+          if (!nomeArqIa) continue
+          try {
+            const urlArqIa = '/api/files/leads/' + leadRecPost.getString('id') + '/' + nomeArqIa
+            const resDocIa = $documents.toMarkdown(urlArqIa)
+            const mdIa = String(
+              (resDocIa && resDocIa.markdown) || (resDocIa && resDocIa.text) || '',
+            )
+            if (mdIa.trim().length > 40) {
+              textoDemonstrativosIa += '\n\n--- ' + nomeArqIa + ' ---\n' + mdIa.slice(0, 8000)
+              anexosExtraidosIa++
+            }
+          } catch (errDocIa) {
+            console.log(
+              '[MONTAR-PACOTE][CTA-IA] anexo não extraível: ' +
+                nomeArqIa +
+                ' — ' +
+                String((errDocIa && errDocIa.message) || errDocIa),
+            )
+          }
+        }
+      }
+    } catch (errDocsIa) {
+      console.log(
+        '[MONTAR-PACOTE][CTA-IA] falha na extração de documentos: ' +
+          String((errDocsIa && errDocsIa.message) || errDocsIa),
+      )
+    }
+
+    // -------- chamada ao agente nativo (Skip AI) --------
+    const promptEntradaIa =
+      'EMPRESA: ' +
+      (razaoSocialMont || '[REQUER VERIFICAÇÃO]') +
+      ' | SETOR: ' +
+      (setorMont || '[REQUER VERIFICAÇÃO]') +
+      ' | NÍVEL FECHADO PELA LEAD: ' +
+      nivelMont +
+      '\n\nRESPOSTAS DO QUESTIONÁRIO (' +
+      totalPerguntasMont +
+      ' respostas):\n' +
+      textoSecoesIa.join('\n') +
+      (textoDemonstrativosIa
+        ? '\n\nDEMONSTRATIVOS FINANCEIROS ANEXADOS (texto extraído):\n' + textoDemonstrativosIa
+        : '\n\nDEMONSTRATIVOS FINANCEIROS: não extraíveis nesta rodada — quantifique com os dados do questionário e registre a limitação em complemento_escopo.') +
+      '\n\nProduza o BLOCO CTA pré-conversão (JSON único, regras inegociáveis).'
+
+    let respostaAgenteIa = null
+    try {
+      respostaAgenteIa = $ai.agents.chat('cta-devolutiva', promptEntradaIa)
+      respostaIa.ok = true
+    } catch (errIa) {
+      respostaIa.motivo = String((errIa && errIa.message) || errIa || 'falha agente')
+      console.log(
+        '[MONTAR-PACOTE][CTA-IA] agente falhou — permanece o fallback determinístico: ' +
+          respostaIa.motivo,
+      )
+    }
+
+    // -------- parse defensivo da resposta (JSON pode vir com cerca) --------
+    let ctaIa = null
+    if (respostaIa.ok) {
+      ctaIa = parseJsonIa(respostaAgenteIa)
+      if (!ctaIa) {
+        respostaIa.ok = false
+        respostaIa.motivo = 'resposta do agente não é JSON válido'
+      }
+    }
+
+    // -------- custo: tokens + custo_usd em ia_consumo (migration 0140) --------
+    let tokensInIa = 0
+    let tokensOutIa = 0
+    let custoUsdIa = 0
+    try {
+      if (respostaAgenteIa && typeof respostaAgenteIa === 'object') {
+        const uIa =
+          respostaAgenteIa.usage ||
+          (respostaAgenteIa.response && respostaAgenteIa.response.usage) ||
+          null
+        if (uIa) {
+          tokensInIa = Number(uIa.prompt_tokens || uIa.input_tokens || 0) || 0
+          tokensOutIa = Number(uIa.completion_tokens || uIa.output_tokens || 0) || 0
+        }
+      }
+      // Estimativa conservadora de custo (USD) — tokens medidos pela própria IA
+      custoUsdIa = Number(((tokensInIa * 0.000003 + tokensOutIa * 0.000012) * 1.0).toFixed(6))
+    } catch (_) {}
+
+    try {
+      const colIa = $app.findCollectionByNameOrId('ia_consumo')
+      const recIa = new Record(colIa)
+      recIa.set('dia', new Date().toISOString().slice(0, 10))
+      recIa.set('criado_em', new Date().toISOString())
+      recIa.set('tipo', 'agentes')
+      recIa.set('peso', 1)
+      recIa.set('funcao', 'dossie_montar_pacote_cta_ia')
+      recIa.set('lead_id', leadIdPost)
+      recIa.set('tokens_entrada', tokensInIa)
+      recIa.set('tokens_saida', tokensOutIa)
+      recIa.set('custo_usd', custoUsdIa)
+      $app.save(recIa)
+      respostaIa.custo_registrado = true
+    } catch (errIaCusto) {
+      console.log(
+        '[MONTAR-PACOTE][CTA-IA] falha ao gravar ia_consumo: ' +
+          String((errIaCusto && errIaCusto.message) || errIaCusto),
+      )
+    }
+
+    // -------- substitui o conteúdo do CTA pelo gerado --------
+    if (ctaIa && typeof ctaIa === 'object') {
+      const ctaPayloadIa = {
+        nivel: nivelMont,
+        leitura_executiva: String(ctaIa.leitura_executiva || ''),
+        micro_epifanias: Array.isArray(ctaIa.micro_epifanias) ? ctaIa.micro_epifanias : [],
+        vazamentos_financeiros: Array.isArray(ctaIa.vazamentos_financeiros)
+          ? ctaIa.vazamentos_financeiros
+          : [],
+        indicadores: Array.isArray(ctaIa.indicadores) ? ctaIa.indicadores : [],
+        proposta_reuniao_45min: String(ctaIa.proposta_reuniao_45min || ''),
+        complemento_escopo: String(ctaIa.complemento_escopo || ''),
+        ponto_de_atencao: String(ctaIa.ponto_de_atencao || ''),
+        aviso:
+          'Modo CTA gerado pelo consultor digital (pré-conversão): conteúdo específico desta empresa a partir do questionário e dos demonstrativos. Processamento completo somente após a conversão.',
+        ia: {
+          agente: 'cta-devolutiva',
+          gerado_em: new Date().toISOString(),
+          demonstrativos_extraidos: anexosExtraidosIa,
+          tokens_entrada: tokensInIa,
+          tokens_saida: tokensOutIa,
+        },
+      }
+      payloadMont.cta = ctaPayloadIa
+      payloadMont.parte_a.metadados_execucao.modo = 'cta_ia_agente'
+      payloadMont.raiz.origem_pacote = 'montar-pacote-ia'
+      // idempotência: atualiza o MESMO registro do pacote (sem duplicar)
+      try {
+        recPacCriado.set('payload', payloadMont)
+        $app.save(recPacCriado)
+      } catch (errPacIa) {
+        console.log(
+          '[MONTAR-PACOTE][CTA-IA] falha ao atualizar pacote com conteúdo IA: ' +
+            String((errPacIa && errPacIa.message) || errPacIa),
+        )
+      }
+    }
+  }
+
   return e.json(200, {
     ok: true,
     codigo: 'PACOTE_V2_MONTADO_CTA',
     modo: 'cta',
     idempotente: false,
+    ia: respostaIa,
     lead_id: leadIdPost,
     pacote_id: recPacCriado.getString('id'),
     normalizacao: {

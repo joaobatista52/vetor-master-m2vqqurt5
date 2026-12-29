@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Loader2, Save, FileEdit, Presentation, Lock, RefreshCw } from 'lucide-react'
+import { Loader2, Save, FileEdit, Presentation, Lock, RefreshCw, Sparkles } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -219,6 +219,26 @@ export function TelaDevolucaoConteudo({
           Modo espelho: edite e enriqueça cada bloco abaixo — o que salvar é o que a lead vê na
           devolutiva dela (compartilhe esta tela na reunião, ex. via Meet).
         </p>
+      )}
+
+      {ehEspelho && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            onClick={gerarPacote}
+            disabled={gerando}
+            size="sm"
+            variant="outline"
+            className="border-[#5B9DFF]/40 text-[#5B9DFF] hover:bg-[#5B9DFF]/10 rounded-[4px] text-xs font-semibold gap-1.5"
+          >
+            {gerando ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5" />
+            )}
+            {gerando ? 'Gerando com IA... (pode levar ~1 min)' : 'Gerar CTA com IA'}
+          </Button>
+          {erroGeracao && <span className="text-[11px] text-[#FF6B6B]">{erroGeracao}</span>}
+        </div>
       )}
 
       {notaGeral !== '' && !editando && (
