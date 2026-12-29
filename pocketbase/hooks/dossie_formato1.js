@@ -623,6 +623,28 @@ routerAdd('POST', '/backend/v1/dossie/montar-pacote', (e) => {
   }
   const gerarIa = !!(body && body.gerar_ia)
   const leadIdPost = (body && body.lead_id) || ''
+  // PILOTO — DISTINÇÃO ESQUELETO x CONTEÚDO GERADO na idempotência:
+  // o pacote esqueleto gravado pela montagem determinística carrega o aviso
+  // "Modo CTA determinístico ... sem IA" no bloco cta e NÃO tem cta.ia. Um
+  // pacote GERADO pelo agente 'cta-devolutiva' (migration 0220) carrega cta.ia.
+  // Quando o pacote existente é ESQUELETO e a geração IA foi pedida, a
+  // idempotência NÃO devolve o esqueleto como se fosse conteúdo pronto: o
+  // MESMO registro é REGENERADO pelo agente. Detecção conservadora: só o
+  // marcador conhecido do esqueleto dispara regeneração — qualquer outro
+  // pacote CTA (incl. Aurora/Beatek) é devolvido intocado.
+  let regenPacoteId = null
+  function pacoteCtaEhEsqueleto(objPac) {
+    try {
+      const ctaP = objPac && objPac.cta && typeof objPac.cta === 'object' ? objPac.cta : null
+      if (!ctaP) return false
+      if (ctaP.ia && typeof ctaP.ia === 'object') return false
+      const avisoP = String(ctaP.aviso || '')
+      if (avisoP.indexOf('determinístico') !== -1 || avisoP.indexOf('sem IA') !== -1) return true
+      return false
+    } catch (_) {
+      return false
+    }
+  }
   // textoDeValorIa / seqFonteIa / parseJsonIa — helpers usados no bloco IA
   // abaixo (JSVM: função declarada dentro do callback é içada no escopo dele).
   function textoDeValorIa(v) {
@@ -727,18 +749,31 @@ routerAdd('POST', '/backend/v1/dossie/montar-pacote', (e) => {
     pacoteExistenteId = null
   }
   if (pacoteExistenteId) {
-    return e.json(200, {
-      ok: true,
-      codigo: 'PACOTE_CTA_EXISTENTE',
-      modo: 'cta',
-      idempotente: true,
-      lead_id: leadIdPost,
-      pacote_id: pacoteExistenteId,
-      raiz:
-        pacoteExistentePayload && pacoteExistentePayload.raiz ? pacoteExistentePayload.raiz : null,
-      payload: pacoteExistentePayload,
-      duracao_ms: Date.now() - T0,
-    })
+    const esqueletoExistente = pacoteCtaEhEsqueleto(pacoteExistentePayload)
+    if (!(gerarIa && esqueletoExistente)) {
+      return e.json(200, {
+        ok: true,
+        codigo: 'PACOTE_CTA_EXISTENTE',
+        modo: 'cta',
+        idempotente: true,
+        esqueleto: esqueletoExistente,
+        lead_id: leadIdPost,
+        pacote_id: pacoteExistenteId,
+        raiz:
+          pacoteExistentePayload && pacoteExistentePayload.raiz
+            ? pacoteExistentePayload.raiz
+            : null,
+        payload: pacoteExistentePayload,
+        duracao_ms: Date.now() - T0,
+      })
+    }
+    // Pacote existente é ESQUELETO e a geração foi pedida => REGENERA no
+    // MESMO registro (sem duplicar) via agente nativo 'cta-devolutiva'.
+    regenPacoteId = pacoteExistenteId
+    console.log(
+      '[MONTAR-PACOTE][CTA] pacote ESQUELETO existente — regenerando via agente (mesmo registro): ' +
+        pacoteExistenteId,
+    )
   }
 
   // --------------------- lead ---------------------
@@ -1059,15 +1094,21 @@ routerAdd('POST', '/backend/v1/dossie/montar-pacote', (e) => {
   let recPacCriado = null
   try {
     const colPac = $app.findCollectionByNameOrId('pacotes_v2')
-    const recPac = new Record(colPac)
-    recPac.set('schema_versao', '2.0')
-    recPac.set('parte', 'A')
+    // REGENERAÇÃO: carrega o MESMO registro do esqueleto e sobrescreve;
+    // primeira montagem: cria um novo registro (comportamento original).
+    const recPac = regenPacoteId
+      ? $app.findRecordById('pacotes_v2', regenPacoteId)
+      : new Record(colPac)
+    if (!regenPacoteId) {
+      recPac.set('schema_versao', '2.0')
+      recPac.set('parte', 'A')
+      recPac.set('importado_em', new Date().toISOString())
+    }
     recPac.set('execucao_id', execIdMont)
     recPac.set('dossie_id', dossieIdMont)
     recPac.set('lead', leadIdPost)
     recPac.set('status_validacao', 'valido')
     recPac.set('erros_validacao', [])
-    recPac.set('importado_em', new Date().toISOString())
     recPac.set('payload', payloadMont)
     $app.save(recPac)
     recPacCriado = recPac
@@ -1202,9 +1243,15 @@ routerAdd('POST', '/backend/v1/dossie/montar-pacote', (e) => {
         : '\n\nDEMONSTRATIVOS FINANCEIROS: não extraíveis nesta rodada — quantifique com os dados do questionário e registre a limitação em complemento_escopo.') +
       '\n\nProduza o BLOCO CTA pré-conversão (JSON único, regras inegociáveis).'
 
+    // Formato provado no skill skip-cloud/ai-agents: $ai.agent(slug).chat({ user_id, message }).
+    // user_id DEVE ser um usuário REAL do collection users (a runtime carrega e
+    // escopa conversão/memória) — usa a própria sessão que chamou a rota.
     let respostaAgenteIa = null
     try {
-      respostaAgenteIa = $ai.agents.chat('cta-devolutiva', promptEntradaIa)
+      respostaAgenteIa = $ai.agent('cta-devolutiva').chat({
+        user_id: authMont.id,
+        message: promptEntradaIa,
+      })
       respostaIa.ok = true
     } catch (errIa) {
       respostaIa.motivo = String((errIa && errIa.message) || errIa || 'falha agente')
@@ -1215,9 +1262,10 @@ routerAdd('POST', '/backend/v1/dossie/montar-pacote', (e) => {
     }
 
     // -------- parse defensivo da resposta (JSON pode vir com cerca) --------
+    // Sync chat devolve { content, citations, conversation_id, message_id, usage? }.
     let ctaIa = null
     if (respostaIa.ok) {
-      ctaIa = parseJsonIa(respostaAgenteIa)
+      ctaIa = parseJsonIa((respostaAgenteIa && respostaAgenteIa.content) || respostaAgenteIa)
       if (!ctaIa) {
         respostaIa.ok = false
         respostaIa.motivo = 'resposta do agente não é JSON válido'
@@ -1233,6 +1281,7 @@ routerAdd('POST', '/backend/v1/dossie/montar-pacote', (e) => {
         const uIa =
           respostaAgenteIa.usage ||
           (respostaAgenteIa.response && respostaAgenteIa.response.usage) ||
+          (respostaAgenteIa.metadata && respostaAgenteIa.metadata.usage) ||
           null
         if (uIa) {
           tokensInIa = Number(uIa.prompt_tokens || uIa.input_tokens || 0) || 0
@@ -1308,6 +1357,7 @@ routerAdd('POST', '/backend/v1/dossie/montar-pacote', (e) => {
     codigo: 'PACOTE_V2_MONTADO_CTA',
     modo: 'cta',
     idempotente: false,
+    regenerado: !!regenPacoteId,
     ia: respostaIa,
     lead_id: leadIdPost,
     pacote_id: recPacCriado.getString('id'),

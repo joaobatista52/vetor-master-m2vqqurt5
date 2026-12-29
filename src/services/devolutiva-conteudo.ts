@@ -23,6 +23,8 @@ export interface PacoteCtaLead {
   nivel: string
   blocos: BlocoDevolutiva[]
   raiz: Record<string, any> | null
+  /** Payload completo do pacote (raiz + cta) — base da detecção de esqueleto. */
+  payload?: Record<string, any> | null
 }
 
 export interface ConteudoEditavelRecord {
@@ -234,6 +236,7 @@ export async function getPacoteCtaDaLead(leadId: string): Promise<PacoteCtaLead 
         nivel: String(raiz.nivel_profundidade || raiz.nivel || ''),
         blocos: blocosDoPacoteCta(payload),
         raiz,
+        payload,
       }
     }
     return null

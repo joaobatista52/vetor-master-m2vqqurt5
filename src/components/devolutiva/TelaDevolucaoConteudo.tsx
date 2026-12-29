@@ -10,7 +10,10 @@ import {
   type PacoteCtaLead,
   type ConteudoEditavelRecord,
 } from '@/services/devolutiva-conteudo'
-import { gerarPacoteCtaDaLead } from '@/services/devolutiva-formato1-rules'
+import {
+  gerarPacoteCtaDaLead,
+  pacoteCtaEhEsqueletoPayload,
+} from '@/services/devolutiva-formato1-rules'
 import { rotuloNivel } from '@/services/conversoes'
 
 /**
@@ -60,7 +63,16 @@ export function TelaDevolucaoConteudo({
 
   const blocos = useMemo(() => pacoteCta?.blocos || [], [pacoteCta])
 
-  const semConteudo = !pacoteCta || blocos.length === 0
+  // Pacote ESQUELETO (montagem determinística, sem conteúdo gerado) NÃO é
+  // conteúdo pronto: entra no mesmo caminho de geração — o clique no botão
+  // ("Gerar pacote CTA da lead") regenera via agente e a tela nunca mostra o
+  // esqueleto como se fosse o CTA real.
+  const esqueleto = useMemo(
+    () => pacoteCtaEhEsqueletoPayload((pacoteCta?.payload as Record<string, unknown> | null)?.cta),
+    [pacoteCta],
+  )
+
+  const semConteudo = !pacoteCta || blocos.length === 0 || esqueleto
 
   /** Texto exibido: camada editável se houver, senão o CTA bruto. */
   const textoBloco = (b: { id: string; texto: string }) =>
