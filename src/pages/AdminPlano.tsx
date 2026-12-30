@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { RefreshCw, CheckCircle2, XCircle, Clock, Circle, Ban } from 'lucide-react'
+import LinhaBaseSdd from '@/components/admin/linha-base-sdd'
 import {
   verificarSkills,
   verificarAgente,
@@ -243,6 +244,9 @@ export default function AdminPlano() {
               </div>
             )}
           </div>
+
+          {/* Linha de base SDD — documentos oficiais + matriz de aderência + etapas */}
+          <LinhaBaseSdd />
         </CardContent>
       </Card>
 
